@@ -27,7 +27,7 @@ function findArcadeRoot() {
     return candidates[0];
 }
 
-const ROOT = findArcadeRoot();
+const ROOT = path.join(__dirname, "../../");
 console.log("Serving static files from:", ROOT);
 
 app.use(express.static(ROOT));
