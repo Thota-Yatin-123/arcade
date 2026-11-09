@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Arcade</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- =====================================
+         ARCADE HUB
+    ===================================== -->
+
+    <div class="app">
+
+        <aside class="sidebar">
+
+            <div class="logo">ARCADE<span>.</span></div>
+
+            <p class="menu-label">MENU</p>
+
+            <nav class="navigation">
+
+                <button class="nav-item active" data-page="Home">
+                    <span class="nav-icon">⌂</span>
+                    <span>Home</span>
+                </button>
+
+                <button class="nav-item" data-page="Games">
+                    <span class="nav-icon"><i data-lucide="gamepad-2"></i></span>
+                    <span>Games</span>
+                </button>
+
+                <button class="nav-item" data-page="Achievements">
+                    <span class="nav-icon">♜</span>
+                    <span>Achievements</span>
+                </button>
+
+                <button class="nav-item" data-page="Unlockables">
+                    <span class="nav-icon">✧</span>
+                    <span>Unlockables</span>
+                </button>
+
+                <button class="nav-item" data-page="Statistics">
+                    <span class="nav-icon">▤</span>
+                    <span>Statistics</span>
+                </button>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+
+                <button class="nav-item" data-page="Settings">
+                    <span class="nav-icon">⚙</span>
+                    <span>Settings</span>
+                </button>
+
+                <div class="version">ARCADE v0.1</div>
+
+            </div>
+
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+
+                <div>
+                    <p class="eyebrow">YOUR PERSONAL GAME LIBRARY</p>
+                    <h1 id="page-title">Home</h1>
+                </div>
+
+                <div class="profile">
+                    PLAYER 01
+                </div>
+
+            </header>
+
+            <section id="home-page">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>Recently Played</h2>
+                    </div>
+                </div>
+
+                <div class="recent-container">
+
+                    <div class="recent-track" id="recent-track"></div>
+
+                    <button
+                        class="show-more-button hidden"
+                        id="show-more-button"
+                        aria-label="Show more recently played games"
+                        title="Show More"
+                    >
+                        <span class="arrow">→</span>
+                        <span class="show-more-label">Show More</span>
+                    </button>
+
+                </div>
+
+                <p class="empty-recent hidden" id="empty-recent">
+                    No games played yet.
+                    Visit the Games section to start playing!
+                </p>
+
+            </section>
+
+            <section id="library-page" class="hidden">
+
+                <div class="game-grid" id="game-grid"></div>
+
+            </section>
+
+            <section id="other-page" class="hidden">
+
+                <div class="empty-page">
+
+                    <div class="empty-icon">✧</div>
+
+                    <h2 id="other-title">Coming Soon</h2>
+
+                    <p>This section is still under development.</p>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+    <!-- =====================================
+         GAME RULES MODAL (TABBED)
+    ===================================== -->
+
+    <div class="modal-overlay hidden" id="rules-modal">
+
+        <div class="modal modal-tabbed">
+
+            <button class="close-modal" id="close-modal" aria-label="Close">×</button>
+
+            <p class="eyebrow">GAME GUIDE</p>
+
+            <h2>How to play <span>NUMERA</span></h2>
+
+            <div class="rules-tabs" role="tablist">
+
+                <button class="rules-tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+                <button class="rules-tab" data-tab="cards" role="tab" aria-selected="false">Cards</button>
+                <button class="rules-tab" data-tab="operators" role="tab" aria-selected="false">Operators</button>
+                <button class="rules-tab" data-tab="functions" role="tab" aria-selected="false">Functions</button>
+                <button class="rules-tab" data-tab="square" role="tab" aria-selected="false">Square</button>
+                <button class="rules-tab" data-tab="discard" role="tab" aria-selected="false">Discard</button>
+                <button class="rules-tab" data-tab="statuses" role="tab" aria-selected="false">Statuses</button>
+
+            </div>
+
+            <div class="rules-tab-panels">
+
+                <!-- OVERVIEW -->
+                <div class="rules-tab-panel active" data-panel="overview" role="tabpanel">
+                    <p>
+                        Numera is a card battle between two sides.
+                        You and your opponent each begin with 100 HP.
+                        Reduce your opponent to zero before they do the same to you.
+                    </p>
+                    <h3>The basics</h3>
+                    <ul>
+                        <li>You start with a hand of six cards &mdash; two numerals, two operators, two functions.</li>
+                        <li>Each turn, play one card. Playing <em>x²</em> gives you two plays next turn.</li>
+                        <li>Your hand refills automatically as rounds progress.</li>
+                        <li>The starting player alternates each round.</li>
+                    </ul>
+                    <h3>How to win</h3>
+                    <p>
+                        Combine an operator with a numeral to attack, heal, or buff yourself.
+                        Use functions for special effects. Whittle your opponent down to zero.
+                    </p>
+                </div>
+
+                <!-- CARDS -->
+                <div class="rules-tab-panel" data-panel="cards" role="tabpanel">
+                    <h3>Numerals</h3>
+                    <p>
+                        Value cards numbered 0 through 5. Alone they do nothing &mdash;
+                        they must be paired with an operator to have an effect.
+                    </p>
+
+                    <h3>Operators</h3>
+                    <p>
+                        Mathematical actions: <strong>+ &minus; × ÷</strong>.
+                        Select an operator, then pick a numeral to trigger the effect.
+                        The numeral determines the strength or duration.
+                    </p>
+
+                    <h3>Functions</h3>
+                    <p>
+                        Five special cards with unique effects:
+                        <strong>|x| &nbsp; % &nbsp; x² &nbsp; ∞ &nbsp; d/dx</strong>.
+                        Functions are played on their own &mdash; no numeral needed.
+                    </p>
+                </div>
+
+                <!-- OPERATORS -->
+                <div class="rules-tab-panel" data-panel="operators" role="tabpanel">
+                    <h3>+ Addition</h3>
+                    <p>Heals you. Higher numeral heals more.</p>
+
+                    <h3>&minus; Subtraction</h3>
+                    <p>Deals damage to your opponent. Higher numeral hits harder.</p>
+
+                    <h3>× Multiplication</h3>
+                    <p>Doubles your outgoing damage. The numeral sets how many rounds it lasts.</p>
+
+                    <h3>÷ Division</h3>
+                    <p>Halves your opponent's outgoing damage. The numeral sets how many rounds it lasts.</p>
+
+                    <h3>÷0</h3>
+                    <p>Instead of a division effect, triggers Infinity &mdash; see the Functions tab.</p>
+
+                    <h3>When × and ÷ oppose</h3>
+                    <p>
+                        If you and your opponent have both played opposing × and ÷ effects,
+                        the effect of the higher numeral wins. The remaining duration is the difference.
+                    </p>
+                </div>
+
+                <!-- FUNCTIONS -->
+                <div class="rules-tab-panel" data-panel="functions" role="tabpanel">
+                    <h3>|x| Absolute Value</h3>
+                    <p>
+                        Instantly clears all debuffs on you.
+                    </p>
+
+                    <h3>% Modulo</h3>
+                    <p>
+                        Grants lifesteal. Your next damaging hit also heals you.
+                        Persists until that hit lands &mdash; even across turns.
+                    </p>
+
+                    <h3>x² Square</h3>
+                    <p>
+                        Your next turn grants two moves instead of one.
+                        See the Square tab for how two plays resolve.
+                    </p>
+
+                    <h3>∞ Infinity</h3>
+                    <p>
+                        Blocks all incoming damage during your opponent's next turn.
+                        Your defence shields pulse gold while it's active.
+                    </p>
+
+                    <h3>d/dx Derivative</h3>
+                    <p>
+                        Zeroes every numeral your opponent plays on their next turn.
+                        Their operators still fire, but at 0-value.
+                    </p>
+                </div>
+
+                <!-- SQUARE -->
+                <div class="rules-tab-panel" data-panel="square" role="tabpanel">
+                    <h3>Two moves in one turn</h3>
+                    <p>
+                        Play <em>x²</em> to arm a double turn. When your next turn starts,
+                        you may play two cards. Both count as a single turn for any
+                        buffs or debuffs.
+                    </p>
+
+                    <h3>Resolution order</h3>
+                    <p>When both plays resolve at end of turn, they fire in this order:</p>
+                    <ul>
+                        <li><strong>Functions</strong> first</li>
+                        <li><strong>Buffs and debuffs</strong> second</li>
+                        <li><strong>Damage</strong>, then <strong>healing</strong></li>
+                    </ul>
+
+                    <h3>Two of the same effect?</h3>
+                    <p>
+                        Only the stronger one applies. Two × cards &mdash; the higher numeral wins.
+                        Two + cards &mdash; only the bigger heal goes through. Same for ÷ and &minus;.
+                    </p>
+
+                    <h3>No chaining</h3>
+                    <p>
+                        You cannot play <em>x²</em> during a Square turn. The card greys out
+                        and can't be selected.
+                    </p>
+                </div>
+
+                <!-- DISCARD -->
+                <div class="rules-tab-panel" data-panel="discard" role="tabpanel">
+                    <h3>Discard your hand</h3>
+                    <p>
+                        You have three discards per match. Click the discard pile to burn
+                        your entire hand and draw six fresh cards.
+                    </p>
+
+                    <h3>The cost</h3>
+                    <p>
+                        Each discard weakens your defence. The shield icons beneath your HP bar
+                        show what remains &mdash; each discard shatters one.
+                    </p>
+
+                    <h3>Free action</h3>
+                    <p>
+                        Discarding does not end your turn. You can discard and then play a card
+                        in the same turn.
+                    </p>
+                </div>
+
+                <!-- STATUSES -->
+                <div class="rules-tab-panel" data-panel="statuses" role="tabpanel">
+                    <h3>Reading the pills</h3>
+                    <p>
+                        Active effects appear as small pills next to each player's name.
+                    </p>
+
+                    <h3>Double Damage</h3>
+                    <p>Your outgoing damage is doubled. The number shows how many turns remain.</p>
+
+                    <h3>Half Damage</h3>
+                    <p>Your outgoing damage is halved. The number shows how many turns remain.</p>
+
+                    <h3>Lifesteal</h3>
+                    <p>Your next damaging hit also heals you. Persists until it fires.</p>
+
+                    <h3>Infinity</h3>
+                    <p>Incoming damage is blocked. Gold-pulsing shields indicate it's live.</p>
+
+                    <h3>Derivative</h3>
+                    <p>
+                        Your numerals are zeroed on your turn.
+                        Shown on the affected side &mdash; it's a debuff, not a buff.
+                    </p>
+
+                    <h3>Double Turn</h3>
+                    <p>Your next turn grants two moves instead of one.</p>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="main.js"></script>
+    <script>lucide.createIcons();</script>
+
+</body>
+
+</html>
