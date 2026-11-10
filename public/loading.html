@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waking up... - Numera</title>
+    <style>
+        body {
+            background-color: #10121a;
+            color: #f3f1fa;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            flex-direction: column;
+        }
+
+        .logo {
+            font-size: 48px;
+            font-weight: 900;
+            letter-spacing: 10px;
+            text-shadow: 0 0 35px #a786ff44;
+            margin-bottom: 20px;
+        }
+
+        .logo span {
+            color: #b89aff;
+            display: inline-block;
+            transform: translateY(-5px);
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #302743;
+            border-top-color: #b89aff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 25px;
+        }
+
+        .status {
+            color: #a99bc7;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            text-align: center;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="logo">NUM<span>∑</span>RA</div>
+    <div class="spinner"></div>
+    <div class="status">Waking up the server...</div>
+
+    <script>
+        // Try to fetch the site every 2 seconds. 
+        // Once the server wakes up, the browser will automatically load the game.
+        setInterval(() => {
+            fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
+                .then(() => {
+                    window.location.reload();
+                })
+                .catch(() => {
+                    // Server is still asleep, do nothing and try again
+                });
+        }, 2000);
+    </script>
+</body>
+</html>
