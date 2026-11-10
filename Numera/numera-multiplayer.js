@@ -196,6 +196,9 @@ async function startOnlineMatchAsHost() {
     const modeLabel = document.querySelector(".match-mode-label");
     if (modeLabel) modeLabel.textContent = "MULTIPLAYER · VS FRIEND";
 
+    const matchHeading = document.querySelector(".match-title h1");
+    if (matchHeading) matchHeading.innerHTML = "LIVE <span>DUEL</span>";
+
     const opponentName = document.querySelector(
         ".opponent-player .player-details h2"
     );
@@ -244,6 +247,15 @@ function prepareGuestBattleScreen() {
 
     const handElement = document.getElementById("player-hand");
     if (handElement) handElement.classList.add("turn-locked");
+
+    // Start the timer and reset stats on the guest side
+    matchStartTime = Date.now();
+    matchEndTime = null;
+
+    playerCardsPlayed = 0;
+    playerDamageDealt = 0;
+    playerDamageTaken = 0;
+    playerHealingTotal = 0;
 }
 
 // ── Message handling ────────────────
@@ -266,8 +278,11 @@ function handleNetworkMessage(msg) {
             showNumeraModeSelect();
             break;
         case "end":
-            if (mpRole === "guest" && !endScreenVisible) {
-                setTimeout(() => { if (!endScreenVisible) showEndScreen(); }, 900);
+            if (mpRole === "guest") {
+                if (!matchEndTime) matchEndTime = Date.now();
+                if (!endScreenVisible) {
+                    setTimeout(() => { if (!endScreenVisible) showEndScreen(); }, 900);
+                }
             }
             break;
         case "rematch-start":
@@ -558,13 +573,19 @@ function applyStateFromHost(hostState) {
     clearOperatorSelection();
 
     roundNumber = hostState.roundNumber;
+
+    // Freeze the end time the moment we transition from active → inactive
+    if (matchActive && !hostState.matchActive && !matchEndTime) {
+        matchEndTime = Date.now();
+    }
+
     matchActive = hostState.matchActive;
 
     if (hostState.guestStats) {
         playerDamageDealt  = hostState.guestStats.damageDealt  || 0;
         playerDamageTaken  = hostState.guestStats.damageTaken  || 0;
         playerHealingTotal = hostState.guestStats.healing      || 0;
-        playerCardsPlayed  = hostState.guestStats.cardsPlayed  || 0;
+        // Don't override playerCardsPlayed — the guest tracks it locally
     }
 
     updateHealthDisplay();

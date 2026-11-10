@@ -2,6 +2,8 @@
 // NUMERA — GAME LOGIC
 // =====================================
 
+"use strict";
+
 
 // =====================================
 // SCREEN ELEMENTS
@@ -74,6 +76,43 @@ const endStatDuration    = document.getElementById("end-stat-duration");
 
 const endScreenRematchButton = document.getElementById("end-screen-rematch");
 const endScreenMenuButton    = document.getElementById("end-screen-menu");
+
+
+// =====================================
+// SMALL HELPERS
+// =====================================
+
+// Set to true to see the game's step-by-step messages in the console.
+const NUMERA_DEBUG = false;
+
+function numeraLog(...args) {
+    if (NUMERA_DEBUG) console.log(...args);
+}
+
+function numeraReducedMotion() {
+    return (
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+}
+
+// Adds a listener only if the element exists, so one missing element
+// in the HTML cannot stop the whole script from loading.
+function numeraOn(element, eventName, handler) {
+    if (element) element.addEventListener(eventName, handler);
+}
+
+// Card text is escaped before it goes into innerHTML, because in online
+// play the card data arrives from the other player's browser.
+function numeraEscape(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    }[character]));
+}
 
 
 // =====================================
@@ -183,6 +222,7 @@ let matchStartTime = null;
 let matchEndTime   = null;
 
 let endScreenVisible = false;
+let numeraEndScreenTimer = null;
 
 
 // =====================================
@@ -217,6 +257,20 @@ function setGamePaused(paused) {
         unpauseResolvers = [];
         resolvers.forEach(r => r());
     }
+}
+
+
+// The game is paused while either dialog is open, and only then.
+function numeraSyncPause() {
+    const quitOpen =
+        Boolean(quitConfirmationModal) &&
+        !quitConfirmationModal.classList.contains("hidden");
+
+    const rulesOpen =
+        Boolean(rulesModal) &&
+        !rulesModal.classList.contains("hidden");
+
+    setGamePaused(quitOpen || rulesOpen);
 }
 
 
@@ -294,26 +348,20 @@ function drawRandomCard(collection) {
 }
 
 function drawInitialHand() {
-    const hand = handCollections.map(collection =>
-        drawRandomCard(collection)
-    );
+    const numerals = [
+        drawRandomCard(numeralCards),
+        drawRandomCard(numeralCards)
+    ].sort((a, b) => Number(a.symbol) - Number(b.symbol));
 
-    hand[0] = drawRandomCard(numeralCards);
-    hand[1] = drawRandomCard(numeralCards);
+    const operators = [
+        drawRandomCard(operatorCards),
+        drawRandomCard(operatorCards)
+    ];
 
-    hand.sort((a, b) => {
-        if (a.type === "Numeral" && b.type === "Numeral") {
-            return Number(a.symbol) - Number(b.symbol);
-        }
-        return 0;
-    });
-
-    const numerals = hand
-        .filter(card => card.type === "Numeral")
-        .sort((a, b) => Number(a.symbol) - Number(b.symbol));
-
-    const operators = hand.filter(card => card.type === "Operator");
-    const functions = hand.filter(card => card.type === "Function");
+    const functions = [
+        drawRandomCard(functionCards),
+        drawRandomCard(functionCards)
+    ];
 
     return [...numerals, ...operators, ...functions];
 }
@@ -322,20 +370,14 @@ function drawReplacementCard(index) {
     return drawRandomCard(handCollections[index]);
 }
 
+// Fills empty slots only. The numerals are NOT re-sorted here: the screen
+// only redraws the empty slots, so sorting would make the cards you see
+// differ from the cards in the hand.
 function refillHand(hand) {
     for (let i = 0; i < hand.length; i++) {
         if (hand[i] === null || hand[i] === undefined) {
             hand[i] = drawReplacementCard(i);
         }
-    }
-
-    if (hand === playerHand) {
-        const numerals = hand
-            .slice(0, 2)
-            .sort((a, b) => Number(a.symbol) - Number(b.symbol));
-
-        hand[0] = numerals[0];
-        hand[1] = numerals[1];
     }
 }
 
@@ -352,14 +394,17 @@ function createCardBack() {
     `;
 }
 
+const CARD_TYPE_CLASSES = ["numeral", "operator", "function"];
+
 function createCardFront(card) {
-    const typeClass = card.type.toLowerCase();
+    const typeKey = String(card.type).toLowerCase();
+    const typeClass = CARD_TYPE_CLASSES.includes(typeKey) ? typeKey : "unknown";
 
     return `
         <div class="card-face card-face-front ${typeClass}-card">
-            <span class="card-type-label">${card.type}</span>
-            <span class="card-main-symbol">${card.symbol}</span>
-            <span class="card-name-label">${card.name}</span>
+            <span class="card-type-label">${numeraEscape(card.type)}</span>
+            <span class="card-main-symbol">${numeraEscape(card.symbol)}</span>
+            <span class="card-name-label">${numeraEscape(card.name)}</span>
         </div>
     `;
 }
@@ -527,7 +572,7 @@ function renderDefenceShieldContainer(containerId, defence) {
 
 function damageAI(baseDamage) {
     if (aiInfinityActive) {
-        console.log("AI Infinity nullified the incoming attack.");
+        numeraLog("AI Infinity nullified the incoming attack.");
         return 0;
     }
 
@@ -547,7 +592,7 @@ function damageAI(baseDamage) {
         const healing = Math.floor(actualDamageDealt * 0.25);
         const actualHealing = healPlayer(healing);
         playerModuloActive = false;
-        console.log(`Player Lifesteal: recovered ${actualHealing} HP.`);
+        numeraLog(`Player Lifesteal: recovered ${actualHealing} HP.`);
         updateStatusIndicators();
     } else {
         updateHealthDisplay();
@@ -558,7 +603,7 @@ function damageAI(baseDamage) {
 
 function damagePlayer(baseDamage) {
     if (playerInfinityActive) {
-        console.log("Player Infinity nullified the incoming attack.");
+        numeraLog("Player Infinity nullified the incoming attack.");
         return 0;
     }
 
@@ -578,7 +623,7 @@ function damagePlayer(baseDamage) {
         const healing = Math.floor(actualDamageDealt * 0.25);
         const actualHealing = healAI(healing);
         aiModuloActive = false;
-        console.log(`AI Lifesteal: recovered ${actualHealing} HP.`);
+        numeraLog(`AI Lifesteal: recovered ${actualHealing} HP.`);
         updateStatusIndicators();
     } else {
         updateHealthDisplay();
@@ -592,211 +637,9 @@ function damagePlayer(baseDamage) {
 // STATUS INDICATORS
 // =====================================
 
-function installStatusStyles() {
-    if (document.getElementById("numera-status-styles")) return;
-
-    const style = document.createElement("style");
-    style.id = "numera-status-styles";
-
-    style.textContent = `
-        .player-name-group {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 9px;
-            min-width: 0;
-        }
-
-        .player-name-group h2 { flex: 0 0 auto; }
-
-        .numera-status-effects {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 6px;
-            min-height: 0;
-        }
-
-        .numera-status-effects:empty { display: none; }
-
-        .numera-status {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            padding: 4px 8px;
-            border-radius: 5px;
-            font-size: 9px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            white-space: nowrap;
-        }
-
-        .numera-status.buff {
-            color: #9be6ae;
-            background: #214b3444;
-            border: 1px solid #5ac47a66;
-        }
-
-        .numera-status.debuff {
-            color: #f19ba5;
-            background: #542b3544;
-            border: 1px solid #e36d7b66;
-        }
-
-        .numera-status.lifesteal {
-            color: #9be6ae;
-            background: #214b3444;
-            border: 1px solid #5ac47a88;
-        }
-
-        body.numera-paused *,
-        body.numera-paused *::before,
-        body.numera-paused *::after {
-            animation-play-state: paused !important;
-        }
-
-        body.numera-paused .quit-confirmation-overlay,
-        body.numera-paused .quit-confirmation-overlay *,
-        body.numera-paused .quit-confirmation-overlay *::before,
-        body.numera-paused .quit-confirmation-overlay *::after,
-        body.numera-paused .end-screen-overlay,
-        body.numera-paused .end-screen-overlay *,
-        body.numera-paused .end-screen-overlay *::before,
-        body.numera-paused .end-screen-overlay *::after,
-        body.numera-paused .modal-overlay,
-        body.numera-paused .modal-overlay *,
-        body.numera-paused .modal-overlay *::before,
-        body.numera-paused .modal-overlay *::after,
-        body.numera-paused .mp-disconnect-overlay,
-        body.numera-paused .mp-disconnect-overlay *,
-        body.numera-paused .mp-disconnect-overlay *::before,
-        body.numera-paused .mp-disconnect-overlay *::after {
-            animation-play-state: running !important;
-        }
-
-        .defence-shields {
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            gap: 5px;
-            margin-top: 8px;
-        }
-
-        .defence-shield {
-            position: relative;
-            width: 15px;
-            height: 15px;
-            transition:
-                color 0.35s ease,
-                opacity 0.35s ease,
-                filter 0.35s ease,
-                transform 0.35s ease;
-        }
-
-        .defence-shield svg {
-            width: 100%;
-            height: 100%;
-            display: block;
-        }
-
-        .defence-shield.active {
-            color: #8cc8ff;
-            opacity: 1;
-            filter: drop-shadow(0 0 4px #8cc8ff99);
-            transform: scale(1);
-        }
-
-        .defence-shields.infinity-active .defence-shield.active {
-            animation: shield-infinity-pulse 1.2s ease-in-out infinite;
-        }
-
-        @keyframes shield-infinity-pulse {
-            0%, 100% {
-                color: #ffcc44;
-                filter: drop-shadow(0 0 6px #ffcc44aa);
-                transform: scale(1);
-            }
-            50% {
-                color: #ffe680;
-                filter: drop-shadow(0 0 14px #ffe680dd);
-                transform: scale(1.08);
-            }
-        }
-
-        .defence-shield.broken {
-            color: #3a3e4a;
-            opacity: 0.55;
-            filter: none;
-            transform: scale(0.9);
-        }
-
-        .defence-shield.breaking {
-            transition: none;
-            animation: shield-break 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-        }
-
-        .defence-shield.breaking::after {
-            content: "";
-            position: absolute;
-            inset: -4px;
-            border: 2px solid #ff9090;
-            border-radius: 50%;
-            opacity: 0.9;
-            pointer-events: none;
-            animation: shield-shockwave 0.6s ease-out forwards;
-        }
-
-        @keyframes shield-break {
-            0%   { color: #8cc8ff; opacity: 1; filter: drop-shadow(0 0 4px #8cc8ff99); transform: translateX(0) rotate(0) scale(1); }
-            15%  { transform: translateX(-2px) rotate(-10deg) scale(1.08); filter: drop-shadow(0 0 6px #8cc8ffcc); }
-            30%  { transform: translateX(2px) rotate(10deg) scale(1.08); color: #c8b8ff; filter: drop-shadow(0 0 8px #c8b8ffcc); }
-            45%  { transform: translateX(-2px) rotate(-8deg) scale(1.04); color: #ffb0b0; filter: drop-shadow(0 0 10px #ff8080); }
-            60%  { transform: translateX(1px) rotate(6deg) scale(0.98); color: #ff8080; opacity: 0.9; filter: drop-shadow(0 0 12px #ff4040); }
-            100% { color: #3a3e4a; opacity: 0.55; filter: none; transform: scale(0.9); }
-        }
-
-        @keyframes shield-shockwave {
-            0%   { transform: scale(0.6); opacity: 0.9; border-width: 2px; border-color: #ff9090; }
-            60%  { opacity: 0.5; border-color: #ff6060; }
-            100% { transform: scale(2.2); opacity: 0; border-width: 0; border-color: transparent; }
-        }
-
-        .played-card {
-            position: absolute;
-            flex-shrink: 0;
-        }
-
-        .played-card.vaporizing {
-            animation: numera-vaporize 0.65s ease forwards;
-        }
-
-        @keyframes numera-vaporize {
-            0%   { opacity: 1; filter: blur(0); transform: scale(1) rotate(0); }
-            45%  { opacity: 0.7; filter: blur(2px); transform: scale(1.08) rotate(5deg); }
-            100% { opacity: 0; filter: blur(9px); transform: scale(0.25) rotate(18deg); }
-        }
-
-        .numera-center-deck {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .played-card .card-inner { position: absolute; inset: 0; }
-        .played-card.flipped .card-inner { transform: rotateY(180deg); }
-        .played-card .card-face { padding: 10px 5px; }
-
-        @media (max-width: 600px) {
-            .numera-status { font-size: 8px; padding: 3px 6px; }
-            .player-name-group { gap: 7px; }
-            .played-card .card-face { padding: 7px 3px; }
-            .defence-shield { width: 13px; height: 13px; }
-        }
-    `;
-
-    document.head.appendChild(style);
-}
+// The styles that used to be injected here now live in css/numera-game.css.
+// This stays as an empty function so a script that still calls it keeps working.
+function installStatusStyles() {}
 
 function createStatusContainers() {
     installStatusStyles();
@@ -833,113 +676,75 @@ function createStatusContainers() {
     updateStatusIndicators();
 }
 
+function buildStatusChips(side) {
+    const isPlayer = side === "player";
+
+    const boostRounds = isPlayer
+        ? playerAttackBoostRounds
+        : aiAttackBoostRounds;
+
+    const halfRounds = isPlayer
+        ? playerDamageReductionRounds
+        : aiDamageReductionRounds;
+
+    const lifesteal = isPlayer
+        ? playerModuloActive || playerModuloNextTurn
+        : aiModuloActive || aiModuloNextTurn;
+
+    const infinity = isPlayer
+        ? playerInfinityPending || playerInfinityActive
+        : aiInfinityPending || aiInfinityActive;
+
+    // The Derivative that hurts this side was cast by the other side.
+    const derivative = isPlayer
+        ? aiDerivativePending || aiDerivativeActive
+        : playerDerivativePending || playerDerivativeActive;
+
+    const doubleTurn = isPlayer
+        ? playerExtraMoveNextTurn
+        : aiExtraMoveNextTurn;
+
+    const chips = [];
+
+    if (boostRounds > 0) {
+        chips.push({ kind: "buff", text: `Double Damage ×${boostRounds}` });
+    }
+    if (halfRounds > 0) {
+        chips.push({ kind: "debuff", text: `Half Damage ×${halfRounds}` });
+    }
+    if (lifesteal) {
+        chips.push({ kind: "lifesteal", text: "Lifesteal" });
+    }
+    if (infinity) {
+        chips.push({ kind: "buff", text: "Infinity" });
+    }
+    if (derivative) {
+        chips.push({ kind: "debuff", text: "Derivative" });
+    }
+    if (doubleTurn) {
+        chips.push({ kind: "buff", text: "Double Turn" });
+    }
+
+    return chips;
+}
+
+function renderStatusChips(containerId, chips) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    container.replaceChildren(
+        ...chips.map(chip => {
+            const element = document.createElement("span");
+            element.className = `numera-status ${chip.kind}`;
+            element.textContent = chip.text;
+            return element;
+        })
+    );
+}
+
 function updateStatusIndicators() {
-    const playerStatus = document.getElementById("player-status-effects");
-    const aiStatus     = document.getElementById("ai-status-effects");
-
-    if (playerStatus) {
-        playerStatus.innerHTML = "";
-
-        if (playerAttackBoostRounds > 0) {
-            playerStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Double Damage ×${playerAttackBoostRounds}
-                </span>
-            `;
-        }
-
-        if (playerDamageReductionRounds > 0) {
-            playerStatus.innerHTML += `
-                <span class="numera-status debuff">
-                    Half Damage ×${playerDamageReductionRounds}
-                </span>
-            `;
-        }
-
-        if (playerModuloActive || playerModuloNextTurn) {
-            playerStatus.innerHTML += `
-                <span class="numera-status lifesteal">
-                    Lifesteal
-                </span>
-            `;
-        }
-
-        if (playerInfinityPending || playerInfinityActive) {
-            playerStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Infinity
-                </span>
-            `;
-        }
-
-        if (aiDerivativePending || aiDerivativeActive) {
-            playerStatus.innerHTML += `
-                <span class="numera-status debuff">
-                    Derivative
-                </span>
-            `;
-        }
-
-        if (playerExtraMoveNextTurn) {
-            playerStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Double Turn
-                </span>
-            `;
-        }
-    }
-
-    if (aiStatus) {
-        aiStatus.innerHTML = "";
-
-        if (aiAttackBoostRounds > 0) {
-            aiStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Double Damage ×${aiAttackBoostRounds}
-                </span>
-            `;
-        }
-
-        if (aiDamageReductionRounds > 0) {
-            aiStatus.innerHTML += `
-                <span class="numera-status debuff">
-                    Half Damage ×${aiDamageReductionRounds}
-                </span>
-            `;
-        }
-
-        if (aiModuloActive || aiModuloNextTurn) {
-            aiStatus.innerHTML += `
-                <span class="numera-status lifesteal">
-                    Lifesteal
-                </span>
-            `;
-        }
-
-        if (aiInfinityPending || aiInfinityActive) {
-            aiStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Infinity
-                </span>
-            `;
-        }
-
-        if (playerDerivativePending || playerDerivativeActive) {
-            aiStatus.innerHTML += `
-                <span class="numera-status debuff">
-                    Derivative
-                </span>
-            `;
-        }
-
-        if (aiExtraMoveNextTurn) {
-            aiStatus.innerHTML += `
-                <span class="numera-status buff">
-                    Double Turn
-                </span>
-            `;
-        }
-    }
+    renderStatusChips("player-status-effects", buildStatusChips("player"));
+    renderStatusChips("ai-status-effects", buildStatusChips("ai"));
 }
 
 
@@ -972,22 +777,24 @@ function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
     }
 
     if (opposingRounds <= 0) {
+        // Recasting keeps whichever is longer, so a weak cast can never
+        // shorten an effect that is already running.
         if (effectType === "multiplication") {
             if (affectedPlayer === "player") {
-                playerAttackBoostRounds = rounds;
+                playerAttackBoostRounds = Math.max(playerAttackBoostRounds, rounds);
             } else {
-                aiAttackBoostRounds = rounds;
+                aiAttackBoostRounds = Math.max(aiAttackBoostRounds, rounds);
             }
         } else {
             if (affectedPlayer === "player") {
-                playerDamageReductionRounds = rounds;
+                playerDamageReductionRounds = Math.max(playerDamageReductionRounds, rounds);
             } else {
-                aiDamageReductionRounds = rounds;
+                aiDamageReductionRounds = Math.max(aiDamageReductionRounds, rounds);
             }
         }
 
         updateStatusIndicators();
-        console.log(`${affectedPlayer}: ${incomingEffectName} activated for ${rounds} rounds.`);
+        numeraLog(`${affectedPlayer}: ${incomingEffectName} activated for ${rounds} rounds.`);
         return;
     }
 
@@ -1001,7 +808,7 @@ function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
             aiAttackBoostRounds = 0;
             aiDamageReductionRounds = 0;
         }
-        console.log(`${affectedPlayer}: ${incomingEffectName} and ${opposingEffectName} cancelled each other out.`);
+        numeraLog(`${affectedPlayer}: ${incomingEffectName} and ${opposingEffectName} cancelled each other out.`);
     } else if (rounds > opposingRounds) {
         if (affectedPlayer === "player") {
             playerAttackBoostRounds = effectType === "multiplication" ? difference : 0;
@@ -1010,7 +817,7 @@ function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
             aiAttackBoostRounds = effectType === "multiplication" ? difference : 0;
             aiDamageReductionRounds = effectType === "division" ? difference : 0;
         }
-        console.log(`${affectedPlayer}: ${incomingEffectName} overpowered ${opposingEffectName}. ${incomingEffectName} remains for ${difference} rounds.`);
+        numeraLog(`${affectedPlayer}: ${incomingEffectName} overpowered ${opposingEffectName}. ${incomingEffectName} remains for ${difference} rounds.`);
     } else {
         if (affectedPlayer === "player") {
             playerAttackBoostRounds = effectType === "division" ? difference : 0;
@@ -1019,7 +826,7 @@ function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
             aiAttackBoostRounds = effectType === "division" ? difference : 0;
             aiDamageReductionRounds = effectType === "multiplication" ? difference : 0;
         }
-        console.log(`${affectedPlayer}: ${opposingEffectName} resisted ${incomingEffectName}. ${opposingEffectName} remains for ${difference} rounds.`);
+        numeraLog(`${affectedPlayer}: ${opposingEffectName} resisted ${incomingEffectName}. ${opposingEffectName} remains for ${difference} rounds.`);
     }
 
     updateStatusIndicators();
@@ -1028,12 +835,23 @@ function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
 function applyMultiplicationEffect(owner, rounds) {
     if (rounds <= 0) return;
 
+    const before = owner === "player"
+        ? playerAttackBoostRounds
+        : aiAttackBoostRounds;
+
     resolveOpposingOperatorEffects(owner, "multiplication", rounds);
 
-    if (owner === "player" && playerAttackBoostRounds > 0) {
-        playerBuffAppliedThisTurn = true;
-    } else if (owner === "ai" && aiAttackBoostRounds > 0) {
-        aiBuffAppliedThisTurn = true;
+    const after = owner === "player"
+        ? playerAttackBoostRounds
+        : aiAttackBoostRounds;
+
+    // Only a boost that actually got stronger skips this turn's countdown.
+    if (after > before) {
+        if (owner === "player") {
+            playerBuffAppliedThisTurn = true;
+        } else {
+            aiBuffAppliedThisTurn = true;
+        }
     }
 }
 
@@ -1077,9 +895,9 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
                     hadDamageDebuff ? "Half Damage" : null,
                     hadDerivativeDebuff ? "Derivative" : null
                 ].filter(Boolean).join(" and ");
-                console.log(`${owner}: Absolute Value removed ${cleared}.`);
+                numeraLog(`${owner}: Absolute Value removed ${cleared}.`);
             } else {
-                console.log(`${owner}: Absolute Value found no active debuffs.`);
+                numeraLog(`${owner}: Absolute Value found no active debuffs.`);
             }
             break;
         }
@@ -1092,7 +910,7 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
                     aiModuloActive = true;
                 }
                 updateStatusIndicators();
-                console.log(`${owner}: Modulo activated for this turn.`);
+                numeraLog(`${owner}: Modulo activated for this turn.`);
             } else {
                 if (isPlayer) {
                     playerModuloNextTurn = true;
@@ -1100,14 +918,14 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
                     aiModuloNextTurn = true;
                 }
                 updateStatusIndicators();
-                console.log(`${owner}: Modulo scheduled for the next turn.`);
+                numeraLog(`${owner}: Modulo scheduled for the next turn.`);
             }
             break;
         }
 
         case "x²": {
             if (duringSquareTurn) {
-                console.log(`${owner}: Cannot chain Square during a Square turn.`);
+                numeraLog(`${owner}: Cannot chain Square during a Square turn.`);
                 break;
             }
             if (isPlayer) {
@@ -1115,7 +933,7 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
             } else {
                 aiExtraMoveNextTurn = true;
             }
-            console.log(`${owner}: Square grants two moves on the next turn.`);
+            numeraLog(`${owner}: Square grants two moves on the next turn.`);
             break;
         }
 
@@ -1125,7 +943,7 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
             } else {
                 aiInfinityPending = true;
             }
-            console.log(`${owner}: Infinity activated. The opponent's next turn will be completely nullified.`);
+            numeraLog(`${owner}: Infinity activated. The opponent's next turn will be completely nullified.`);
             break;
         }
 
@@ -1135,7 +953,7 @@ function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
             } else {
                 aiDerivativePending = true;
             }
-            console.log(`${owner}: Derivative activated. Enemy numerals will be zeroed next turn.`);
+            numeraLog(`${owner}: Derivative activated. Enemy numerals will be zeroed next turn.`);
             break;
         }
 
@@ -1206,7 +1024,7 @@ function resolveBufferedTurn(owner) {
         if (bestN > 0) {
             applyMultiplicationEffect(owner, bestN);
         } else {
-            console.log(`${owner}: Multiplication by zero has no effect.`);
+            numeraLog(`${owner}: Multiplication by zero has no effect.`);
         }
     }
 
@@ -1221,14 +1039,14 @@ function resolveBufferedTurn(owner) {
 
         if (hasZero) {
             if (ownerNumeralsZeroed) {
-                console.log(`${owner}: Division zeroed by d/dx — no effect.`);
+                numeraLog(`${owner}: Division zeroed by d/dx — no effect.`);
             } else {
                 if (owner === "player") {
                     playerInfinityPending = true;
-                    console.log("Division by zero triggered Infinity! The AI's next turn will be nullified.");
+                    numeraLog("Division by zero triggered Infinity! The AI's next turn will be nullified.");
                 } else {
                     aiInfinityPending = true;
-                    console.log("AI Division by zero triggered Infinity! Your next turn will be nullified.");
+                    numeraLog("AI Division by zero triggered Infinity! Your next turn will be nullified.");
                 }
                 updateStatusIndicators();
             }
@@ -1254,9 +1072,9 @@ function resolveBufferedTurn(owner) {
         }
         const baseDamage = 5 * (bestN + 1);
         if (owner === "player") {
-            console.log(`Subtraction: dealt ${damageAI(baseDamage)} damage.`);
+            numeraLog(`Subtraction: dealt ${damageAI(baseDamage)} damage.`);
         } else {
-            console.log(`AI Subtraction: dealt ${damagePlayer(baseDamage)} damage.`);
+            numeraLog(`AI Subtraction: dealt ${damagePlayer(baseDamage)} damage.`);
         }
         updateHealthDisplay();
 
@@ -1274,9 +1092,9 @@ function resolveBufferedTurn(owner) {
         }
         const healAmount = 5 * (bestN + 1);
         if (owner === "player") {
-            console.log(`Addition: healed ${healPlayer(healAmount)} HP.`);
+            numeraLog(`Addition: healed ${healPlayer(healAmount)} HP.`);
         } else {
-            console.log(`AI Addition: healed ${healAI(healAmount)} HP.`);
+            numeraLog(`AI Addition: healed ${healAI(healAmount)} HP.`);
         }
         updateHealthDisplay();
     }
@@ -1336,7 +1154,7 @@ function activateInfinityForTurn(owner) {
         if (playerInfinityActive) {
             const el = document.getElementById("player-defence-shields");
             if (el) el.classList.add("infinity-active");
-            console.log("Player Infinity is active. AI attacks are nullified this turn.");
+            numeraLog("Player Infinity is active. AI attacks are nullified this turn.");
         }
     } else if (owner === "player") {
         aiInfinityActive = aiInfinityPending;
@@ -1345,7 +1163,7 @@ function activateInfinityForTurn(owner) {
         if (aiInfinityActive) {
             const el = document.getElementById("ai-defence-shields");
             if (el) el.classList.add("infinity-active");
-            console.log("AI Infinity is active. Player attacks are nullified this turn.");
+            numeraLog("AI Infinity is active. Player attacks are nullified this turn.");
         }
     }
 
@@ -1357,14 +1175,14 @@ function endInfinityTurn(owner) {
         if (playerInfinityActive) {
             const el = document.getElementById("player-defence-shields");
             if (el) el.classList.remove("infinity-active");
-            console.log("Player Infinity has expired.");
+            numeraLog("Player Infinity has expired.");
         }
         playerInfinityActive = false;
     } else if (owner === "player") {
         if (aiInfinityActive) {
             const el = document.getElementById("ai-defence-shields");
             if (el) el.classList.remove("infinity-active");
-            console.log("AI Infinity has expired.");
+            numeraLog("AI Infinity has expired.");
         }
         aiInfinityActive = false;
     }
@@ -1377,13 +1195,13 @@ function activateDerivativeForTurn(owner) {
         playerDerivativeActive = playerDerivativePending;
         playerDerivativePending = false;
         if (playerDerivativeActive) {
-            console.log("Player's d/dx is active. AI numerals zeroed this turn.");
+            numeraLog("Player's d/dx is active. AI numerals zeroed this turn.");
         }
     } else if (owner === "player") {
         aiDerivativeActive = aiDerivativePending;
         aiDerivativePending = false;
         if (aiDerivativeActive) {
-            console.log("AI's d/dx is active. Your numerals zeroed this turn.");
+            numeraLog("AI's d/dx is active. Your numerals zeroed this turn.");
         }
     }
 
@@ -1393,12 +1211,12 @@ function activateDerivativeForTurn(owner) {
 function endDerivativeTurn(owner) {
     if (owner === "ai") {
         if (playerDerivativeActive) {
-            console.log("Player's d/dx has expired.");
+            numeraLog("Player's d/dx has expired.");
         }
         playerDerivativeActive = false;
     } else if (owner === "player") {
         if (aiDerivativeActive) {
-            console.log("AI's d/dx has expired.");
+            numeraLog("AI's d/dx has expired.");
         }
         aiDerivativeActive = false;
     }
@@ -1424,13 +1242,16 @@ function activateModulo(owner) {
         (owner === "player" && playerModuloActive) ||
         (owner === "ai" && aiModuloActive)
     ) {
-        console.log(`${owner}: Modulo activated for this turn.`);
+        numeraLog(`${owner}: Modulo activated for this turn.`);
     }
 
     updateStatusIndicators();
 }
 
-function endModuloTurn() {
+// Lifesteal deliberately does NOT expire here. By the game's rules it
+// persists, even across turns, until a damaging hit lands (damageAI and
+// damagePlayer clear it). Kept as a function so the turn flow stays uniform.
+function endModuloTurn(owner) {
     updateStatusIndicators();
 }
 
@@ -1439,485 +1260,9 @@ function endModuloTurn() {
 // CARD DEALING STYLES
 // =====================================
 
-function installCardDealStyles() {
-    if (document.getElementById("numera-card-deal-styles")) return;
-
-    const style = document.createElement("style");
-    style.id = "numera-card-deal-styles";
-
-    style.textContent = `
-        .battle-arena {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 260px;
-            padding-bottom: 20px;
-        }
-
-        .battle-arena .arena-versus,
-        .battle-arena .battle-status {
-            display: none !important;
-        }
-
-        .arena-card-row {
-            width: 100%;
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-            justify-items: center;
-            align-items: center;
-            gap: 18px;
-            margin-top: 22px;
-            position: relative;
-            z-index: 5;
-        }
-
-        .numera-deck-stack {
-            position: relative;
-            width: 88px;
-            height: 125px;
-        }
-
-        .numera-deck-layer {
-            position: absolute;
-            inset: 0;
-            border: 1px solid #7256a7;
-            border-radius: 9px;
-            background: #30264b;
-        }
-
-        .numera-deck-layer:nth-child(1) { transform: translate(7px, 7px); opacity: 0.75; }
-        .numera-deck-layer:nth-child(2) { transform: translate(4px, 4px); opacity: 0.9; }
-
-        .numera-deck-top {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            border: 1px solid #a786ff;
-            border-radius: 9px;
-            background: radial-gradient(ellipse at center, #443064, #28213f 65%, #1b1a2c);
-            box-shadow: 0 8px 20px #00000066;
-            overflow: hidden;
-        }
-
-        .numera-deck-top::before {
-            content: "";
-            position: absolute;
-            inset: 7px;
-            border: 1px solid #a786ff66;
-            border-radius: 5px;
-        }
-
-        .numera-deck-top::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background-image: linear-gradient(45deg, transparent 48%, #ffffff08 49%, #ffffff08 51%, transparent 52%);
-            background-size: 13px 13px;
-        }
-
-        .deck-sigma {
-            position: relative;
-            z-index: 1;
-            color: #c6aaff;
-            font-size: 43px;
-            font-weight: 900;
-            text-shadow: 0 0 18px #b89aff99;
-        }
-
-        .played-card-area {
-            width: 100%;
-            height: 260px;
-            display: flex;
-            flex-direction: row;
-            justify-content: center;
-            align-items: center;
-            gap: 8px;
-            flex: none;
-            min-width: 0;
-            position: relative;
-        }
-
-        .played-pile {
-            position: relative;
-            width: 116px;
-            height: 135px;
-            flex: 0 0 116px;
-        }
-
-        .played-pile:empty { display: none; }
-
-        .played-card {
-            width: 88px;
-            height: 125px;
-            flex: 0 0 125px;
-            opacity: 0;
-            border-radius: 9px;
-            box-shadow: 0 8px 20px #00000055;
-        }
-
-        .played-card.visible { opacity: 1; }
-        .played-card:nth-child(1) { left: 0; top: 0; z-index: 2; }
-        .played-card:nth-child(2) { left: 28px; top: 10px; z-index: 1; }
-
-        .played-card:only-child {
-            left: 50%;
-            top: 50%;
-            transform: translate(-50%, -50%);
-            z-index: 2;
-        }
-
-        .match-placeholder.card-deal-placeholder {
-            min-height: 205px;
-            margin-top: 25px;
-            padding: 22px 15px 30px;
-            border: 1px solid #45405e;
-            border-radius: 11px;
-            background: linear-gradient(145deg, #1c1b2b, #171925);
-            display: block;
-            overflow: visible;
-        }
-
-        .hand-discard-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 24px;
-            width: 100%;
-            max-width: 900px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
-
-        .hand-block {
-            flex: 1 1 auto;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .discard-block {
-            flex: 0 0 auto;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-width: 90px;
-        }
-
-        .hand-label {
-            color: #b89aff;
-            font-size: 10px;
-            font-weight: bold;
-            letter-spacing: 2px;
-            text-align: center;
-            margin-bottom: 14px;
-        }
-
-        .discard-block .hand-label { color: #e0b878; }
-
-        .player-hand {
-            --hand-card-width: clamp(72px, 10vw, 100px);
-            --hand-card-peek: 30px;
-            position: relative;
-            width: fit-content;
-            max-width: 100%;
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
-            min-height: 175px;
-            padding: 5px 8px 25px;
-            perspective: 1000px;
-            overflow: visible;
-        }
-
-        .discard-pile {
-            position: relative;
-            width: 72px;
-            height: 100px;
-            cursor: pointer;
-            transition: transform 0.2s ease, filter 0.2s ease;
-        }
-
-        .discard-pile:hover:not(.empty) {
-            transform: translateY(-3px);
-            filter: drop-shadow(0 0 10px rgba(224, 184, 120, 0.5));
-        }
-
-        .discard-pile.empty {
-            cursor: not-allowed;
-            filter: grayscale(1) brightness(0.35);
-        }
-
-        .discard-stack-layer {
-            position: absolute;
-            inset: 0;
-            border: 1px solid #a4763f;
-            border-radius: 8px;
-            background: linear-gradient(155deg, #6b4a2a, #3d2b1c);
-            box-shadow: 0 4px 12px #00000055;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-            transition: transform 0.35s ease, opacity 0.35s ease;
-        }
-
-        .discard-stack-layer::before {
-            content: "";
-            position: absolute;
-            inset: 5px;
-            border: 1px solid #c9935a66;
-            border-radius: 4px;
-            pointer-events: none;
-        }
-
-        .discard-card-mark {
-            color: #e8c88a;
-            font-size: 28px;
-            font-weight: 900;
-            text-shadow: 0 0 12px #c9935a88;
-            pointer-events: none;
-        }
-
-        .discard-stack-layer.consumed {
-            opacity: 0;
-            transform: translate(0, -60px) scale(0.6) rotate(15deg);
-        }
-
-        .hand-card {
-            position: relative;
-            width: var(--hand-card-width);
-            flex: 0 0 var(--hand-card-width);
-            aspect-ratio: 0.7;
-            min-width: 0;
-            margin-left: calc(var(--hand-card-peek) - var(--hand-card-width));
-            opacity: 0;
-            transform: translateY(20px) scale(0.92);
-            transition: opacity 0.3s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.25, 1);
-            transform-style: preserve-3d;
-            cursor: pointer;
-            pointer-events: none;
-            z-index: 1;
-        }
-
-        .hand-card:first-child { margin-left: 0; }
-
-        .hand-card.dealt {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
-
-        .hand-card.burning {
-            animation: numera-burn 0.55s ease forwards;
-            pointer-events: none;
-        }
-
-        .hand-card.square-blocked { filter: brightness(0.35); }
-
-        @keyframes numera-burn {
-            0%   { opacity: 1; filter: brightness(1); transform: translateY(0) scale(1); }
-            30%  { opacity: 1; filter: brightness(1.8) sepia(1) hue-rotate(-20deg); transform: translateY(-6px) scale(1.06); }
-            100% { opacity: 0; filter: brightness(0.3) sepia(1) hue-rotate(-20deg) blur(3px); transform: translateY(-30px) scale(0.7); }
-        }
-
-        .hand-card.flipped .card-inner { transform: rotateY(180deg); }
-
-        .hand-card.is-active {
-            z-index: 100 !important;
-            transform: translateY(-32px) scale(1.15) !important;
-        }
-
-        .hand-card.operator-selected {
-            z-index: 110 !important;
-            transform: translateY(-35px) scale(1.15) !important;
-            filter: drop-shadow(0 0 10px #b89aff);
-        }
-
-        .hand-card.is-active.valid-hover {
-            z-index: 120 !important;
-            transform: translateY(-72px) scale(1.15) !important;
-        }
-
-        .hand-card.is-active.invalid-hover {
-            z-index: 100 !important;
-            transform: translateY(18px) scale(1.08) !important;
-        }
-
-        .hand-card.empty-card {
-            opacity: 0.12;
-            pointer-events: none;
-            transform: none;
-        }
-
-        .hand-card.unplayable { filter: brightness(0.35); }
-        .hand-card.playable   { filter: brightness(1.1); }
-
-        .player-hand.turn-locked .hand-card { cursor: default; }
-
-        .card-inner {
-            position: absolute;
-            inset: 0;
-            transition: transform 0.55s ease;
-            transform-style: preserve-3d;
-        }
-
-        .card-face {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            align-items: center;
-            padding: 10px 5px;
-            border-radius: 9px;
-            backface-visibility: hidden;
-            -webkit-backface-visibility: hidden;
-            overflow: hidden;
-        }
-
-        .card-face-back {
-            border: 1px solid #8e70c9;
-            background: radial-gradient(ellipse at center, #443064, #28213f 65%, #1b1a2c);
-            box-shadow: 0 5px 16px #00000055;
-        }
-
-        .card-face-back::before {
-            content: "";
-            position: absolute;
-            inset: 5px;
-            border: 1px solid #a786ff55;
-            border-radius: 5px;
-        }
-
-        .card-back-mark {
-            position: relative;
-            z-index: 1;
-            color: #c6aaff;
-            font-size: 32px;
-            font-weight: 900;
-            text-shadow: 0 0 15px #b89aff88;
-        }
-
-        .card-face-front {
-            transform: rotateY(180deg);
-            border: 1px solid #a786ff;
-            background: #302743;
-            box-shadow: 0 5px 16px #00000055;
-        }
-
-        .card-face-front.numeral-card {
-            border-color: #75c5df;
-            background: linear-gradient(155deg, #345d6c, #263f50);
-        }
-
-        .numeral-card .card-main-symbol { color: #bceeff; }
-
-        .card-face-front.operator-card {
-            border-color: #b89aff;
-            background: linear-gradient(155deg, #574471, #3d3157);
-        }
-
-        .operator-card .card-main-symbol { color: #e1d2ff; }
-
-        .card-face-front.function-card {
-            border-color: #e5b86b;
-            background: linear-gradient(155deg, #665333, #493b2b);
-        }
-
-        .function-card .card-main-symbol { color: #ffe2a6; }
-
-        .card-type-label {
-            width: 100%;
-            color: #e0d9eb;
-            font-size: clamp(7px, 0.8vw, 9px);
-            font-weight: bold;
-            letter-spacing: 1px;
-            text-align: center;
-            text-transform: uppercase;
-        }
-
-        .card-main-symbol {
-            color: #f3edff;
-            font-size: clamp(24px, 4vw, 42px);
-            font-weight: 900;
-            text-shadow: 0 0 14px #b89aff55;
-        }
-
-        .card-name-label {
-            width: 100%;
-            color: #e3dce9;
-            font-size: clamp(6px, 0.75vw, 8px);
-            text-align: center;
-            letter-spacing: 0.5px;
-        }
-
-        .flying-played-card {
-            position: fixed;
-            z-index: 20002;
-            pointer-events: none;
-            margin: 0 !important;
-            opacity: 1 !important;
-            transform-origin: top left;
-            transition: transform 0.58s cubic-bezier(0.2, 0.8, 0.25, 1), width 0.58s ease, height 0.58s ease;
-            filter: drop-shadow(0 12px 18px #00000066);
-        }
-
-        .flying-played-card .card-inner { transition: none; }
-
-        @media (max-width: 600px) {
-            .battle-arena { min-height: 235px; }
-            .numera-deck-stack { width: 70px; height: 100px; }
-            .deck-sigma { font-size: 35px; }
-            .played-card-area { height: 214px !important; gap: 4px; }
-            .played-pile { width: 70px; height: 100px; flex: 0 0 70px; }
-            .played-card { width: 70px; height: 100px; flex-basis: 100px; }
-            .played-card:nth-child(1) { left: 0; top: 0; }
-            .played-card:nth-child(2) { left: 14px; top: 8px; }
-            .played-card .card-face { padding: 7px 3px; }
-            .match-placeholder.card-deal-placeholder { padding: 18px 8px 25px; }
-            .player-hand {
-                --hand-card-width: clamp(58px, 13vw, 78px);
-                --hand-card-peek: 20px;
-                min-height: 135px;
-                padding-left: 3px;
-                padding-right: 3px;
-            }
-            .hand-discard-row { gap: 14px; padding: 0 10px; }
-            .discard-block { min-width: 70px; }
-            .discard-pile { width: 54px; height: 76px; }
-            .discard-card-mark { font-size: 22px; }
-            .hand-card.is-active { transform: translateY(-25px) scale(1.1) !important; }
-            .hand-card.operator-selected { transform: translateY(-28px) scale(1.1) !important; }
-            .hand-card.is-active.valid-hover { transform: translateY(-58px) scale(1.1) !important; }
-            .hand-card.is-active.invalid-hover { transform: translateY(14px) scale(1.05) !important; }
-            .card-face { padding: 7px 3px; }
-            .card-back-mark { font-size: 25px; }
-            .arena-card-row { gap: 8px; }
-        }
-
-        @media (max-width: 420px) {
-            .hand-discard-row {
-                flex-direction: column;
-                gap: 20px;
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .hand-card, .card-inner, .flying-played-card,
-            .discard-stack-layer, .defence-shield {
-                transition: none !important;
-            }
-            .played-card.vaporizing { animation-duration: 0.01ms; }
-            .hand-card.burning { animation-duration: 0.01ms; }
-            .defence-shield.breaking { animation-duration: 0.01ms; }
-            .defence-shield.breaking::after { animation-duration: 0.01ms; }
-        }
-    `;
-
-    document.head.appendChild(style);
-}
+// The styles that used to be injected here now live in css/numera-game.css.
+// This stays as an empty function so a script that still calls it keeps working.
+function installCardDealStyles() {}
 
 
 // =====================================
@@ -1955,9 +1300,7 @@ async function consumeOneDiscardCard() {
     const topLayer = layers[layers.length - 1];
     topLayer.classList.add("consumed");
 
-    const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedMotion = numeraReducedMotion();
 
     await wait(reducedMotion ? 20 : 400);
 
@@ -2011,9 +1354,7 @@ async function playerDiscard() {
     clearOperatorSelection();
     activeHandCardIndex = -1;
 
-    const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedMotion = numeraReducedMotion();
 
     const slots = document.querySelectorAll("#player-hand .hand-card");
 
@@ -2041,7 +1382,7 @@ async function playerDiscard() {
 
     renderDefenceShields();
 
-    console.log(
+    numeraLog(
         `You discarded. Defence: ${Math.round(playerDefence * 100)}%, ` +
         `discards left: ${playerDiscardsRemaining}`
     );
@@ -2068,10 +1409,16 @@ async function playerDiscard() {
     const sequenceId = ++cardDealSequence;
     await dealPlayerHand(sequenceId, false, true);
 
+    isPlayingCard = false;
+
+    // The match was quit or restarted while the new hand was being dealt.
+    if (sequenceId !== cardDealSequence || !matchActive) return;
+
     applySquareBlockToPlayerHand();
 
-    if (handElement) handElement.classList.remove("turn-locked");
-    isPlayingCard = false;
+    if (handElement && !gamePaused) {
+        handElement.classList.remove("turn-locked");
+    }
 }
 
 function handleDiscardPileClick() {
@@ -2102,7 +1449,7 @@ async function performAIDiscard() {
 
     renderDefenceShields();
 
-    console.log(
+    numeraLog(
         `AI discarded. Defence: ${Math.round(aiDefence * 100)}%, ` +
         `discards left: ${aiDiscardsRemaining}`
     );
@@ -2117,6 +1464,13 @@ async function performAIDiscard() {
 // =====================================
 
 function buildCardDealInterface() {
+    if (!battleArena || !matchPlaceholder) {
+        console.error(
+            "NUMERA: .battle-arena or .match-placeholder is missing from the HTML."
+        );
+        return false;
+    }
+
     installCardDealStyles();
     createStatusContainers();
     createDefenceShieldContainers();
@@ -2212,6 +1566,26 @@ function buildCardDealInterface() {
 
     handElement.addEventListener("click", handlePlayerCardClick);
 
+    // Keyboard: Tab to a card, Enter or Space to play it.
+    handElement.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+
+        const slot = event.target.closest(".hand-card");
+        if (!slot) return;
+
+        event.preventDefault();
+        activateHandCard(Number(slot.dataset.index));
+    });
+
+    handElement.addEventListener("focusin", event => {
+        const slot = event.target.closest(".hand-card");
+        if (slot) setActiveHandCard(Number(slot.dataset.index));
+    });
+
+    handElement.addEventListener("focusout", () => {
+        setActiveHandCard(-1);
+    });
+
     const discardPile = document.getElementById("discard-pile");
 
     if (discardPile) {
@@ -2225,6 +1599,8 @@ function buildCardDealInterface() {
     }
 
     renderDiscardPile();
+
+    return true;
 }
 
 
@@ -2371,7 +1747,13 @@ function handleHandPointerMove(event) {
 // =====================================
 
 function handlePlayerCardClick(event) {
+    activateHandCard(getCardAtPointer(event));
+}
+
+// Shared by mouse clicks and the keyboard.
+function activateHandCard(index) {
     if (
+        index < 0 ||
         currentTurn !== "player" ||
         !matchActive ||
         isPlayingCard ||
@@ -2382,9 +1764,6 @@ function handlePlayerCardClick(event) {
         return;
     }
 
-    const index = getCardAtPointer(event);
-    if (index === -1) return;
-
     const card = playerHand[index];
     if (!card) return;
 
@@ -2393,7 +1772,7 @@ function handlePlayerCardClick(event) {
         card.symbol === "x²" &&
         playerInSquareTurn
     ) {
-        console.log("Cannot chain Square during a Square turn.");
+        numeraLog("Cannot chain Square during a Square turn.");
         return;
     }
 
@@ -2419,7 +1798,6 @@ function handlePlayerCardClick(event) {
 
     if (card.type === "Operator") {
         selectOperator(index);
-        return;
     }
 }
 
@@ -2666,9 +2044,7 @@ async function displayPlayedCards(owner, cards, sourceIndices) {
     const deck = document.getElementById("card-deck-source");
     if (!container || !deck) return;
 
-    const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedMotion = numeraReducedMotion();
 
     const deckRect = deck.getBoundingClientRect();
 
@@ -2795,7 +2171,7 @@ async function displayPlayedCards(owner, cards, sourceIndices) {
     // ONLINE HOST — tell the guest to play the fly animation
     // for these cards on their mirrored side
     if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        console.log("[HOST] Sending played:", owner, pileIndex, cards);
+        numeraLog("[HOST] Sending played:", owner, pileIndex, cards);
         sendToPeer({
             type: "played",
             owner,
@@ -2818,6 +2194,8 @@ function renderPlayerCard(index, card) {
 
     slot.className = "hand-card dealt";
     slot.dataset.index = index;
+    slot.tabIndex = 0;
+    slot.setAttribute("role", "button");
     slot.style.zIndex = index + 1;
 
     slot.innerHTML = `
@@ -2848,6 +2226,8 @@ function clearPlayerCard(index) {
     if (!slot) return;
 
     slot.className = "hand-card empty-card";
+    slot.removeAttribute("tabindex");
+    slot.removeAttribute("role");
     slot.style.zIndex = index + 1;
     slot.innerHTML = "";
     slot.setAttribute("aria-label", "Empty card slot");
@@ -2890,9 +2270,7 @@ async function dealPlayerHand(
 
     if (!deck || slots.length !== 6) return;
 
-    const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedMotion = numeraReducedMotion();
 
     if (!skipRefill) {
         if (!onlyEmptySlots) {
@@ -3019,7 +2397,7 @@ function startTurn(owner) {
         activateModulo("player");
         applySquareBlockToPlayerHand();
 
-        console.log(
+        numeraLog(
             `Your turn begins. Moves available: ${playerMovesRemaining}.`
         );
 
@@ -3042,7 +2420,7 @@ function startTurn(owner) {
 
         activateModulo("ai");
 
-        console.log(
+        numeraLog(
             `AI turn begins. Moves available: ${aiMovesRemaining}.`
         );
 
@@ -3056,6 +2434,26 @@ function startTurn(owner) {
 
         runAITurn();
     }
+}
+
+// Everything that happens when a turn is over, in one place.
+function concludeTurn(owner) {
+    resolveBufferedTurn(owner);
+    if (!matchActive) return;
+
+    advanceOperatorEffects(owner);
+    endModuloTurn(owner);
+    endInfinityTurn(owner);
+    endDerivativeTurn(owner);
+
+    if (owner === "player") {
+        playerInSquareTurn = false;
+        applySquareBlockToPlayerHand();
+    } else {
+        aiInSquareTurn = false;
+    }
+
+    endTurn(owner);
 }
 
 function completeMove(owner) {
@@ -3076,22 +2474,14 @@ function completeMove(owner) {
                 handElement.classList.remove("turn-locked");
             }
 
-            console.log(
+            numeraLog(
                 `Your extra move is ready. ${playerMovesRemaining} move remaining.`
             );
 
             return;
         }
 
-        resolveBufferedTurn("player");
-        if (!matchActive) return;
-
-        advanceOperatorEffects("player");
-        endModuloTurn("player");
-        endInfinityTurn("player");
-        endDerivativeTurn("player");
-
-        endTurn("player");
+        concludeTurn("player");
     } else {
         aiMovesRemaining--;
         aiPileIndex++;
@@ -3107,22 +2497,14 @@ function completeMove(owner) {
             return;
         }
 
-        resolveBufferedTurn("ai");
-        if (!matchActive) return;
-
-        advanceOperatorEffects("ai");
-        endModuloTurn("ai");
-        endInfinityTurn("ai");
-        endDerivativeTurn("ai");
-
-        endTurn("ai");
+        concludeTurn("ai");
     }
 }
 
 function endTurn(owner) {
     if (!matchActive) return;
 
-    console.log(
+    numeraLog(
         `${owner === "player" ? "Your" : "AI"} turn has ended.`
     );
 
@@ -3143,7 +2525,7 @@ async function endRound() {
     turnBusy = true;
     currentTurn = null;
 
-    console.log(`Round ${roundNumber} has ended.`);
+    numeraLog(`Round ${roundNumber} has ended.`);
 
     await vaporizePlayedCards();
     await waitForUnpause();
@@ -3183,7 +2565,7 @@ async function endRound() {
 
     roundStarter = nextStartingPlayer;
 
-    console.log(`Round ${roundNumber} begins.`);
+    numeraLog(`Round ${roundNumber} begins.`);
 
     startTurn(roundStarter);
 }
@@ -3200,9 +2582,7 @@ async function vaporizePlayedCards() {
 
     if (playedCards.length === 0) return;
 
-    const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-    ).matches;
+    const reducedMotion = numeraReducedMotion();
 
     playedCards.forEach(card => {
         card.classList.add("vaporizing");
@@ -3317,63 +2697,109 @@ function getRandomAIMove() {
     return possibleMoves[randomIndex];
 }
 
-async function runAITurnFallback() {
+// Turns whatever the external AI returned into a move we know is legal.
+// Returns null if the choice cannot be played.
+function normaliseAIChoice(chosen) {
+    if (!chosen || typeof chosen.kind !== "string") return null;
+
+    switch (chosen.kind) {
+        case "pass":
+            return { type: "pass" };
+
+        case "discard":
+            return aiDiscardsRemaining > 0 ? { type: "discard" } : null;
+
+        case "function": {
+            const card = aiHand[chosen.index];
+
+            if (!card || card.type !== "Function") return null;
+            if (card.symbol === "x²" && aiInSquareTurn) return null;
+
+            return { type: "function", indices: [chosen.index] };
+        }
+
+        case "operator": {
+            const operator = aiHand[chosen.operatorIndex];
+            const numeral = aiHand[chosen.numeralIndex];
+
+            if (!operator || operator.type !== "Operator") return null;
+            if (!numeral || numeral.type !== "Numeral") return null;
+
+            return {
+                type: "operator",
+                indices: [chosen.operatorIndex, chosen.numeralIndex]
+            };
+        }
+
+        default:
+            return null;
+    }
+}
+
+// Asks the external AI first. If it is missing, throws, or returns
+// something illegal, a random legal move is used so the match never stalls.
+function chooseAIMove() {
+    const externalAI = window.AI;
+
+    if (
+        externalAI &&
+        typeof externalAI.decideMove === "function" &&
+        typeof externalAI.getLegalMoves === "function"
+    ) {
+        try {
+            const state = buildAIState();
+            const legalMoves = externalAI.getLegalMoves(state);
+            const move = normaliseAIChoice(
+                externalAI.decideMove(state, legalMoves)
+            );
+
+            if (move) return move;
+
+            console.warn("The AI returned a move that cannot be played. Using a random one.");
+        } catch (error) {
+            console.warn("The AI failed. Using a random move.", error);
+        }
+    }
+
     if (
         aiDiscardsUsedThisTurn === 0 &&
         aiDiscardsRemaining > 0 &&
         Math.random() < 0.20
     ) {
-        await performAIDiscard();
-        await waitForUnpause();
-        if (!matchActive) {
-            turnBusy = false;
-            return;
-        }
+        return { type: "discard" };
     }
 
-    const move = getRandomAIMove();
+    return getRandomAIMove() || { type: "pass" };
+}
 
-    if (!move) {
-        console.warn("AI fallback: no available moves.");
-        turnBusy = false;
-        aiMovesRemaining = 0;
-
-        resolveBufferedTurn("ai");
-        if (!matchActive) return;
-        advanceOperatorEffects("ai");
-        endModuloTurn("ai");
-        endInfinityTurn("ai");
-        endDerivativeTurn("ai");
-        endTurn("ai");
-        return;
-    }
-
-    const cards = move.indices.map(index => aiHand[index]);
-
-    await displayPlayedCards("ai", cards, move.indices);
-    await waitForUnpause();
-    if (!matchActive) {
-        turnBusy = false;
-        return;
-    }
-
+// Moves the chosen cards from the AI's hand into its pending plays.
+function commitAIPlay(move) {
     if (move.type === "function") {
-        const index = move.indices[0];
+        const [index] = move.indices;
+
         aiPendingBuffer.push({ kind: "function", card: aiHand[index] });
         aiHand[index] = null;
     } else {
         const [operatorIndex, numeralIndex] = move.indices;
+
         aiPendingBuffer.push({
             kind: "operator",
             operator: aiHand[operatorIndex],
             numeral: aiHand[numeralIndex]
         });
+
         aiHand[operatorIndex] = null;
         aiHand[numeralIndex] = null;
     }
 
+    aiCardsPlayed += move.indices.length;
+}
+
+// The AI has nothing (more) to play: finish its turn now.
+function finishAITurn() {
     turnBusy = false;
-    completeMove("ai");
+    aiMovesRemaining = 0;
+    concludeTurn("ai");
 }
 
 
@@ -3382,14 +2808,7 @@ async function runAITurnFallback() {
 // =====================================
 
 async function runAITurn() {
-    if (
-        !matchActive ||
-        currentTurn !== "ai" ||
-        turnBusy ||
-        gamePaused
-    ) {
-        return;
-    }
+    if (!matchActive || currentTurn !== "ai" || turnBusy) return;
 
     turnBusy = true;
 
@@ -3401,107 +2820,36 @@ async function runAITurn() {
         return;
     }
 
-    if (!window.AI || typeof window.AI.decideMove !== "function") {
-        await runAITurnFallback();
+    const move = chooseAIMove();
+
+    if (move.type === "pass") {
+        finishAITurn();
         return;
     }
 
-    const state = buildAIState();
-    const legalMoves = window.AI.getLegalMoves(state);
-    const chosen = window.AI.decideMove(state, legalMoves);
-
-    if (!chosen || !chosen.kind || chosen.kind === "pass") {
+    if (move.type === "discard") {
         turnBusy = false;
-        aiMovesRemaining = 0;
 
-        resolveBufferedTurn("ai");
-        if (!matchActive) return;
-
-        advanceOperatorEffects("ai");
-        endModuloTurn("ai");
-        endInfinityTurn("ai");
-        endDerivativeTurn("ai");
-        endTurn("ai");
-        return;
-    }
-
-    if (chosen.kind === "discard") {
-        turnBusy = false;
         await performAIDiscard();
         await waitForUnpause();
+
         if (!matchActive) return;
+
         runAITurn();
         return;
     }
 
-    if (chosen.kind === "function") {
-        const index = chosen.index;
+    const cards = move.indices.map(index => aiHand[index]);
 
-        if (!aiHand[index] || aiHand[index].type !== "Function") {
-            console.warn("AI chose an invalid function index.");
-            turnBusy = false;
-            return;
-        }
+    await displayPlayedCards("ai", cards, move.indices);
+    await waitForUnpause();
 
-        const cards = [aiHand[index]];
-
-        await displayPlayedCards("ai", cards, [index]);
-        await waitForUnpause();
-        if (!matchActive) {
-            turnBusy = false;
-            return;
-        }
-
-        aiPendingBuffer.push({
-            kind: "function",
-            card: aiHand[index]
-        });
-        aiHand[index] = null;
-    } else if (chosen.kind === "operator") {
-        const opIdx = chosen.operatorIndex;
-        const numIdx = chosen.numeralIndex;
-
-        if (
-            !aiHand[opIdx] ||
-            aiHand[opIdx].type !== "Operator" ||
-            !aiHand[numIdx] ||
-            aiHand[numIdx].type !== "Numeral"
-        ) {
-            console.warn("AI chose an invalid operator/numeral pair.");
-            turnBusy = false;
-            return;
-        }
-
-        const cards = [aiHand[opIdx], aiHand[numIdx]];
-
-        await displayPlayedCards("ai", cards, [opIdx, numIdx]);
-        await waitForUnpause();
-        if (!matchActive) {
-            turnBusy = false;
-            return;
-        }
-
-        aiPendingBuffer.push({
-            kind: "operator",
-            operator: aiHand[opIdx],
-            numeral: aiHand[numIdx]
-        });
-        aiHand[opIdx] = null;
-        aiHand[numIdx] = null;
-    } else {
-        console.warn("AI returned an unknown move kind:", chosen.kind);
+    if (!matchActive) {
         turnBusy = false;
-        aiMovesRemaining = 0;
-
-        resolveBufferedTurn("ai");
-        if (!matchActive) return;
-        advanceOperatorEffects("ai");
-        endModuloTurn("ai");
-        endInfinityTurn("ai");
-        endDerivativeTurn("ai");
-        endTurn("ai");
         return;
     }
+
+    commitAIPlay(move);
 
     turnBusy = false;
     completeMove("ai");
@@ -3530,7 +2878,7 @@ function checkMatchEnd() {
         broadcastState();
     }
 
-    setTimeout(showEndScreen, 900);
+    numeraEndScreenTimer = setTimeout(showEndScreen, 900);
 
     return true;
 }
@@ -3658,6 +3006,13 @@ function cancelCardDeal() {
 
     aiDiscardsUsedThisTurn = 0;
 
+    playerPlayedPiles = { 1: [], 2: [] };
+    aiPlayedPiles = { 1: [], 2: [] };
+
+    // A pending "show the end screen" must not appear after a quit.
+    clearTimeout(numeraEndScreenTimer);
+    numeraEndScreenTimer = null;
+
     const pShields = document.getElementById("player-defence-shields");
     const aShields = document.getElementById("ai-defence-shields");
     if (pShields) pShields.classList.remove("infinity-active");
@@ -3728,14 +3083,20 @@ function startFriendsGame() {
 // =====================================
 
 function showQuitConfirmation() {
-    setGamePaused(true);
     quitConfirmationModal.classList.remove("hidden");
+    numeraSyncPause();
     cancelQuitButton.focus();
 }
 
 function hideQuitConfirmation() {
     quitConfirmationModal.classList.add("hidden");
-    setGamePaused(false);
+    numeraSyncPause();
+}
+
+// "Continue playing": close the dialog and put focus back on Quit.
+function cancelQuit() {
+    hideQuitConfirmation();
+    if (aiBackButton) aiBackButton.focus();
 }
 
 function confirmQuit() {
@@ -3790,25 +3151,28 @@ function initRulesTabs() {
 
 function openRulesModal() {
     if (!rulesModal) return;
-    setGamePaused(true);
+
     rulesModal.classList.remove("hidden");
+    numeraSyncPause();
     resetRulesTabs();
     closeRulesButton.focus();
 }
 
 function closeRulesModal() {
     if (!rulesModal) return;
-    rulesModal.classList.add("hidden");
 
-    if (quitConfirmationModal.classList.contains("hidden")) {
-        setGamePaused(false);
-    }
+    rulesModal.classList.add("hidden");
+    numeraSyncPause();
+
+    if (matchRulesButton) matchRulesButton.focus();
 }
 
 function hideRulesModalIfOpen() {
     if (!rulesModal) return;
+
     if (!rulesModal.classList.contains("hidden")) {
         rulesModal.classList.add("hidden");
+        numeraSyncPause();
     }
 }
 
@@ -3894,7 +3258,7 @@ async function initializeAIMatch() {
     if (window.AI && typeof window.AI.choosePersonality === "function") {
         aiPersonalityName = window.AI.choosePersonality();
         if (aiPersonalityName) {
-            console.log(`[DEV] AI personality: ${aiPersonalityName}`);
+            numeraLog(`[DEV] AI personality: ${aiPersonalityName}`);
         } else {
             console.warn("No AI personalities registered — falling back to random.");
         }
@@ -3913,7 +3277,7 @@ async function initializeAIMatch() {
         roundDisplay.textContent = "01";
     }
 
-    buildCardDealInterface();
+    if (!buildCardDealInterface()) return;
 
     aiHand = drawInitialHand();
 
@@ -3933,7 +3297,7 @@ async function initializeAIMatch() {
 
     roundStarter = Math.random() < 0.5 ? "player" : "ai";
 
-    console.log(`The first turn belongs to: ${roundStarter}.`);
+    numeraLog(`The first turn belongs to: ${roundStarter}.`);
 
     startTurn(roundStarter);
 }
@@ -4015,57 +3379,115 @@ function buildSerializableState() {
 
 
 // =====================================
+// REQUIRED HTML
+// =====================================
+
+// If numera.html does not match this script, say exactly what is missing
+// instead of failing somewhere in the middle of a match.
+(function checkRequiredElements() {
+    const requiredIds = [
+        "numera-mode-screen", "numera-ai-screen", "numera-friends-screen",
+        "mode-back-button", "play-ai-button", "play-friends-button",
+        "ai-back-button", "friends-back-button", "friends-return-button",
+        "quit-confirmation-modal", "confirm-quit-button", "cancel-quit-button",
+        "end-screen-modal", "end-screen-box", "end-screen-icon",
+        "end-screen-eyebrow", "end-screen-title",
+        "end-player-hp", "end-ai-hp", "end-player-hp-fill", "end-ai-hp-fill",
+        "end-stat-damage-dealt", "end-stat-damage-taken", "end-stat-healing",
+        "end-stat-cards", "end-stat-discards", "end-stat-duration",
+        "end-screen-rematch", "end-screen-menu",
+        "player-health-text", "ai-health-text",
+        "player-health-bar", "ai-health-bar", "round-number"
+    ];
+
+    const missing = requiredIds.filter(id => !document.getElementById(id));
+
+    if (!document.querySelector(".battle-arena")) missing.push(".battle-arena");
+    if (!document.querySelector(".match-placeholder")) missing.push(".match-placeholder");
+
+    if (missing.length > 0) {
+        console.error(
+            "NUMERA: these elements are missing from the HTML: " +
+            missing.join(", ")
+        );
+    }
+})();
+
+
+// =====================================
 // EVENT LISTENERS
 // =====================================
 
-modeBackButton.addEventListener("click", () => {
+numeraOn(modeBackButton, "click", () => {
     window.location.href = "../index.html";
 });
 
-playAIButton.addEventListener("click", () => {
-    startAIGame();
-});
+numeraOn(playAIButton, "click", startAIGame);
+numeraOn(playFriendsButton, "click", startFriendsGame);
 
-playFriendsButton.addEventListener("click", () => {
-    startFriendsGame();
-});
+numeraOn(aiBackButton, "click", showQuitConfirmation);
+numeraOn(confirmQuitButton, "click", confirmQuit);
+numeraOn(cancelQuitButton, "click", cancelQuit);
 
-aiBackButton.addEventListener("click", () => {
-    showQuitConfirmation();
-});
+numeraOn(friendsBackButton, "click", showNumeraModeSelect);
+numeraOn(friendsReturnButton, "click", showNumeraModeSelect);
 
-confirmQuitButton.addEventListener("click", () => {
-    confirmQuit();
-});
 
-cancelQuitButton.addEventListener("click", () => {
-    hideQuitConfirmation();
-});
+// =====================================
+// KEYBOARD: ESCAPE AND FOCUS TRAP
+// =====================================
+
+function getOpenDialog() {
+    return [quitConfirmationModal, rulesModal, endScreenModal].find(
+        modal => modal && !modal.classList.contains("hidden")
+    ) || null;
+}
 
 document.addEventListener("keydown", event => {
-    if (
-        event.key === "Escape" &&
-        !quitConfirmationModal.classList.contains("hidden")
-    ) {
-        hideQuitConfirmation();
+    const dialog = getOpenDialog();
+
+    if (event.key === "Escape") {
+        if (dialog === quitConfirmationModal) {
+            cancelQuit();
+        } else if (dialog === rulesModal) {
+            closeRulesModal();
+        } else if (
+            !dialog &&
+            matchActive &&
+            !isPlayingCard &&
+            selectedOperatorIndex !== -1
+        ) {
+            // Escape cancels a selected operator.
+            selectedOperatorIndex = -1;
+            clearOperatorSelection();
+        }
         return;
     }
 
-    if (
-        event.key === "Escape" &&
-        rulesModal &&
-        !rulesModal.classList.contains("hidden")
-    ) {
-        closeRulesModal();
+    // Keep Tab inside an open dialog.
+    if (event.key === "Tab" && dialog) {
+        const focusable = Array.from(
+            dialog.querySelectorAll(
+                "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+            )
+        ).filter(element => !element.disabled);
+
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (!dialog.contains(document.activeElement)) {
+            event.preventDefault();
+            first.focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
     }
-});
-
-friendsBackButton.addEventListener("click", () => {
-    showNumeraModeSelect();
-});
-
-friendsReturnButton.addEventListener("click", () => {
-    showNumeraModeSelect();
 });
 
 
@@ -4073,35 +3495,28 @@ friendsReturnButton.addEventListener("click", () => {
 // RULES MODAL LISTENERS
 // =====================================
 
-if (matchRulesButton) {
-    matchRulesButton.addEventListener("click", openRulesModal);
-}
+numeraOn(matchRulesButton, "click", openRulesModal);
+numeraOn(closeRulesButton, "click", closeRulesModal);
 
-if (closeRulesButton) {
-    closeRulesButton.addEventListener("click", closeRulesModal);
-}
+numeraOn(rulesModal, "click", event => {
+    if (event.target === rulesModal) {
+        closeRulesModal();
+    }
+});
 
-if (rulesModal) {
-    rulesModal.addEventListener("click", event => {
-        if (event.target === rulesModal) {
-            closeRulesModal();
-        }
-    });
-}
-
-initRulesTabs();
+if (rulesModal) initRulesTabs();
 
 
 // =====================================
 // END SCREEN BUTTONS
 // =====================================
 
-endScreenRematchButton.addEventListener("click", () => {
+numeraOn(endScreenRematchButton, "click", () => {
     hideEndScreen();
     initializeAIMatch();
 });
 
-endScreenMenuButton.addEventListener("click", () => {
+numeraOn(endScreenMenuButton, "click", () => {
     hideEndScreen();
     showNumeraModeSelect();
 });
