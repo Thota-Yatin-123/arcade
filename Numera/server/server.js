@@ -12,30 +12,24 @@ const { Server } = require("socket.io");
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+
 // Find the Arcade root by walking up until we find index.html.
 function findArcadeRoot() {
     const candidates = [
-        path.join(__dirname, "../../"), // Local (Numera/server -> Arcade)
-        path.join(__dirname, ".."),     // PaaS (sometimes uploads only the server folder)
-        path.join(__dirname, ".")       // Fallback
+        path.join(__dirname, "../.."), // Local (Numera/server -> Arcade)
+        path.join(__dirname, ".."),    // PaaS (server folder only)
+        path.join(__dirname, ".")      // Fallback
     ];
     for (const c of candidates) {
         if (fs.existsSync(path.join(c, "index.html"))) {
             return c;
         }
     }
-    // If we can't find index.html, log a warning but don't crash
-    console.warn("WARNING: Could not find index.html in expected paths.");
     return candidates[0];
 }
 
+// Declare ROOT only ONCE here
 const ROOT = findArcadeRoot();
-console.log("Serving static files from:", ROOT);
-
-app.use(express.static(ROOT));
-app.get("/health", (_req, res) => res.send("ok"));
-
-const ROOT = path.join(__dirname, "../../");
 console.log("Serving static files from:", ROOT);
 
 app.use(express.static(ROOT));
