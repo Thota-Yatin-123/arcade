@@ -282,6 +282,9 @@ function handleNetworkMessage(msg) {
         case "vaporize":
             handleRemoteVaporize();
             break;
+        case "deal-cards":
+            handleRemoteDealCards();
+            break;
         default:
             console.warn("[MP] Unknown message type:", msg.type);
     }
@@ -329,6 +332,14 @@ async function handleRemoteAction(action) {
     turnBusy = true;
 
     if (action.type === "discard") {
+        if (gameMode === "online-guest") {
+            const slots = document.querySelectorAll("#player-hand .hand-card");
+            slots.forEach(slot => {
+                if (!slot.classList.contains("empty-card")) slot.classList.add("burning");
+            });
+            await wait(600);
+        }
+
         await performAIDiscard();
         await waitForUnpause();
         if (!matchActive) { turnBusy = false; return; }
@@ -390,6 +401,13 @@ async function handleRemoteAction(action) {
 }
 
 // ── Guest — mirror the host's card-play animations ──
+
+async function handleRemoteDealCards() {
+    if (mpRole !== "guest") return;
+    await new Promise(r => setTimeout(r, 100)); 
+    const sequenceId = ++cardDealSequence;
+    await dealPlayerHand(sequenceId, false, false);
+}
 
 function handleRemotePlayed(msg) {
     if (mpRole !== "guest") return;

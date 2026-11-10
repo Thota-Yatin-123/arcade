@@ -3157,6 +3157,10 @@ async function endRound() {
 
     refillHand(aiHand);
 
+    if (gameMode === "online-host" && typeof sendToPeer === "function") {
+        sendToPeer({ type: "deal-cards" });
+    }
+
     await dealPlayerHand(sequenceId, true);
     await waitForUnpause();
 
@@ -3900,6 +3904,7 @@ async function initializeAIMatch() {
     // cards while the host's own deal animation still plays
     if (gameMode === "online-host" && typeof sendToPeer === "function") {
         sendToPeer({ type: "state", state: buildSerializableState() });
+        sendToPeer({ type: "deal-cards" });
     }
 
     const sequenceId = ++cardDealSequence;
