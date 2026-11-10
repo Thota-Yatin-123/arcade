@@ -364,6 +364,18 @@
 
 
     // =====================================
+    // RIGHT-CLICK SUPPRESSION
+    // =====================================
+
+    // Disable the browser context menu across the entire hub.
+    // UX choice, not a protection mechanism — DevTools, page source,
+    // and browser menus all remain available.
+    document.addEventListener("contextmenu", event => {
+        event.preventDefault();
+    });
+
+
+    // =====================================
     // INITIALIZE APPLICATION
     // =====================================
 
