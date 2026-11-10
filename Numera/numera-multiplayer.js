@@ -282,6 +282,9 @@ function handleNetworkMessage(msg) {
         case "vaporize":
             handleRemoteVaporize();
             break;
+        case "do-discard":
+            handleRemoteDiscard();
+            break;
         case "deal-cards":
             handleRemoteDealCards();
             break;
@@ -332,17 +335,22 @@ async function handleRemoteAction(action) {
     turnBusy = true;
 
     if (action.type === "discard") {
-        if (gameMode === "online-guest") {
-            const slots = document.querySelectorAll("#player-hand .hand-card");
-            slots.forEach(slot => {
-                if (!slot.classList.contains("empty-card")) slot.classList.add("burning");
-            });
-            await wait(600);
+        if (aiDiscardsRemaining <= 0) {
+            turnBusy = false;
+            return;
         }
 
+        // 1. Tell the guest to run their local discard animation
+        sendToPeer({ type: "do-discard" });
+
+        // 2. The host runs the AI discard animation (mirrored to the top screen)
         await performAIDiscard();
         await waitForUnpause();
         if (!matchActive) { turnBusy = false; return; }
+
+        // 3. Wait for the guest to finish their animation before the next turn
+        await wait(800);
+
         broadcastState();
         if (aiMovesRemaining > 0) { turnBusy = false; return; }
         completeMove("ai");
@@ -401,6 +409,50 @@ async function handleRemoteAction(action) {
 }
 
 // ── Guest — mirror the host's card-play animations ──
+
+async function handleRemoteDiscard() {
+    if (mpRole !== "guest") return;
+
+    // 1. Tell the UI to run the exact single-player discard animation.
+    isPlayingCard = true;
+    const handElement = document.getElementById("player-hand");
+    if (handElement) handElement.classList.add("turn-locked");
+
+    selectedOperatorIndex = -1;
+    clearOperatorSelection();
+    activeHandCardIndex = -1;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const slots = document.querySelectorAll("#player-hand .hand-card");
+
+    // Burn cards one by one (Exact same as single player)
+    for (let i = 0; i < slots.length; i++) {
+        if (!slots[i].classList.contains("empty-card")) {
+            slots[i].classList.add("burning");
+            if (!reducedMotion) await wait(80);
+        }
+    }
+    if (!reducedMotion) await wait(350);
+
+    // Clear them
+    slots.forEach(slot => {
+        slot.className = "hand-card";
+        slot.innerHTML = `
+            <div class="card-inner">
+                ${createCardBack()}
+                <div class="card-face card-face-front"></div>
+            </div>
+        `;
+    });
+
+    // Draw new ones
+    const sequenceId = ++cardDealSequence;
+    await dealPlayerHand(sequenceId, false, true);
+
+    applySquareBlockToPlayerHand();
+    if (handElement) handElement.classList.remove("turn-locked");
+    isPlayingCard = false;
+}
 
 async function handleRemoteDealCards() {
     if (mpRole !== "guest") return;
@@ -516,15 +568,18 @@ function applyStateFromHost(hostState) {
         roundDisplay.textContent = String(roundNumber).padStart(2, "0");
     }
 
-    // Render the guest's hand — flip faces so cards are visible immediately
+    // Render the guest's hand.
+    // CRITICAL FIX: If the cards are currently flying (animation running), 
+    // do NOT render the new cards yet. Let the animation finish.
     const handElement = document.getElementById("player-hand");
-    if (handElement) {
+    if (handElement && !isPlayingCard) {
         for (let i = 0; i < 6; i++) {
             const slot = handElement.querySelector(`.hand-card[data-index="${i}"]`);
             if (playerHand[i]) {
-                if (!slot.classList.contains("dealt") || !slot.classList.contains("flipped")) {
+                // Only render if the card is completely empty (meaning no animation is currently touching it)
+                if (slot.classList.contains("empty-card") || !slot.classList.contains("dealt")) {
                     renderPlayerCard(i, playerHand[i]);
-                    if (slot) slot.classList.add("flipped", "dealt");
+                    slot.classList.remove("dealt", "flipped");
                 }
             } else {
                 clearPlayerCard(i);
@@ -552,6 +607,7 @@ function applyStateFromHost(hostState) {
     // This prevents the state sync from wiping out an active fly animation.
     function drawPlayedIfEmpty(containerId, cards) {
         const container = document.getElementById(containerId);
+        // If the container already has cards (from the fly animation), DO NOT WIPE IT.
         if (container && container.children.length === 0 && cards && cards.length > 0) {
             cards.forEach(card => {
                 const el = document.createElement("div");

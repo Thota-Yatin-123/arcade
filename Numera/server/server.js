@@ -114,4 +114,6 @@ io.on("connection", (socket) => {
 
 server.listen(PORT, () => {
     console.log(`Numera server running on port ${PORT}`);
+    // Tell the loading screen handler that the game is ready
+    server.ready = true;
 });

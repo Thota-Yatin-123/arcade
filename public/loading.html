@@ -67,10 +67,9 @@
     <div class="status">Waking up the server...</div>
 
     <script>
-        // Try to fetch the site every 2 seconds. 
-        // Once the server wakes up, the browser will automatically load the game.
+        // Ping the /health endpoint. When it responds, the server is awake!
         setInterval(() => {
-            fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
+            fetch('/health', { cache: 'no-store' })
                 .then(() => {
                     window.location.reload();
                 })
