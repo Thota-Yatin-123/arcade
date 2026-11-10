@@ -2322,6 +2322,19 @@ numeraOn(numeraDisconnectBack, "click", showNumeraModeSelect);
 
 
 // =====================================
+// RIGHT-CLICK SUPPRESSION
+// =====================================
+
+// Disable the browser context menu across the entire game.
+// Applies to every screen in numera.html — mode select, friends
+// lobby, and battle. The hub (index.html) is untouched because
+// it does not load this file.
+document.addEventListener("contextmenu", event => {
+    event.preventDefault();
+});
+
+
+// =====================================
 // KEYBOARD: ESCAPE AND FOCUS TRAP
 // =====================================
 
