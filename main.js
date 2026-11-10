@@ -225,13 +225,18 @@
 
             card.innerHTML = `
                 <div class="recent-art">
-                    <div class="numera-logo">
-                        NUM<span>∑</span>RA
-                    </div>
-                    <p class="art-subtitle">
-                        THE ART OF MATHEMATICAL WARFARE
-                    </p>
+                <div class="math-symbol symbol-one">+</div>
+                <div class="math-symbol symbol-two">×</div>
+                <div class="math-symbol symbol-three">÷</div>
+                <div class="math-symbol symbol-four">−</div>
+
+                <div class="numera-logo">
+                    NUM<span>∑</span>RA
                 </div>
+                <p class="art-subtitle">
+                    THE ART OF MATHEMATICAL WARFARE
+                </p>
+            </div>
 
                 <div class="recent-details">
                     <h3>${game.name}</h3>
@@ -372,12 +377,21 @@
     // =====================================
 
     window.addEventListener("load", () => {
-        setTimeout(() => {
-            const splashScreen = document.getElementById("splash-screen");
-            const splashLogo = document.querySelector(".splash-logo");
-            const targetLogo = document.querySelector(".sidebar .logo");
+    const splashScreen = document.getElementById("splash-screen");
+    
+    // If the user is returning from a game, skip the splash screen entirely
+    if (sessionStorage.getItem("skipSplash") === "true") {
+        sessionStorage.removeItem("skipSplash");
+        if (splashScreen) splashScreen.remove();
+        return;
+    }
 
-            if (!splashScreen || !splashLogo || !targetLogo) return;
+    // Let the user see the pulsing logo for 1.2 seconds
+    setTimeout(() => {
+        const splashLogo = document.querySelector(".splash-logo");
+        const targetLogo = document.querySelector(".sidebar .logo");
+
+        if (!splashScreen || !splashLogo || !targetLogo) return;
 
             // 1. Stop the pulse
             splashLogo.style.animation = "none";
@@ -432,3 +446,139 @@
             });
         }, 1200);
     });
+
+// =====================================
+// CHANGELOG MODAL
+// =====================================
+
+const versionBadge = document.getElementById("version-badge");
+const versionNumberEl = document.getElementById("version-number");
+const changelogModal = document.getElementById("changelog-modal");
+const closeChangelog = document.getElementById("close-changelog");
+
+// --- Changelog "seen" tracking --------------------------------
+// The badge pulses green until the player opens the changelog
+// for the current version. When you bump the version string in
+// the HTML, the pulse re-appears automatically.
+
+const CHANGELOG_SEEN_KEY = "arcadeChangelogSeen";
+
+function getCurrentVersion() {
+    return versionNumberEl ? versionNumberEl.textContent.trim() : null;
+}
+
+function hasUnseenChangelog() {
+    const current = getCurrentVersion();
+    if (!current) return false;
+
+    let seen = null;
+    try {
+        seen = localStorage.getItem(CHANGELOG_SEEN_KEY);
+    } catch {
+        return true;
+    }
+    return seen !== current;
+}
+
+function markChangelogSeen() {
+    const current = getCurrentVersion();
+    if (!current) return;
+
+    try {
+        localStorage.setItem(CHANGELOG_SEEN_KEY, current);
+    } catch (error) {
+        console.error("Could not save changelog state:", error);
+    }
+
+    if (versionBadge) versionBadge.classList.remove("has-update");
+}
+
+if (versionBadge) {
+    versionBadge.classList.toggle("has-update", hasUnseenChangelog());
+}
+
+if (versionBadge && changelogModal) {
+    versionBadge.addEventListener("click", () => {
+        changelogModal.classList.remove("hidden");
+        markChangelogSeen();
+    });
+}
+
+if (closeChangelog && changelogModal) {
+    closeChangelog.addEventListener("click", () => {
+        changelogModal.classList.add("hidden");
+    });
+}
+
+if (changelogModal) {
+    changelogModal.addEventListener("click", (event) => {
+        if (event.target === changelogModal) {
+            changelogModal.classList.add("hidden");
+        }
+    });
+}
+
+// =====================================
+// SERVER PING MONITOR
+// =====================================
+
+const PING_INTERVAL_MS = 10000;   // probe every 10 s
+const PING_TIMEOUT_MS  = 3000;    // give up after 3 s
+
+const pingDot = document.getElementById("ping-dot");
+let pingIntervalHandle = null;
+let pingInFlight = false;
+
+function pingQuality(ms) {
+    if (ms === null) return "unknown";
+    if (ms < 80)  return "good";
+    if (ms < 160) return "ok";
+    return "bad";
+}
+
+function renderPing(ms) {
+    if (!pingDot) return;
+    pingDot.dataset.quality = pingQuality(ms);
+
+    const value = pingDot.querySelector(".ping-badge-value");
+    if (value) {
+        value.textContent = ms === null ? "— ms" : `${ms} ms`;
+    }
+}
+
+async function probePing() {
+    if (pingInFlight || document.hidden || !pingDot) return;
+    pingInFlight = true;
+
+    const ctrl  = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PING_TIMEOUT_MS);
+    const t0    = performance.now();
+
+    try {
+        await fetch("/", {
+            method: "HEAD",
+            cache: "no-store",
+            signal: ctrl.signal,
+        });
+        renderPing(Math.round(performance.now() - t0));
+    } catch {
+        renderPing(null);
+    } finally {
+        clearTimeout(timer);
+        pingInFlight = false;
+    }
+}
+
+function startPingMonitor() {
+    if (pingIntervalHandle || !pingDot) return;
+    renderPing(null);
+    probePing();
+    pingIntervalHandle = setInterval(probePing, PING_INTERVAL_MS);
+}
+
+// Refresh immediately when the user returns to the tab
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) probePing();
+});
+
+startPingMonitor();

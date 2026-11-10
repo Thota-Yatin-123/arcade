@@ -493,6 +493,7 @@
                 <button class="rules-tab" data-tab="square" role="tab" aria-selected="false">Square</button>
                 <button class="rules-tab" data-tab="discard" role="tab" aria-selected="false">Discard</button>
                 <button class="rules-tab" data-tab="statuses" role="tab" aria-selected="false">Statuses</button>
+                <button class="rules-tab" data-tab="shortcuts" role="tab" aria-selected="false">Shortcuts</button>
 
             </div>
 
@@ -678,6 +679,21 @@
                     <p>Your next turn grants two moves instead of one.</p>
                 </div>
 
+                <!-- SHORTCUTS -->
+                <div class="rules-tab-panel" data-panel="shortcuts" role="tabpanel">
+                    <h3>Keyboard Shortcuts</h3>
+                    <p>
+                        Play faster using your keyboard instead of the mouse.
+                    </p>
+                    <ul>
+                        <li><strong>1 - 6</strong> &mdash; Select the corresponding card in your hand.</li>
+                        <li><strong>D</strong> &mdash; Discard your entire hand (if you have discards left).</li>
+                        <li><strong>Esc</strong> &mdash; Cancel an active operator selection or close dialogs.</li>
+                        <li><strong>Tab / Shift+Tab</strong> &mdash; Navigate through your cards and buttons.</li>
+                        <li><strong>Enter / Space</strong> &mdash; Play the currently focused card.</li>
+                    </ul>
+                </div>
+
             </div>
 
         </div>
@@ -692,6 +708,7 @@
     <script src="AI/personalities/tactician.js"></script>
 
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <script src="numera.js"></script>
     <script src="numera-multiplayer.js"></script>
     <script>lucide.createIcons();</script>

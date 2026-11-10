@@ -71,16 +71,26 @@
 
             </nav>
 
-            <div class="sidebar-bottom">
+                            <div class="sidebar-bottom">
 
-                <button class="nav-item" data-page="Settings">
-                    <span class="nav-icon">⚙</span>
-                    <span>Settings</span>
-                </button>
+                    <button class="nav-item" data-page="Settings">
+                        <span class="nav-icon">⚙</span>
+                        <span>Settings</span>
+                    </button>
 
-                <div class="version">ARCADE v0.1</div>
+                    <!-- NEW VERSION BADGE -->
+                    <button class="version-badge" id="version-badge">
+                        <div class="version-info">
+                            <span class="version-number" id="version-number">v1.3a</span>
+                            <span class="version-status">1 Game · Alpha</span>
+                        </div>
+                        <div class="ping-badge" id="ping-dot" data-quality="unknown">
+                            <span class="ping-badge-dot"></span>
+                            <span class="ping-badge-value" id="ping-value">— ms</span>
+                        </div>
+                    </button>
 
-            </div>
+                </div>
 
         </aside>
 
@@ -177,6 +187,7 @@
                 <button class="rules-tab" data-tab="square" role="tab" aria-selected="false">Square</button>
                 <button class="rules-tab" data-tab="discard" role="tab" aria-selected="false">Discard</button>
                 <button class="rules-tab" data-tab="statuses" role="tab" aria-selected="false">Statuses</button>
+                <button class="rules-tab" data-tab="shortcuts" role="tab" aria-selected="false">Shortcuts</button>
 
             </div>
 
@@ -362,10 +373,93 @@
                     <p>Your next turn grants two moves instead of one.</p>
                 </div>
 
+                <!-- SHORTCUTS -->
+                <div class="rules-tab-panel" data-panel="shortcuts" role="tabpanel">
+                    <h3>Keyboard Shortcuts</h3>
+                    <p>
+                        Play faster using your keyboard instead of the mouse.
+                    </p>
+                    <ul>
+                        <li><strong>1 - 6</strong> &mdash; Select the corresponding card in your hand.</li>
+                        <li><strong>D</strong> &mdash; Discard your entire hand (if you have discards left).</li>
+                        <li><strong>Esc</strong> &mdash; Cancel an active operator selection or close dialogs.</li>
+                        <li><strong>Tab / Shift+Tab</strong> &mdash; Navigate through your cards and buttons.</li>
+                        <li><strong>Enter / Space</strong> &mdash; Play the currently focused card.</li>
+                    </ul>
+                </div>
+
             </div>
 
         </div>
 
+    </div>
+
+        <!-- =====================================
+         CHANGELOG MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="changelog-modal">
+        <div class="modal" style="max-width: 550px;">
+            <button class="close-modal" id="close-changelog" aria-label="Close">×</button>
+            <p class="eyebrow">SYSTEM LOG</p>
+            <h2>ARCADE <span>CHANGELOG</span></h2>
+            
+            <div class="changelog-list">
+                
+                <!-- CURRENT BUILD -->
+                <div class="changelog-entry">
+                    <div class="changelog-header">
+                        <span class="changelog-version">v1.3a</span>
+                        <span class="changelog-date">Nov 10, 2026</span>
+                    </div>
+                    <div class="changelog-tags">
+                        <span class="tag hub-tag">Hub</span>
+                        <span class="tag game-tag">Numera</span>
+                    </div>
+                    <ul>
+                        <li><strong>Refactor:</strong> Numera is now entirely Server-Authoritative.</li>
+                        <li><strong>Removed:</strong> All client-side cheating and state desync bugs.</li>
+                        <li><strong>Added:</strong> Game version tracking & changelog system.</li>
+                        <li><strong>UI:</strong> Added splash screen boot animation and staggered card loading.</li>
+                        <li><strong>UI:</strong> Added status effect tooltips on hover.</li>
+                        <li><strong>UI:</strong> Added victory confetti on match win.</li>
+                    </ul>
+                </div>
+
+                <!-- PREVIOUS BUILD -->
+                <div class="changelog-entry">
+                    <div class="changelog-header">
+                        <span class="changelog-version">v1.1a</span>
+                        <span class="changelog-date">Nov 09, 2026</span>
+                    </div>
+                    <div class="changelog-tags">
+                        <span class="tag hub-tag">Hub</span>
+                        <span class="tag game-tag">Numera</span>
+                    </div>
+                    <ul>
+                        <li><strong>Added:</strong> Multiplayer matchmaking via room codes.</li>
+                        <li><strong>Added:</strong> Node.js relay server and Socket.IO integration.</li>
+                        <li><strong>Fixed:</strong> Guest card dealing and animation sync.</li>
+                    </ul>
+                </div>
+
+                <!-- FIRST BUILD -->
+                <div class="changelog-entry">
+                    <div class="changelog-header">
+                        <span class="changelog-version">v1.0a</span>
+                        <span class="changelog-date">Nov 08, 2026</span>
+                    </div>
+                    <div class="changelog-tags">
+                        <span class="tag hub-tag">Hub</span>
+                        <span class="tag game-tag">Numera</span>
+                    </div>
+                    <ul>
+                        <li><strong>Launch:</strong> Arcade Hub goes live.</li>
+                        <li><strong>Launch:</strong> Numera card game with AI opponent.</li>
+                    </ul>
+                </div>
+
+            </div>
+        </div>
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>

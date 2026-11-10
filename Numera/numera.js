@@ -479,22 +479,22 @@ function buildStatusChips(self, other) {
     const chips = [];
 
     if (self.attackBoostRounds > 0) {
-        chips.push({ kind: "buff", text: `Double Damage ×${self.attackBoostRounds}` });
+        chips.push({ kind: "buff", text: `Double Damage ×${self.attackBoostRounds}`, desc: "Your outgoing damage is doubled. The number shows how many turns remain." });
     }
     if (self.damageReductionRounds > 0) {
-        chips.push({ kind: "debuff", text: `Half Damage ×${self.damageReductionRounds}` });
+        chips.push({ kind: "debuff", text: `Half Damage ×${self.damageReductionRounds}`, desc: "Your outgoing damage is halved. The number shows how many turns remain." });
     }
     if (self.moduloActive || self.moduloNextTurn) {
-        chips.push({ kind: "lifesteal", text: "Lifesteal" });
+        chips.push({ kind: "lifesteal", text: "Lifesteal", desc: "Your next damaging hit will heal you for 25% of the damage dealt." });
     }
     if (self.infinityPending || self.infinityActive) {
-        chips.push({ kind: "buff", text: "Infinity" });
+        chips.push({ kind: "buff", text: "Infinity", desc: "Incoming damage is completely blocked for the opponent's next turn." });
     }
     if (other.derivativePending || other.derivativeActive) {
-        chips.push({ kind: "debuff", text: "Derivative" });
+        chips.push({ kind: "debuff", text: "Derivative", desc: "Your numerals will be treated as 0 on your next turn." });
     }
     if (self.extraMoveNextTurn) {
-        chips.push({ kind: "buff", text: "Double Turn" });
+        chips.push({ kind: "buff", text: "Double Turn", desc: "You will get two moves on your next turn." });
     }
 
     return chips;
@@ -509,6 +509,10 @@ function renderStatusChips(containerId, chips) {
             const element = document.createElement("span");
             element.className = `numera-status ${chip.kind}`;
             element.textContent = chip.text;
+            // NEW: Attach the tooltip
+            if (chip.desc) {
+                element.setAttribute("data-tooltip", chip.desc);
+            }
             return element;
         })
     );
@@ -1060,6 +1064,8 @@ function pulseShields(seat) {
 async function animateOwnDeal(indices, cards, fast, ctx) {
     const deck = byId("card-deck-source");
     if (!deck) return;
+
+    await nextFrame(ctx);
 
     const reducedMotion = numeraReducedMotion();
 
@@ -1995,6 +2001,17 @@ function showEndScreen(state) {
         state.winner === "you" ? "victory" :
         "defeat";
 
+    // Fire the confetti on victory!
+    if (outcome === "victory" && typeof confetti === "function") {
+        confetti({
+            particleCount: 150,
+            spread: 80,
+            origin: { y: 0.6 },
+            zIndex: 99999,
+            colors: ['#a786ff', '#b89aff', '#ffffff', '#5ac47a']
+        });
+    }
+
     endScreenBox.classList.remove("victory", "defeat", "draw");
     endScreenBox.classList.add(outcome);
 
@@ -2286,6 +2303,8 @@ function hideRulesModalIfOpen() {
 // =====================================
 
 numeraOn(modeBackButton, "click", () => {
+    // Tell the Arcade Hub to skip the splash screen
+    sessionStorage.setItem("skipSplash", "true");
     window.location.href = "../index.html";
 });
 
@@ -2330,6 +2349,29 @@ document.addEventListener("keydown", event => {
         }
         return;
     }
+
+    // --- NEW: KEYBOARD SHORTCUTS ---
+    // Only allow shortcuts if the board is active and no dialogs are open
+    if (!dialog && sessionActive && !aiScreen.classList.contains("hidden")) {
+        
+        // 1-6 keys to select cards
+        if (event.key >= "1" && event.key <= "6") {
+            const index = parseInt(event.key, 10) - 1;
+            if (myHand()[index]) {
+                activateHandCard(index);
+                event.preventDefault(); // Prevent browser scrolling
+            }
+        }
+        
+        // 'D' key to discard
+        if (event.key.toLowerCase() === "d") {
+            if (canDiscardNow()) {
+                sendDiscard();
+                event.preventDefault();
+            }
+        }
+    }
+    // -------------------------------
 
     // Keep Tab inside an open dialog.
     if (event.key === "Tab" && dialog) {
@@ -2394,3 +2436,4 @@ numeraOn(endScreenRematchButton, "click", () => {
 numeraOn(endScreenMenuButton, "click", () => {
     showNumeraModeSelect();
 });
+

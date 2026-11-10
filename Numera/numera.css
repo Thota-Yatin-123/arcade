@@ -80,7 +80,7 @@ button {
 .mode-logo span {
     color: #b89aff;
     display: inline-block;
-    transform: translateY(-7px);
+    transform: translateY(-0.12em);
 }
 
 .mode-tagline {
@@ -331,7 +331,7 @@ button {
 .match-logo span {
     color: #b89aff;
     display: inline-block;
-    transform: translateY(-4px);
+    transform: translateY(-0.12em);
 }
 
 .match-header-actions {
@@ -2246,7 +2246,14 @@ body.numera-paused .mp-disconnect-overlay *::after {
 
 .hand-card.is-active {
     z-index: 100 !important;
-    transform: translateY(-32px) scale(1.15) !important;
+    transform: translateY(-35px) scale(1.2) !important;
+    filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.6));
+}
+
+/* NEW: Slight pop when just hovering, before it becomes fully active */
+.hand-card:not(.empty-card):not(.is-active):hover {
+    transform: translateY(-10px) scale(1.05);
+    z-index: 50 !important;
 }
 
 .hand-card.operator-selected {
@@ -2451,4 +2458,186 @@ body.numera-paused .mp-disconnect-overlay *::after {
     outline: 2px solid #ffe2a6;
     outline-offset: 4px;
     border-radius: 8px;
+}
+
+/* =====================================
+   STATUS EFFECT TOOLTIPS
+===================================== */
+
+.numera-status {
+    position: relative; /* Required for absolute positioning the tooltip */
+    cursor: help;
+}
+
+/* The tooltip box */
+.numera-status[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(8px);
+    
+    background: #1b1e2c;
+    color: #f3f1fa;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-family: Arial, sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: normal;
+    text-align: center;
+    width: max-content;
+    max-width: 220px;
+    line-height: 1.4;
+    
+    border: 1px solid #a786ff;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+    z-index: 9999;
+    pointer-events: none;
+}
+
+/* The little arrow pointing up */
+.numera-status[data-tooltip]:hover::before {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    
+    border: 4px solid transparent;
+    border-bottom-color: #a786ff;
+    z-index: 10000;
+    pointer-events: none;
+}
+
+/* =====================================
+   RULES MODAL — BOOK LAYOUT
+===================================== */
+
+/* 1. The Book Container */
+.modal-tabbed {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: 750px; /* Wider to fit the side tabs */
+    max-height: 85vh;
+    padding: 35px 35px 35px 45px;
+    
+    /* Book aesthetic: Left border is the spine */
+    border-left: 12px solid #141622;
+    border-radius: 6px 16px 16px 6px;
+    background: #1b1e2c;
+    box-shadow: -5px 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+/* Make the header (Title) span the full width of the book */
+.modal-tabbed .eyebrow,
+.modal-tabbed h2 {
+    width: 100%;
+}
+
+/* 2. The Tabs (Vertical Stack) */
+.rules-tabs {
+    order: 2; /* Move to the right side */
+    width: 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    
+    /* Remove old horizontal styling */
+    margin: 25px 0 0 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+/* 3. The Tab Buttons (Index Tabs) */
+.rules-tab {
+    text-align: left;
+    border-radius: 0 10px 10px 0; /* Rounded on the right */
+    border: 1px solid #343449;
+    border-left: none; /* Connect to the spine */
+    background: #141622;
+    color: #858ba0;
+    padding: 12px 14px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    
+    /* Stretch to look like a physical tab */
+    margin-left: -1px;
+}
+
+.rules-tab:hover {
+    background: #29243e;
+    color: #f3f1fa;
+    transform: translateX(-4px); /* Pull out slightly */
+}
+
+.rules-tab.active {
+    background: #30264b;
+    color: #c4aaff;
+    border-color: #a99ff8;
+    font-weight: bold;
+    
+    /* The active tab is pulled out further */
+    transform: translateX(-6px);
+    border-right: 4px solid #a786ff;
+    box-shadow: 4px 0 15px rgba(167, 134, 255, 0.15);
+}
+
+/* 4. The Content Pages */
+.rules-tab-panels {
+    order: 1; /* Content on the left */
+    flex: 1;
+    min-height: 320px;
+    
+    /* Separation from the tabs */
+    padding-right: 30px;
+    border-right: 1px solid #343449;
+    margin-top: 25px;
+}
+
+/* =====================================
+   BOOK LAYOUT — RESPONSIVE (Mobile)
+===================================== */
+/* On small screens, revert to a normal layout so it fits */
+@media (max-width: 650px) {
+    .modal-tabbed {
+        max-width: 520px;
+        padding: 25px 20px;
+        border-left: 4px solid #141622; /* Thinner spine */
+        flex-direction: column;
+    }
+    
+    .rules-tabs {
+        order: 1;
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 15px 0;
+    }
+    
+    .rules-tab {
+        border-radius: 20px;
+        border-left: 1px solid #414056;
+        padding: 7px 12px;
+        margin-left: 0;
+        transform: none !important; /* Disable the pull-out effect */
+    }
+    
+    .rules-tab.active {
+        border-right: 1px solid #a99ff8;
+        box-shadow: none;
+    }
+    
+    .rules-tab-panels {
+        order: 2;
+        padding-right: 0;
+        border-right: none;
+        min-height: 200px;
+        margin-top: 10px;
+    }
 }

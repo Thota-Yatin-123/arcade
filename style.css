@@ -440,7 +440,8 @@ button {
 .numera-logo span {
     color: #b89aff;
     display: inline-block;
-    transform: translateY(-4px);
+    /* Using em makes the vertical shift relative to the font size */
+    transform: translateY(-0.12em);
 }
 
 .art-subtitle {
@@ -479,10 +480,21 @@ button {
     right: 30px;
 }
 
-.game-card:hover .math-symbol {
+.game-card:hover .math-symbol,
+.recent-card:hover .math-symbol {
     color: #ffffff35;
     transform: rotate(15deg) scale(1.15);
 }
+
+/* NEW: Adjust symbols for the smaller Recently Played card */
+.recent-art .math-symbol {
+    font-size: 38px;
+}
+
+.recent-art .symbol-one { top: 8px; left: 15px; }
+.recent-art .symbol-two { top: 12px; right: 20px; }
+.recent-art .symbol-three { bottom: 8px; left: 25px; }
+.recent-art .symbol-four { bottom: 10px; right: 18px; }
 
 
 /* GAME INFO */
@@ -971,5 +983,368 @@ body {
     50% {
         transform: scale(1.03);
         text-shadow: 0 0 40px #a786ff66;
+    }
+}
+
+/* =====================================
+   VERSION BADGE & CHANGELOG
+===================================== */
+
+.version-badge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 15px 10px 0;
+    padding: 10px 12px;
+    background: #10121a;
+    border: 1px solid #292d3d;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.2s ease;
+    width: calc(100% - 20px);
+    text-align: left;
+}
+
+.version-badge:hover {
+    border-color: #5ac47a;
+    background: #151824;
+}
+
+.version-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.version-number {
+    color: #f3f1fa;
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.version-status {
+    color: #777e95;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* Soft green pulse — shown while a new changelog is unseen */
+.version-badge.has-update {
+    border-color: #5ac47a;
+    animation: badge-update-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes badge-update-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(90, 196, 122, 0);
+    }
+    50% {
+        box-shadow: 0 0 14px 3px rgba(90, 196, 122, 0.4);
+    }
+}
+
+/* Server-latency pill — colour + numeric readout */
+.ping-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: transparent;
+    border: 1px solid #545b70;
+    flex-shrink: 0;
+    transition:
+        background 0.35s ease,
+        border-color 0.35s ease,
+        box-shadow 0.35s ease;
+}
+
+.ping-badge-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #545b70;
+    flex-shrink: 0;
+    transition: background 0.35s ease, box-shadow 0.35s ease;
+}
+
+.ping-badge-value {
+    font: 700 11px/1 ui-monospace, "SF Mono", monospace;
+    letter-spacing: 0.5px;
+    color: #c8cbd6;
+    min-width: 52px;
+    text-align: right;
+    transition: color 0.35s ease;
+}
+
+/* Quality states */
+.ping-badge[data-quality="good"] {
+    border-color: #5ac47a;
+    background: rgba(90, 196, 122, 0.1);
+    box-shadow: 0 0 10px rgba(90, 196, 122, 0.25);
+}
+.ping-badge[data-quality="good"] .ping-badge-dot {
+    background: #5ac47a;
+    box-shadow: 0 0 8px #5ac47a;
+    animation: pulse-dot 2s infinite;
+}
+.ping-badge[data-quality="good"] .ping-badge-value {
+    color: #5ac47a;
+}
+
+.ping-badge[data-quality="ok"] {
+    border-color: #f5c76b;
+    background: rgba(245, 199, 107, 0.1);
+    box-shadow: 0 0 10px rgba(245, 199, 107, 0.25);
+}
+.ping-badge[data-quality="ok"] .ping-badge-dot {
+    background: #f5c76b;
+    box-shadow: 0 0 8px #f5c76b;
+    animation: pulse-dot 2s infinite;
+}
+.ping-badge[data-quality="ok"] .ping-badge-value {
+    color: #f5c76b;
+}
+
+.ping-badge[data-quality="bad"] {
+    border-color: #ff6b81;
+    background: rgba(255, 107, 129, 0.1);
+    box-shadow: 0 0 10px rgba(255, 107, 129, 0.25);
+}
+.ping-badge[data-quality="bad"] .ping-badge-dot {
+    background: #ff6b81;
+    box-shadow: 0 0 8px #ff6b81;
+    animation: pulse-dot 2s infinite;
+}
+.ping-badge[data-quality="bad"] .ping-badge-value {
+    color: #ff6b81;
+}
+
+.ping-badge[data-quality="unknown"] {
+    border-color: #545b70;
+    background: transparent;
+    box-shadow: none;
+    opacity: 0.7;
+}
+.ping-badge[data-quality="unknown"] .ping-badge-dot {
+    background: #545b70;
+    box-shadow: none;
+    animation: none;
+}
+
+@keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+/* CHANGELOG LIST */
+.changelog-list {
+    margin-top: 25px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.changelog-entry {
+    background: #141622;
+    border: 1px solid #343449;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.changelog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #343449;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+}
+
+.changelog-version {
+    color: #f3f1fa;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.changelog-date {
+    color: #777e95;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+.changelog-tags {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.tag {
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.hub-tag {
+    background: #30264b;
+    color: #c4aaff;
+}
+
+.game-tag {
+    background: #263f50;
+    color: #75c5df;
+}
+
+.changelog-entry ul {
+    padding-left: 18px;
+}
+
+.changelog-entry li {
+    color: #a2a1b1;
+    font-size: 12px;
+    line-height: 1.7;
+    margin-bottom: 6px;
+}
+
+.changelog-entry li strong {
+    color: #d0c9e8;
+    font-weight: 600;
+}
+
+/* =====================================
+   RULES MODAL — BOOK LAYOUT
+===================================== */
+
+/* 1. The Book Container */
+.modal-tabbed {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: 750px; /* Wider to fit the side tabs */
+    max-height: 85vh;
+    padding: 35px 35px 35px 45px;
+    
+    /* Book aesthetic: Left border is the spine */
+    border-left: 12px solid #141622;
+    border-radius: 6px 16px 16px 6px;
+    background: #1b1e2c;
+    box-shadow: -5px 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+/* Make the header (Title) span the full width of the book */
+.modal-tabbed .eyebrow,
+.modal-tabbed h2 {
+    width: 100%;
+}
+
+/* 2. The Tabs (Vertical Stack) */
+.rules-tabs {
+    order: 2; /* Move to the right side */
+    width: 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    
+    /* Remove old horizontal styling */
+    margin: 25px 0 0 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+/* 3. The Tab Buttons (Index Tabs) */
+.rules-tab {
+    text-align: left;
+    border-radius: 0 10px 10px 0; /* Rounded on the right */
+    border: 1px solid #343449;
+    border-left: none; /* Connect to the spine */
+    background: #141622;
+    color: #858ba0;
+    padding: 12px 14px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    
+    /* Stretch to look like a physical tab */
+    margin-left: -1px;
+}
+
+.rules-tab:hover {
+    background: #29243e;
+    color: #f3f1fa;
+    transform: translateX(-4px); /* Pull out slightly */
+}
+
+.rules-tab.active {
+    background: #30264b;
+    color: #c4aaff;
+    border-color: #a99ff8;
+    font-weight: bold;
+    
+    /* The active tab is pulled out further */
+    transform: translateX(-6px);
+    border-right: 4px solid #a786ff;
+    box-shadow: 4px 0 15px rgba(167, 134, 255, 0.15);
+}
+
+/* 4. The Content Pages */
+.rules-tab-panels {
+    order: 1; /* Content on the left */
+    flex: 1;
+    min-height: 320px;
+    
+    /* Separation from the tabs */
+    padding-right: 30px;
+    border-right: 1px solid #343449;
+    margin-top: 25px;
+}
+
+/* =====================================
+   BOOK LAYOUT — RESPONSIVE (Mobile)
+===================================== */
+/* On small screens, revert to a normal layout so it fits */
+@media (max-width: 650px) {
+    .modal-tabbed {
+        max-width: 520px;
+        padding: 25px 20px;
+        border-left: 4px solid #141622; /* Thinner spine */
+        flex-direction: column;
+    }
+    
+    .rules-tabs {
+        order: 1;
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 15px 0;
+    }
+    
+    .rules-tab {
+        border-radius: 20px;
+        border-left: 1px solid #414056;
+        padding: 7px 12px;
+        margin-left: 0;
+        transform: none !important; /* Disable the pull-out effect */
+    }
+    
+    .rules-tab.active {
+        border-right: 1px solid #a99ff8;
+        box-shadow: none;
+    }
+    
+    .rules-tab-panels {
+        order: 2;
+        padding-right: 0;
+        border-right: none;
+        min-height: 200px;
+        margin-top: 10px;
     }
 }
