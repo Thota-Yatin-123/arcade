@@ -2526,11 +2526,9 @@ async function playOperatorCombination(operatorIndex, numeralIndex) {
         const handElement = document.getElementById("player-hand");
         if (handElement) handElement.classList.add("turn-locked");
 
-        playerHand[operatorIndex] = null;
-        playerHand[numeralIndex] = null;
-        clearPlayerCard(operatorIndex);
-        clearPlayerCard(numeralIndex);
-
+        // DON'T clear hand locally — the `played` event from host
+        // will trigger the fly animation from these slots.
+        // Only update counters.
         playerCardsPlayed += 2;
         playerMovesRemaining--;
 
@@ -2611,10 +2609,10 @@ async function playFunctionCard(index) {
         const handElement = document.getElementById("player-hand");
         if (handElement) handElement.classList.add("turn-locked");
 
-        playerHand[index] = null;
+        // DON'T clear hand locally — the `played` event from host
+        // will trigger the fly animation from these slots.
         playerCardsPlayed += 1;
         playerMovesRemaining--;
-        clearPlayerCard(index);
 
         sendToPeer({
             type: "action",
@@ -2687,9 +2685,13 @@ async function displayPlayedCards(owner, cards, sourceIndices) {
         return null;
     });
 
-    const sourceRects = sourceSlots.map(slot =>
-        slot ? slot.getBoundingClientRect() : deckRect
-    );
+    // Build source rects for ALL cards, not just the ones with source slots.
+    // If a card has no source slot (guest animation, opponent plays),
+    // fall back to the deck rect so the animation still works.
+    const sourceRects = cards.map((card, i) => {
+        const slot = sourceSlots[i];
+        return slot ? slot.getBoundingClientRect() : deckRect;
+    });
 
     const destinationCards = cards.map(card => {
         const destination = document.createElement("div");
@@ -2793,6 +2795,7 @@ async function displayPlayedCards(owner, cards, sourceIndices) {
     // ONLINE HOST — tell the guest to play the fly animation
     // for these cards on their mirrored side
     if (gameMode === "online-host" && typeof sendToPeer === "function") {
+        console.log("[HOST] Sending played:", owner, pileIndex, cards);
         sendToPeer({
             type: "played",
             owner,
@@ -2879,7 +2882,8 @@ async function wait(ms) {
 async function dealPlayerHand(
     sequenceId,
     onlyEmptySlots = false,
-    fastDeal = false
+    fastDeal = false,
+    skipRefill = false
 ) {
     const deck = document.getElementById("card-deck-source");
     const slots = document.querySelectorAll("#player-hand .hand-card");
@@ -2890,10 +2894,12 @@ async function dealPlayerHand(
         "(prefers-reduced-motion: reduce)"
     ).matches;
 
-    if (!onlyEmptySlots) {
-        playerHand = drawInitialHand();
-    } else {
-        refillHand(playerHand);
+    if (!skipRefill) {
+        if (!onlyEmptySlots) {
+            playerHand = drawInitialHand();
+        } else {
+            refillHand(playerHand);
+        }
     }
 
     const flightTime = reducedMotion ? 30 : fastDeal ? 220 : 500;
@@ -3156,9 +3162,15 @@ async function endRound() {
     const sequenceId = ++cardDealSequence;
 
     refillHand(aiHand);
+    refillHand(playerHand);
 
+    // Send the guest their actual new hand (host's aiHand = guest's hand)
     if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({ type: "deal-cards" });
+        sendToPeer({
+            type: "deal-cards",
+            guestHand: aiHand.map(c => c ? { ...c } : null)
+        });
+        sendToPeer({ type: "state", state: buildSerializableState() });
     }
 
     await dealPlayerHand(sequenceId, true);
@@ -3204,6 +3216,11 @@ async function vaporizePlayedCards() {
 
     playerPlayedPiles = { 1: [], 2: [] };
     aiPlayedPiles = { 1: [], 2: [] };
+
+    // Tell the guest to clear their arena too
+    if (gameMode === "online-host" && typeof sendToPeer === "function") {
+        sendToPeer({ type: "vaporize" });
+    }
 }
 
 

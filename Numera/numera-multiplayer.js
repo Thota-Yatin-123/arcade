@@ -286,7 +286,7 @@ function handleNetworkMessage(msg) {
             handleRemoteDiscard();
             break;
         case "deal-cards":
-            handleRemoteDealCards();
+            handleRemoteDealCards(msg);
             break;
         default:
             console.warn("[MP] Unknown message type:", msg.type);
@@ -454,14 +454,22 @@ async function handleRemoteDiscard() {
     isPlayingCard = false;
 }
 
-async function handleRemoteDealCards() {
+async function handleRemoteDealCards(msg) {
     if (mpRole !== "guest") return;
     await new Promise(r => setTimeout(r, 100)); 
+
+    // Use the host's authoritative hand, not a local refill
+    if (msg && Array.isArray(msg.guestHand)) {
+        playerHand = msg.guestHand.map(c => c ? { ...c } : null);
+    }
+
     const sequenceId = ++cardDealSequence;
-    await dealPlayerHand(sequenceId, false, false);
+    // Only fill empty slots — but skip the refill since we already have the hand
+    await dealPlayerHand(sequenceId, true, false, true);
 }
 
 function handleRemotePlayed(msg) {
+    console.log("[GUEST] Received played:", msg);
     if (mpRole !== "guest") return;
     if (!msg.owner || !msg.cards) return;
 
@@ -568,21 +576,29 @@ function applyStateFromHost(hostState) {
         roundDisplay.textContent = String(roundNumber).padStart(2, "0");
     }
 
-    // Render the guest's hand.
-    // CRITICAL FIX: If the cards are currently flying (animation running), 
-    // do NOT render the new cards yet. Let the animation finish.
+    // Render the guest's hand. The host state is 100% authoritative.
+    // Every slot must match playerHand[i] exactly — no exceptions.
     const handElement = document.getElementById("player-hand");
-    if (handElement && !isPlayingCard) {
+    if (handElement) {
         for (let i = 0; i < 6; i++) {
             const slot = handElement.querySelector(`.hand-card[data-index="${i}"]`);
-            if (playerHand[i]) {
-                // Only render if the card is completely empty (meaning no animation is currently touching it)
-                if (slot.classList.contains("empty-card") || !slot.classList.contains("dealt")) {
-                    renderPlayerCard(i, playerHand[i]);
-                    slot.classList.remove("dealt", "flipped");
+            if (!slot) continue;
+
+            const card = playerHand[i];
+            const domSymbol = slot.querySelector(".card-main-symbol")?.textContent;
+            const domType = slot.querySelector(".card-type-label")?.textContent;
+
+            if (card) {
+                // Only re-render if the DOM doesn't already show this exact card
+                if (domSymbol !== card.symbol || domType !== card.type) {
+                    renderPlayerCard(i, card);
+                    slot.classList.add("dealt", "flipped");
                 }
             } else {
-                clearPlayerCard(i);
+                // Host says this slot is empty — make the DOM match
+                if (!slot.classList.contains("empty-card")) {
+                    clearPlayerCard(i);
+                }
             }
         }
     }
