@@ -3200,11 +3200,6 @@ async function vaporizePlayedCards() {
 
     playerPlayedPiles = { 1: [], 2: [] };
     aiPlayedPiles = { 1: [], 2: [] };
-
-    // ONLINE HOST — tell the guest to run the vaporize animation
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({ type: "vaporize" });
-    }
 }
 
 

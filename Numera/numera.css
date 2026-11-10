@@ -1760,3 +1760,8 @@ body.numera-paused .modal-overlay *::after {
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+/* Force room code input to uppercase */
+#room-code-input {
+    text-transform: uppercase;
+}

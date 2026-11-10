@@ -403,8 +403,7 @@ function handleRemotePlayed(msg) {
 
     // Guest's own hand was already cleared in the guest branch of
     // playOperatorCombination / playFunctionCard, so displayPlayedCards
-    // will fall back to the deck as the source position — which looks
-    // correct: your card flies from the deck center to your pile.
+    // will fall back to the deck as the source position.
     displayPlayedCards(mirroredOwner, msg.cards, []);
 }
 
@@ -500,21 +499,27 @@ function applyStateFromHost(hostState) {
     }
 
     // Render the guest's hand — flip faces so cards are visible immediately
-    for (let i = 0; i < 6; i++) {
-        if (playerHand[i]) {
-            renderPlayerCard(i, playerHand[i]);
-            const slot = document.querySelector(
-                `#player-hand .hand-card[data-index="${i}"]`
-            );
-            if (slot) slot.classList.add("flipped");
-        } else {
-            clearPlayerCard(i);
+    const handElement = document.getElementById("player-hand");
+    if (handElement) {
+        for (let i = 0; i < 6; i++) {
+            const slot = handElement.querySelector(`.hand-card[data-index="${i}"]`);
+            if (playerHand[i]) {
+                if (!slot.classList.contains("dealt") || !slot.classList.contains("flipped")) {
+                    renderPlayerCard(i, playerHand[i]);
+                    if (slot) slot.classList.add("flipped", "dealt");
+                }
+            } else {
+                clearPlayerCard(i);
+            }
         }
     }
 
     applySquareBlockToPlayerHand();
 
-    const handElement = document.getElementById("player-hand");
+    // Reset the lock state based on whether it's actually their turn now
+    isPlayingCard = false;
+    selectedOperatorIndex = -1;
+
     if (handElement) {
         if (matchActive && currentTurn === "player") {
             handElement.classList.remove("turn-locked");
@@ -525,12 +530,24 @@ function applyStateFromHost(hostState) {
 
     renderDiscardPile();
 
-    // Reconcile played cards only if the DOM is empty. If the guest
-    // already animated a card into a pile via `played`, don't wipe it.
-    renderPlayedPileIfEmpty("ai-played-pile-1", hostState.playedCards?.playerPile1 || []);
-    renderPlayedPileIfEmpty("ai-played-pile-2", hostState.playedCards?.playerPile2 || []);
-    renderPlayedPileIfEmpty("player-played-pile-1", hostState.playedCards?.aiPile1 || []);
-    renderPlayedPileIfEmpty("player-played-pile-2", hostState.playedCards?.aiPile2 || []);
+    // Reconcile played cards — only draw if the pile is empty.
+    // This prevents the state sync from wiping out an active fly animation.
+    function drawPlayedIfEmpty(containerId, cards) {
+        const container = document.getElementById(containerId);
+        if (container && container.children.length === 0 && cards && cards.length > 0) {
+            cards.forEach(card => {
+                const el = document.createElement("div");
+                el.className = "played-card flipped visible";
+                el.innerHTML = `<div class="card-inner">${createCardBack()}${createCardFront(card)}</div>`;
+                container.appendChild(el);
+            });
+        }
+    }
+
+    drawPlayedIfEmpty("ai-played-pile-1", hostState.playedCards?.playerPile1);
+    drawPlayedIfEmpty("ai-played-pile-2", hostState.playedCards?.playerPile2);
+    drawPlayedIfEmpty("player-played-pile-1", hostState.playedCards?.aiPile1);
+    drawPlayedIfEmpty("player-played-pile-2", hostState.playedCards?.aiPile2);
 
     // Only show the end screen if HP is genuinely depleted
     if (!matchActive && !endScreenVisible &&
@@ -539,30 +556,6 @@ function applyStateFromHost(hostState) {
     }
 
     mpApplyingRemoteState = false;
-}
-
-// ── Render a played pile for the guest side (only if empty) ──
-
-function renderPlayedPileIfEmpty(containerId, cards) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-
-    // Already populated by an animation — leave it alone
-    if (container.children.length > 0) return;
-
-    if (!cards || cards.length === 0) return;
-
-    cards.forEach(card => {
-        const el = document.createElement("div");
-        el.className = "played-card flipped visible";
-        el.innerHTML = `
-            <div class="card-inner">
-                ${createCardBack()}
-                ${createCardFront(card)}
-            </div>
-        `;
-        container.appendChild(el);
-    });
 }
 
 // ── Rematch ─────────────────────────
