@@ -1,5 +1,32 @@
 // =====================================
-// NUMERA — GAME LOGIC
+// NUMERA — CLIENT (SERVER-AUTHORITATIVE)
+// =====================================
+//
+// This file contains NO game rules. The server owns the deck, both hands,
+// health, defence, status effects, damage and turn order. This client:
+//
+//   1. Sends intents:   socket.emit("action", { type: "play-op" | "play-fn" | "discard", ... })
+//   2. Renders what the server says: every "game-update" is { seq, events, state }
+//        events = ordered things that just happened  → drive the animations
+//        state  = full authoritative snapshot        → drives what is on screen
+//
+// Each update is played in order from a queue:
+//   (a) its events are animated one by one, using only the data in the event
+//   (b) then the DOM is reconciled with `state`, so the screen can never drift
+//
+// The opponent's hand is never sent, so none is drawn.
+//
+// ── Contract with numera-multiplayer.js (lobby only) ────────────────
+//   Provided here:  socket, connectSocket(), gameMode, aiScreen,
+//                   hideAllNumeraScreens(), showNumeraModeSelect(),
+//                   leaveServerRoom(), showToast(text)
+//   Optional hook:  resetLobbyUI()  — called when the friends screen opens
+//                                     or the player returns to the menu
+//   Lobby events (room-created, room-joined, peer-joined, error-message)
+//   are handled by numera-multiplayer.js. This file also listens to
+//   room-created / room-joined, only to know which mode the session is.
+//   When the match starts, the first "game-update" switches to the
+//   battle screen automatically — the lobby never has to do it.
 // =====================================
 
 "use strict";
@@ -30,63 +57,56 @@ const friendsReturnButton = document.getElementById("friends-return-button");
 
 
 // =====================================
-// QUIT CONFIRMATION
+// DIALOGS
 // =====================================
 
-const quitConfirmationModal =
-    document.getElementById("quit-confirmation-modal");
-
-const confirmQuitButton =
-    document.getElementById("confirm-quit-button");
-
-const cancelQuitButton =
-    document.getElementById("cancel-quit-button");
-
-
-// =====================================
-// RULES MODAL ELEMENTS
-// =====================================
+const quitConfirmationModal = document.getElementById("quit-confirmation-modal");
+const confirmQuitButton = document.getElementById("confirm-quit-button");
+const cancelQuitButton = document.getElementById("cancel-quit-button");
 
 const matchRulesButton = document.getElementById("match-rules-button");
-const rulesModal       = document.getElementById("rules-modal");
+const rulesModal = document.getElementById("rules-modal");
 const closeRulesButton = document.getElementById("close-rules-modal");
+
+const numeraDisconnectOverlay = document.getElementById("mp-disconnect-overlay");
+const numeraDisconnectBack = document.getElementById("mp-disconnect-back");
 
 
 // =====================================
 // END SCREEN ELEMENTS
 // =====================================
 
-const endScreenModal     = document.getElementById("end-screen-modal");
-const endScreenBox       = document.getElementById("end-screen-box");
-const endScreenIcon      = document.getElementById("end-screen-icon");
-const endScreenEyebrow   = document.getElementById("end-screen-eyebrow");
-const endScreenTitle     = document.getElementById("end-screen-title");
+const endScreenModal = document.getElementById("end-screen-modal");
+const endScreenBox = document.getElementById("end-screen-box");
+const endScreenIcon = document.getElementById("end-screen-icon");
+const endScreenEyebrow = document.getElementById("end-screen-eyebrow");
+const endScreenTitle = document.getElementById("end-screen-title");
 
-const endPlayerHp        = document.getElementById("end-player-hp");
-const endAiHp            = document.getElementById("end-ai-hp");
-const endPlayerHpFill    = document.getElementById("end-player-hp-fill");
-const endAiHpFill        = document.getElementById("end-ai-hp-fill");
+const endPlayerHp = document.getElementById("end-player-hp");
+const endAiHp = document.getElementById("end-ai-hp");
+const endPlayerHpFill = document.getElementById("end-player-hp-fill");
+const endAiHpFill = document.getElementById("end-ai-hp-fill");
 
 const endStatDamageDealt = document.getElementById("end-stat-damage-dealt");
 const endStatDamageTaken = document.getElementById("end-stat-damage-taken");
-const endStatHealing     = document.getElementById("end-stat-healing");
-const endStatCards       = document.getElementById("end-stat-cards");
-const endStatDiscards    = document.getElementById("end-stat-discards");
-const endStatDuration    = document.getElementById("end-stat-duration");
+const endStatHealing = document.getElementById("end-stat-healing");
+const endStatCards = document.getElementById("end-stat-cards");
+const endStatDiscards = document.getElementById("end-stat-discards");
+const endStatDuration = document.getElementById("end-stat-duration");
 
 const endScreenRematchButton = document.getElementById("end-screen-rematch");
-const endScreenMenuButton    = document.getElementById("end-screen-menu");
+const endScreenMenuButton = document.getElementById("end-screen-menu");
 
 
 // =====================================
 // SMALL HELPERS
 // =====================================
 
-// Set to true to see the game's step-by-step messages in the console.
+// Set to true to see the update pipeline in the console.
 const NUMERA_DEBUG = false;
 
 function numeraLog(...args) {
-    if (NUMERA_DEBUG) console.log(...args);
+    if (NUMERA_DEBUG) console.log("[numera]", ...args);
 }
 
 function numeraReducedMotion() {
@@ -102,8 +122,7 @@ function numeraOn(element, eventName, handler) {
     if (element) element.addEventListener(eventName, handler);
 }
 
-// Card text is escaped before it goes into innerHTML, because in online
-// play the card data arrives from the other player's browser.
+// Card text comes from the network, so it is escaped before innerHTML.
 function numeraEscape(value) {
     return String(value).replace(/[&<>"']/g, character => ({
         "&": "&amp;",
@@ -114,271 +133,148 @@ function numeraEscape(value) {
     }[character]));
 }
 
+function byId(id) {
+    return document.getElementById(id);
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 
 // =====================================
-// GAME CONSTANTS AND STATE
+// CLIENT STATE
 // =====================================
+//
+// Only UI bookkeeping lives here: which screen we are on, what the player
+// has selected, and the queue of updates waiting to be shown. Nothing here
+// describes the game itself — that is always read from `renderedState`,
+// the last snapshot the server sent.
 
-const MAX_HEALTH = 100;
+let socket = null;
 
-const PLAYER_STARTING_DEFENCE = 0.30;
-const AI_STARTING_DEFENCE = 0.30;
-const DEFENCE_LOSS_PER_DISCARD = 0.10;
-const MAX_DISCARDS = 3;
+let gameMode = "ai";            // "ai" | "online" — only picks screen labels
+let sessionActive = false;      // false once the player leaves to the menu
 
-let playerDefence = PLAYER_STARTING_DEFENCE;
-let aiDefence = AI_STARTING_DEFENCE;
+let renderedState = null;       // last server snapshot applied to the screen
+let lastSeq = 0;                // newest update accepted from the server
 
-let playerDiscardsRemaining = MAX_DISCARDS;
-let aiDiscardsRemaining = MAX_DISCARDS;
+const updateQueue = [];
+let draining = false;
 
-let playerHealth = MAX_HEALTH;
-let aiHealth = MAX_HEALTH;
+let animationEpoch = 0;         // bumped to cancel everything in flight
+const NUMERA_CANCELLED = Symbol("numera-cancelled");
+const activeFlyers = new Set(); // temporary elements, removed on cancel
 
-let playerHand = [];
-let aiHand = [];
+let awaitingServer = false;     // an action was sent and is not answered yet
+let awaitingTimer = null;
+const ACTION_TIMEOUT_MS = 4000;
 
-let selectedOperatorIndex = -1;
-let activeHandCardIndex = -1;
-
-let isPlayingCard = false;
-let hasPlayedThisTurn = false;
-
-let currentTurn = null;
-let matchActive = false;
-let turnBusy = false;
-
-let roundNumber = 1;
-let roundStarter = null;
-let roundTurnsCompleted = 0;
-
-let playerMovesRemaining = 1;
-let aiMovesRemaining = 1;
-
-let playerInSquareTurn = false;
-let aiInSquareTurn = false;
-
-let playerPileIndex = 1;
-let aiPileIndex = 1;
-
-let playerPendingBuffer = [];
-let aiPendingBuffer = [];
-
-let playerExtraMoveNextTurn = false;
-let aiExtraMoveNextTurn = false;
-
-let playerAttackBoostRounds = 0;
-let aiAttackBoostRounds = 0;
-
-let playerDamageReductionRounds = 0;
-let aiDamageReductionRounds = 0;
-
-let playerBuffAppliedThisTurn = false;
-let aiBuffAppliedThisTurn = false;
-
-let playerModuloNextTurn = false;
-let playerModuloActive = false;
-
-let aiModuloNextTurn = false;
-let aiModuloActive = false;
-
-let playerInfinityPending = false;
-let playerInfinityActive = false;
-
-let aiInfinityPending = false;
-let aiInfinityActive = false;
-
-let playerDerivativePending = false;
-let playerDerivativeActive = false;
-let aiDerivativePending = false;
-let aiDerivativeActive = false;
-
-let aiDiscardsUsedThisTurn = 0;
-
-let aiPersonalityName = null;
-
-let cardDealSequence = 0;
-let activeFlyingCard = null;
-
-let gamePaused = false;
-let unpauseResolvers = [];
-
-let gameMode = "ai";   // "ai" | "online-host" | "online-guest"
-
-let playerDamageDealt  = 0;
-let playerDamageTaken  = 0;
-let playerHealingTotal = 0;
-let playerCardsPlayed  = 0;
-
-// Guest-side stat tracking (mirrored from host)
-let aiHealingTotal = 0;
-let aiCardsPlayed  = 0;
-
-// Played-card tracking (for online state sync)
-let playerPlayedPiles = { 1: [], 2: [] };
-let aiPlayedPiles = { 1: [], 2: [] };
-
-let matchStartTime = null;
-let matchEndTime   = null;
+let selectedOperatorIndex = -1; // UI selection: operator waiting for a numeral
+let activeHandCardIndex = -1;   // UI hover
 
 let endScreenVisible = false;
-let numeraEndScreenTimer = null;
+let endScreenTimer = null;
+let rematchOffered = false;
+
+// If this many updates are waiting, animations are skipped to catch up.
+const MAX_ANIMATED_BACKLOG = 2;
 
 
 // =====================================
-// PAUSE HELPERS
+// CANCELLATION AND TIMING
 // =====================================
 
-function waitForUnpause() {
-    if (!gamePaused) return Promise.resolve();
-    return new Promise(resolve => unpauseResolvers.push(resolve));
+function checkEpoch(ctx) {
+    if (ctx && ctx.epoch !== animationEpoch) throw NUMERA_CANCELLED;
 }
 
-function setGamePaused(paused) {
-    if (gamePaused === paused) return;
+// Sleeps, then throws NUMERA_CANCELLED if the session changed meanwhile.
+async function wait(ms, ctx) {
+    checkEpoch(ctx);
+    if (ms > 0) await sleep(ms);
+    checkEpoch(ctx);
+}
 
-    gamePaused = paused;
-    document.body.classList.toggle("numera-paused", paused);
+// Waits two animation frames. A hidden tab never fires rAF, so a timer
+// races it — otherwise the queue would hang until the tab came back.
+async function nextFrame(ctx) {
+    await Promise.race([
+        new Promise(resolve => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+        sleep(150)
+    ]);
+    checkEpoch(ctx);
+}
 
-    const handElement = document.getElementById("player-hand");
+function trackFlyer(element) {
+    activeFlyers.add(element);
+    return element;
+}
 
-    if (paused) {
-        if (handElement) handElement.classList.add("turn-locked");
-    } else {
-        if (
-            handElement &&
-            currentTurn === "player" &&
-            matchActive
-        ) {
-            handElement.classList.remove("turn-locked");
-        }
+function releaseFlyer(element) {
+    element.remove();
+    activeFlyers.delete(element);
+}
 
-        const resolvers = unpauseResolvers;
-        unpauseResolvers = [];
-        resolvers.forEach(r => r());
+function clearFlyers() {
+    activeFlyers.forEach(element => element.remove());
+    activeFlyers.clear();
+}
+
+// Stops every running animation and forgets queued updates.
+function cancelAnimations() {
+    animationEpoch++;
+    updateQueue.length = 0;
+    clearFlyers();
+
+    clearTimeout(endScreenTimer);
+    endScreenTimer = null;
+
+    clearTimeout(awaitingTimer);
+    awaitingTimer = null;
+    awaitingServer = false;
+}
+
+
+// =====================================
+// TOAST
+// =====================================
+
+let toastTimer = null;
+
+function showToast(message) {
+    let toast = byId("numera-toast");
+
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "numera-toast";
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-live", "polite");
+        toast.style.cssText = `
+            position: fixed;
+            left: 50%;
+            top: 24px;
+            transform: translateX(-50%);
+            z-index: 30000;
+            padding: 10px 18px;
+            border-radius: 10px;
+            background: #14161f;
+            color: #f1f3fa;
+            border: 1px solid #ffffff33;
+            font: 600 0.85rem/1.3 system-ui, sans-serif;
+            letter-spacing: 0.04em;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        `;
+        document.body.appendChild(toast);
     }
-}
 
+    toast.textContent = message;
+    toast.style.opacity = "1";
 
-// The game is paused while either dialog is open, and only then.
-function numeraSyncPause() {
-    const quitOpen =
-        Boolean(quitConfirmationModal) &&
-        !quitConfirmationModal.classList.contains("hidden");
-
-    const rulesOpen =
-        Boolean(rulesModal) &&
-        !rulesModal.classList.contains("hidden");
-
-    setGamePaused(quitOpen || rulesOpen);
-}
-
-
-// =====================================
-// SQUARE BLOCK HELPERS
-// =====================================
-
-function applySquareBlockToPlayerHand() {
-    const slots = document.querySelectorAll("#player-hand .hand-card");
-
-    slots.forEach((slot, i) => {
-        const card = playerHand[i];
-        if (!card) {
-            slot.classList.remove("square-blocked");
-            return;
-        }
-
-        const isSquareCard =
-            card.type === "Function" && card.symbol === "x²";
-
-        if (isSquareCard && playerInSquareTurn) {
-            slot.classList.add("square-blocked");
-        } else {
-            slot.classList.remove("square-blocked");
-        }
-    });
-}
-
-
-// =====================================
-// CARD COLLECTIONS
-// =====================================
-
-const numeralCards = [
-    { type: "Numeral", name: "Zero", symbol: "0" },
-    { type: "Numeral", name: "One", symbol: "1" },
-    { type: "Numeral", name: "Two", symbol: "2" },
-    { type: "Numeral", name: "Three", symbol: "3" },
-    { type: "Numeral", name: "Four", symbol: "4" },
-    { type: "Numeral", name: "Five", symbol: "5" }
-];
-
-const operatorCards = [
-    { type: "Operator", name: "Addition", symbol: "+" },
-    { type: "Operator", name: "Subtraction", symbol: "−" },
-    { type: "Operator", name: "Multiplication", symbol: "×" },
-    { type: "Operator", name: "Division", symbol: "÷" }
-];
-
-const functionCards = [
-    { type: "Function", name: "Absolute Value", symbol: "|x|" },
-    { type: "Function", name: "Modulo", symbol: "%" },
-    { type: "Function", name: "Square", symbol: "x²" },
-    { type: "Function", name: "Infinity", symbol: "∞" },
-    { type: "Function", name: "Derivative", symbol: "d/dx" }
-];
-
-const handCollections = [
-    numeralCards,
-    numeralCards,
-    operatorCards,
-    operatorCards,
-    functionCards,
-    functionCards
-];
-
-
-// =====================================
-// CARD DRAWING
-// =====================================
-
-function drawRandomCard(collection) {
-    const index = Math.floor(Math.random() * collection.length);
-    return { ...collection[index] };
-}
-
-function drawInitialHand() {
-    const numerals = [
-        drawRandomCard(numeralCards),
-        drawRandomCard(numeralCards)
-    ].sort((a, b) => Number(a.symbol) - Number(b.symbol));
-
-    const operators = [
-        drawRandomCard(operatorCards),
-        drawRandomCard(operatorCards)
-    ];
-
-    const functions = [
-        drawRandomCard(functionCards),
-        drawRandomCard(functionCards)
-    ];
-
-    return [...numerals, ...operators, ...functions];
-}
-
-function drawReplacementCard(index) {
-    return drawRandomCard(handCollections[index]);
-}
-
-// Fills empty slots only. The numerals are NOT re-sorted here: the screen
-// only redraws the empty slots, so sorting would make the cards you see
-// differ from the cards in the hand.
-function refillHand(hand) {
-    for (let i = 0; i < hand.length; i++) {
-        if (hand[i] === null || hand[i] === undefined) {
-            hand[i] = drawReplacementCard(i);
-        }
-    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.opacity = "0"; }, 2400);
 }
 
 
@@ -411,50 +307,41 @@ function createCardFront(card) {
 
 
 // =====================================
-// HEALTH DISPLAY
+// RENDERING — HEALTH, ROUND, TURN
 // =====================================
 
-function updateHealthDisplay() {
-    const playerHealthText = document.getElementById("player-health-text");
-    const aiHealthText     = document.getElementById("ai-health-text");
-    const playerHealthBar  = document.getElementById("player-health-bar");
-    const aiHealthBar      = document.getElementById("ai-health-bar");
+function setHealth(textId, barId, health, maxHealth) {
+    const text = byId(textId);
+    const bar = byId(barId);
 
-    if (playerHealthText) {
-        playerHealthText.textContent = `${playerHealth} / ${MAX_HEALTH}`;
-    }
-    if (aiHealthText) {
-        aiHealthText.textContent = `${aiHealth} / ${MAX_HEALTH}`;
-    }
-    if (playerHealthBar) {
-        playerHealthBar.style.width = `${playerHealth / MAX_HEALTH * 100}%`;
-    }
-    if (aiHealthBar) {
-        aiHealthBar.style.width = `${aiHealth / MAX_HEALTH * 100}%`;
-    }
+    if (text) text.textContent = `${health} / ${maxHealth}`;
+    if (bar) bar.style.width = `${(health / maxHealth) * 100}%`;
 }
 
-function healPlayer(amount) {
-    const previousHealth = playerHealth;
-    playerHealth = Math.min(MAX_HEALTH, playerHealth + amount);
-    const actualHeal = playerHealth - previousHealth;
-    playerHealingTotal += actualHeal;
-    updateHealthDisplay();
-    return actualHeal;
+function renderHealth(state) {
+    setHealth("player-health-text", "player-health-bar", state.you.health, state.maxHealth);
+    setHealth("ai-health-text", "ai-health-bar", state.opponent.health, state.maxHealth);
 }
 
-function healAI(amount) {
-    const previousHealth = aiHealth;
-    aiHealth = Math.min(MAX_HEALTH, aiHealth + amount);
-    const actualHeal = aiHealth - previousHealth;
-    aiHealingTotal += actualHeal;
-    updateHealthDisplay();
-    return actualHeal;
+function renderRound(roundNumber) {
+    const display = byId("round-number");
+    if (display) display.textContent = String(roundNumber).padStart(2, "0");
+}
+
+function renderTurn(state) {
+    const yourTurn = state.phase === "action" && state.currentTurn === "you";
+    const theirTurn = state.phase === "action" && state.currentTurn === "opponent";
+
+    const you = document.querySelector(".human-player");
+    const them = document.querySelector(".opponent-player");
+
+    if (you) you.classList.toggle("is-current-turn", yourTurn);
+    if (them) them.classList.toggle("is-current-turn", theirTurn);
 }
 
 
 // =====================================
-// DEFENCE SHIELDS
+// RENDERING — DEFENCE SHIELDS
 // =====================================
 
 const DEFENCE_SHIELD_SVG = `
@@ -465,48 +352,44 @@ const DEFENCE_SHIELD_SVG = `
     </svg>
 `;
 
-function createDefenceShieldContainers() {
-    const playerHealthDetails = document.querySelector(
-        ".human-player .health-details"
-    );
-    const aiHealthDetails = document.querySelector(
-        ".opponent-player .health-details"
-    );
+// One shield stands for this much defence. Display granularity only.
+const SHIELD_DEFENCE_STEP = 0.1;
+const DEFAULT_SHIELD_COUNT = 3;
 
-    if (
-        playerHealthDetails &&
-        !document.getElementById("player-defence-shields")
-    ) {
+function createDefenceShieldContainers() {
+    const playerHealthDetails = document.querySelector(".human-player .health-details");
+    const opponentHealthDetails = document.querySelector(".opponent-player .health-details");
+
+    if (playerHealthDetails && !byId("player-defence-shields")) {
         const container = document.createElement("div");
         container.id = "player-defence-shields";
         container.className = "defence-shields";
         playerHealthDetails.appendChild(container);
     }
 
-    if (
-        aiHealthDetails &&
-        !document.getElementById("ai-defence-shields")
-    ) {
+    if (opponentHealthDetails && !byId("ai-defence-shields")) {
         const container = document.createElement("div");
         container.id = "ai-defence-shields";
         container.className = "defence-shields";
-        aiHealthDetails.appendChild(container);
+        opponentHealthDetails.appendChild(container);
     }
-
-    renderDefenceShields();
 }
 
-function renderDefenceShields() {
-    renderDefenceShieldContainer("player-defence-shields", playerDefence);
-    renderDefenceShieldContainer("ai-defence-shields", aiDefence);
+function renderDefenceShields(state) {
+    const total = state.maxDiscards || DEFAULT_SHIELD_COUNT;
+
+    renderDefenceShieldContainer("player-defence-shields", state.you.defence, total);
+    renderDefenceShieldContainer("ai-defence-shields", state.opponent.defence, total);
 }
 
-function renderDefenceShieldContainer(containerId, defence) {
-    const container = document.getElementById(containerId);
+function renderDefenceShieldContainer(containerId, defence, totalShields) {
+    const container = byId(containerId);
     if (!container) return;
 
-    const totalShields = 3;
-    const activeShields = Math.round(defence * 10);
+    const activeShields = Math.max(
+        0,
+        Math.min(totalShields, Math.round(defence / SHIELD_DEFENCE_STEP))
+    );
 
     if (container.children.length === 0) {
         for (let i = 0; i < totalShields; i++) {
@@ -522,21 +405,16 @@ function renderDefenceShieldContainer(containerId, defence) {
 
     shields.forEach((shield, i) => {
         const shouldBeActive = i >= (totalShields - activeShields);
-        const state = shield.dataset.state || "active";
+        const current = shield.dataset.state || "active";
 
         if (shouldBeActive) {
-            if (state === "active") {
-                shield.classList.add("active");
-                shield.classList.remove("broken", "breaking");
-            } else {
-                shield.classList.remove("breaking", "broken");
-                shield.classList.add("active");
-                shield.dataset.state = "active";
-            }
+            shield.classList.remove("breaking", "broken");
+            shield.classList.add("active");
+            shield.dataset.state = "active";
             return;
         }
 
-        if (state === "active") {
+        if (current === "active") {
             shield.classList.remove("active");
             shield.classList.add("breaking");
             shield.dataset.state = "breaking";
@@ -552,13 +430,11 @@ function renderDefenceShieldContainer(containerId, defence) {
             };
 
             shield.addEventListener("animationend", event => {
-                if (event.animationName === "shield-break") {
-                    finishBreak();
-                }
+                if (event.animationName === "shield-break") finishBreak();
             });
 
             setTimeout(finishBreak, 900);
-        } else if (state === "broken") {
+        } else if (current === "broken") {
             shield.classList.add("broken");
             shield.classList.remove("active", "breaking");
         }
@@ -567,94 +443,17 @@ function renderDefenceShieldContainer(containerId, defence) {
 
 
 // =====================================
-// DAMAGE CALCULATIONS
+// RENDERING — STATUS PILLS
 // =====================================
-
-function damageAI(baseDamage) {
-    if (aiInfinityActive) {
-        numeraLog("AI Infinity nullified the incoming attack.");
-        return 0;
-    }
-
-    const attackMultiplier = playerAttackBoostRounds > 0 ? 2 : 1;
-    const debuffMultiplier = playerDamageReductionRounds > 0 ? 0.5 : 1;
-
-    const modifiedDamage = baseDamage * attackMultiplier * debuffMultiplier;
-    const actualDamage = Math.round(modifiedDamage * (1 - aiDefence));
-
-    const previousHealth = aiHealth;
-    aiHealth = Math.max(0, aiHealth - actualDamage);
-    const actualDamageDealt = previousHealth - aiHealth;
-
-    playerDamageDealt += actualDamageDealt;
-
-    if (playerModuloActive && actualDamageDealt > 0) {
-        const healing = Math.floor(actualDamageDealt * 0.25);
-        const actualHealing = healPlayer(healing);
-        playerModuloActive = false;
-        numeraLog(`Player Lifesteal: recovered ${actualHealing} HP.`);
-        updateStatusIndicators();
-    } else {
-        updateHealthDisplay();
-    }
-
-    return actualDamageDealt;
-}
-
-function damagePlayer(baseDamage) {
-    if (playerInfinityActive) {
-        numeraLog("Player Infinity nullified the incoming attack.");
-        return 0;
-    }
-
-    const attackMultiplier = aiAttackBoostRounds > 0 ? 2 : 1;
-    const debuffMultiplier = aiDamageReductionRounds > 0 ? 0.5 : 1;
-
-    const modifiedDamage = baseDamage * attackMultiplier * debuffMultiplier;
-    const actualDamage = Math.round(modifiedDamage * (1 - playerDefence));
-
-    const previousHealth = playerHealth;
-    playerHealth = Math.max(0, playerHealth - actualDamage);
-    const actualDamageDealt = previousHealth - playerHealth;
-
-    playerDamageTaken += actualDamageDealt;
-
-    if (aiModuloActive && actualDamageDealt > 0) {
-        const healing = Math.floor(actualDamageDealt * 0.25);
-        const actualHealing = healAI(healing);
-        aiModuloActive = false;
-        numeraLog(`AI Lifesteal: recovered ${actualHealing} HP.`);
-        updateStatusIndicators();
-    } else {
-        updateHealthDisplay();
-    }
-
-    return actualDamageDealt;
-}
-
-
-// =====================================
-// STATUS INDICATORS
-// =====================================
-
-// The styles that used to be injected here now live in css/numera-game.css.
-// This stays as an empty function so a script that still calls it keeps working.
-function installStatusStyles() {}
 
 function createStatusContainers() {
-    installStatusStyles();
-
-    const playerName = document.querySelector(
-        ".human-player .player-details > div:last-child"
-    );
-    const aiName = document.querySelector(
-        ".opponent-player .player-details > div:last-child"
-    );
+    const playerName = document.querySelector(".human-player .player-details > div:last-child");
+    const opponentName = document.querySelector(".opponent-player .player-details > div:last-child");
 
     if (playerName) {
         playerName.classList.add("player-name-group");
 
-        if (!document.getElementById("player-status-effects")) {
+        if (!byId("player-status-effects")) {
             const status = document.createElement("div");
             status.id = "player-status-effects";
             status.className = "numera-status-effects";
@@ -662,66 +461,39 @@ function createStatusContainers() {
         }
     }
 
-    if (aiName) {
-        aiName.classList.add("player-name-group");
+    if (opponentName) {
+        opponentName.classList.add("player-name-group");
 
-        if (!document.getElementById("ai-status-effects")) {
+        if (!byId("ai-status-effects")) {
             const status = document.createElement("div");
             status.id = "ai-status-effects";
             status.className = "numera-status-effects";
-            aiName.appendChild(status);
+            opponentName.appendChild(status);
         }
     }
-
-    updateStatusIndicators();
 }
 
-function buildStatusChips(side) {
-    const isPlayer = side === "player";
-
-    const boostRounds = isPlayer
-        ? playerAttackBoostRounds
-        : aiAttackBoostRounds;
-
-    const halfRounds = isPlayer
-        ? playerDamageReductionRounds
-        : aiDamageReductionRounds;
-
-    const lifesteal = isPlayer
-        ? playerModuloActive || playerModuloNextTurn
-        : aiModuloActive || aiModuloNextTurn;
-
-    const infinity = isPlayer
-        ? playerInfinityPending || playerInfinityActive
-        : aiInfinityPending || aiInfinityActive;
-
-    // The Derivative that hurts this side was cast by the other side.
-    const derivative = isPlayer
-        ? aiDerivativePending || aiDerivativeActive
-        : playerDerivativePending || playerDerivativeActive;
-
-    const doubleTurn = isPlayer
-        ? playerExtraMoveNextTurn
-        : aiExtraMoveNextTurn;
-
+// Turns the server's status flags into pills. `self` is the side shown,
+// `other` is the opposing side (a Derivative that hurts you was cast by them).
+function buildStatusChips(self, other) {
     const chips = [];
 
-    if (boostRounds > 0) {
-        chips.push({ kind: "buff", text: `Double Damage ×${boostRounds}` });
+    if (self.attackBoostRounds > 0) {
+        chips.push({ kind: "buff", text: `Double Damage ×${self.attackBoostRounds}` });
     }
-    if (halfRounds > 0) {
-        chips.push({ kind: "debuff", text: `Half Damage ×${halfRounds}` });
+    if (self.damageReductionRounds > 0) {
+        chips.push({ kind: "debuff", text: `Half Damage ×${self.damageReductionRounds}` });
     }
-    if (lifesteal) {
+    if (self.moduloActive || self.moduloNextTurn) {
         chips.push({ kind: "lifesteal", text: "Lifesteal" });
     }
-    if (infinity) {
+    if (self.infinityPending || self.infinityActive) {
         chips.push({ kind: "buff", text: "Infinity" });
     }
-    if (derivative) {
+    if (other.derivativePending || other.derivativeActive) {
         chips.push({ kind: "debuff", text: "Derivative" });
     }
-    if (doubleTurn) {
+    if (self.extraMoveNextTurn) {
         chips.push({ kind: "buff", text: "Double Turn" });
     }
 
@@ -729,7 +501,7 @@ function buildStatusChips(side) {
 }
 
 function renderStatusChips(containerId, chips) {
-    const container = document.getElementById(containerId);
+    const container = byId(containerId);
     if (!container) return;
 
     container.replaceChildren(
@@ -742,556 +514,68 @@ function renderStatusChips(containerId, chips) {
     );
 }
 
-function updateStatusIndicators() {
-    renderStatusChips("player-status-effects", buildStatusChips("player"));
-    renderStatusChips("ai-status-effects", buildStatusChips("ai"));
-}
-
-
-// =====================================
-// OPERATOR EFFECTS
-// =====================================
-
-function resolveOpposingOperatorEffects(effectOwner, effectType, rounds) {
-    if (rounds <= 0) return;
-
-    let affectedPlayer;
-    let opposingRounds;
-    let incomingEffectName;
-    let opposingEffectName;
-
-    if (effectType === "multiplication") {
-        affectedPlayer = effectOwner;
-        opposingRounds = affectedPlayer === "player"
-            ? playerDamageReductionRounds
-            : aiDamageReductionRounds;
-        incomingEffectName = "Double Damage";
-        opposingEffectName = "Half Damage";
-    } else {
-        affectedPlayer = effectOwner === "player" ? "ai" : "player";
-        opposingRounds = affectedPlayer === "player"
-            ? playerAttackBoostRounds
-            : aiAttackBoostRounds;
-        incomingEffectName = "Half Damage";
-        opposingEffectName = "Double Damage";
-    }
-
-    if (opposingRounds <= 0) {
-        // Recasting keeps whichever is longer, so a weak cast can never
-        // shorten an effect that is already running.
-        if (effectType === "multiplication") {
-            if (affectedPlayer === "player") {
-                playerAttackBoostRounds = Math.max(playerAttackBoostRounds, rounds);
-            } else {
-                aiAttackBoostRounds = Math.max(aiAttackBoostRounds, rounds);
-            }
-        } else {
-            if (affectedPlayer === "player") {
-                playerDamageReductionRounds = Math.max(playerDamageReductionRounds, rounds);
-            } else {
-                aiDamageReductionRounds = Math.max(aiDamageReductionRounds, rounds);
-            }
-        }
-
-        updateStatusIndicators();
-        numeraLog(`${affectedPlayer}: ${incomingEffectName} activated for ${rounds} rounds.`);
-        return;
-    }
-
-    const difference = Math.abs(rounds - opposingRounds);
-
-    if (rounds === opposingRounds) {
-        if (affectedPlayer === "player") {
-            playerAttackBoostRounds = 0;
-            playerDamageReductionRounds = 0;
-        } else {
-            aiAttackBoostRounds = 0;
-            aiDamageReductionRounds = 0;
-        }
-        numeraLog(`${affectedPlayer}: ${incomingEffectName} and ${opposingEffectName} cancelled each other out.`);
-    } else if (rounds > opposingRounds) {
-        if (affectedPlayer === "player") {
-            playerAttackBoostRounds = effectType === "multiplication" ? difference : 0;
-            playerDamageReductionRounds = effectType === "division" ? difference : 0;
-        } else {
-            aiAttackBoostRounds = effectType === "multiplication" ? difference : 0;
-            aiDamageReductionRounds = effectType === "division" ? difference : 0;
-        }
-        numeraLog(`${affectedPlayer}: ${incomingEffectName} overpowered ${opposingEffectName}. ${incomingEffectName} remains for ${difference} rounds.`);
-    } else {
-        if (affectedPlayer === "player") {
-            playerAttackBoostRounds = effectType === "division" ? difference : 0;
-            playerDamageReductionRounds = effectType === "multiplication" ? difference : 0;
-        } else {
-            aiAttackBoostRounds = effectType === "division" ? difference : 0;
-            aiDamageReductionRounds = effectType === "multiplication" ? difference : 0;
-        }
-        numeraLog(`${affectedPlayer}: ${opposingEffectName} resisted ${incomingEffectName}. ${opposingEffectName} remains for ${difference} rounds.`);
-    }
-
-    updateStatusIndicators();
-}
-
-function applyMultiplicationEffect(owner, rounds) {
-    if (rounds <= 0) return;
-
-    const before = owner === "player"
-        ? playerAttackBoostRounds
-        : aiAttackBoostRounds;
-
-    resolveOpposingOperatorEffects(owner, "multiplication", rounds);
-
-    const after = owner === "player"
-        ? playerAttackBoostRounds
-        : aiAttackBoostRounds;
-
-    // Only a boost that actually got stronger skips this turn's countdown.
-    if (after > before) {
-        if (owner === "player") {
-            playerBuffAppliedThisTurn = true;
-        } else {
-            aiBuffAppliedThisTurn = true;
-        }
-    }
-}
-
-function applyDivisionEffect(source, rounds) {
-    if (rounds <= 0) return;
-    resolveOpposingOperatorEffects(source, "division", rounds);
-}
-
-
-// =====================================
-// FUNCTION EFFECTS
-// =====================================
-
-function resolveFunctionEffect(owner, functionCard, duringSquareTurn = false) {
-    const isPlayer = owner === "player";
-
-    switch (functionCard.symbol) {
-        case "|x|": {
-            const hadDamageDebuff = isPlayer
-                ? playerDamageReductionRounds > 0
-                : aiDamageReductionRounds > 0;
-
-            const hadDerivativeDebuff = isPlayer
-                ? (aiDerivativeActive || aiDerivativePending)
-                : (playerDerivativeActive || playerDerivativePending);
-
-            if (isPlayer) {
-                playerDamageReductionRounds = 0;
-                aiDerivativeActive = false;
-                aiDerivativePending = false;
-            } else {
-                aiDamageReductionRounds = 0;
-                playerDerivativeActive = false;
-                playerDerivativePending = false;
-            }
-
-            updateStatusIndicators();
-
-            if (hadDamageDebuff || hadDerivativeDebuff) {
-                const cleared = [
-                    hadDamageDebuff ? "Half Damage" : null,
-                    hadDerivativeDebuff ? "Derivative" : null
-                ].filter(Boolean).join(" and ");
-                numeraLog(`${owner}: Absolute Value removed ${cleared}.`);
-            } else {
-                numeraLog(`${owner}: Absolute Value found no active debuffs.`);
-            }
-            break;
-        }
-
-        case "%": {
-            if (duringSquareTurn) {
-                if (isPlayer) {
-                    playerModuloActive = true;
-                } else {
-                    aiModuloActive = true;
-                }
-                updateStatusIndicators();
-                numeraLog(`${owner}: Modulo activated for this turn.`);
-            } else {
-                if (isPlayer) {
-                    playerModuloNextTurn = true;
-                } else {
-                    aiModuloNextTurn = true;
-                }
-                updateStatusIndicators();
-                numeraLog(`${owner}: Modulo scheduled for the next turn.`);
-            }
-            break;
-        }
-
-        case "x²": {
-            if (duringSquareTurn) {
-                numeraLog(`${owner}: Cannot chain Square during a Square turn.`);
-                break;
-            }
-            if (isPlayer) {
-                playerExtraMoveNextTurn = true;
-            } else {
-                aiExtraMoveNextTurn = true;
-            }
-            numeraLog(`${owner}: Square grants two moves on the next turn.`);
-            break;
-        }
-
-        case "∞": {
-            if (isPlayer) {
-                playerInfinityPending = true;
-            } else {
-                aiInfinityPending = true;
-            }
-            numeraLog(`${owner}: Infinity activated. The opponent's next turn will be completely nullified.`);
-            break;
-        }
-
-        case "d/dx": {
-            if (isPlayer) {
-                playerDerivativePending = true;
-            } else {
-                aiDerivativePending = true;
-            }
-            numeraLog(`${owner}: Derivative activated. Enemy numerals will be zeroed next turn.`);
-            break;
-        }
-
-        default:
-            console.warn(`Unknown Function: ${functionCard.symbol}`);
-    }
-
-    updateStatusIndicators();
-}
-
-
-// =====================================
-// BUFFERED TURN RESOLVER
-// =====================================
-
-function resolveBufferedTurn(owner) {
-    const buffer = owner === "player"
-        ? playerPendingBuffer
-        : aiPendingBuffer;
-
-    if (buffer.length === 0) return;
-
-    let ownerNumeralsZeroed = owner === "player"
-        ? aiDerivativeActive
-        : playerDerivativeActive;
-
-    let effectiveBuffer = ownerNumeralsZeroed
-        ? buffer.map(b => b.kind === "operator"
-            ? { ...b, numeral: { ...b.numeral, symbol: "0" } }
-            : b)
-        : buffer;
-
-    const duringSquareTurn = buffer.length > 1;
-
-    const functions = effectiveBuffer.filter(b => b.kind === "function");
-
-    for (const play of functions) {
-        if (!matchActive) break;
-        resolveFunctionEffect(owner, play.card, duringSquareTurn);
-    }
-
-    if (!matchActive) {
-        buffer.length = 0;
-        return;
-    }
-
-    ownerNumeralsZeroed = owner === "player"
-        ? aiDerivativeActive
-        : playerDerivativeActive;
-
-    if (!ownerNumeralsZeroed) {
-        effectiveBuffer = buffer;
-    }
-
-    const multiplications = effectiveBuffer.filter(
-        b => b.kind === "operator" && b.operator.symbol === "×"
+function renderStatuses(state) {
+    renderStatusChips(
+        "player-status-effects",
+        buildStatusChips(state.you.status, state.opponent.status)
     );
-    const divisions = effectiveBuffer.filter(
-        b => b.kind === "operator" && b.operator.symbol === "÷"
+    renderStatusChips(
+        "ai-status-effects",
+        buildStatusChips(state.opponent.status, state.you.status)
     );
 
-    if (multiplications.length > 0) {
-        let bestN = 0;
-        for (const m of multiplications) {
-            const n = Number(m.numeral.symbol);
-            if (n > bestN) bestN = n;
-        }
-        if (bestN > 0) {
-            applyMultiplicationEffect(owner, bestN);
-        } else {
-            numeraLog(`${owner}: Multiplication by zero has no effect.`);
-        }
+    // Gold pulse while a side's Infinity is live.
+    const playerShields = byId("player-defence-shields");
+    const opponentShields = byId("ai-defence-shields");
+
+    if (playerShields) {
+        playerShields.classList.toggle("infinity-active", state.you.status.infinityActive);
     }
-
-    if (divisions.length > 0) {
-        let hasZero = false;
-        let bestN = 0;
-        for (const d of divisions) {
-            const n = Number(d.numeral.symbol);
-            if (n === 0) hasZero = true;
-            if (n > bestN) bestN = n;
-        }
-
-        if (hasZero) {
-            if (ownerNumeralsZeroed) {
-                numeraLog(`${owner}: Division zeroed by d/dx — no effect.`);
-            } else {
-                if (owner === "player") {
-                    playerInfinityPending = true;
-                    numeraLog("Division by zero triggered Infinity! The AI's next turn will be nullified.");
-                } else {
-                    aiInfinityPending = true;
-                    numeraLog("AI Division by zero triggered Infinity! Your next turn will be nullified.");
-                }
-                updateStatusIndicators();
-            }
-        }
-
-        if (bestN > 0) {
-            applyDivisionEffect(owner, bestN);
-        }
+    if (opponentShields) {
+        opponentShields.classList.toggle("infinity-active", state.opponent.status.infinityActive);
     }
-
-    const subtractions = effectiveBuffer.filter(
-        b => b.kind === "operator" && b.operator.symbol === "−"
-    );
-    const additions = effectiveBuffer.filter(
-        b => b.kind === "operator" && b.operator.symbol === "+"
-    );
-
-    if (subtractions.length > 0) {
-        let bestN = 0;
-        for (const s of subtractions) {
-            const n = Number(s.numeral.symbol);
-            if (n > bestN) bestN = n;
-        }
-        const baseDamage = 5 * (bestN + 1);
-        if (owner === "player") {
-            numeraLog(`Subtraction: dealt ${damageAI(baseDamage)} damage.`);
-        } else {
-            numeraLog(`AI Subtraction: dealt ${damagePlayer(baseDamage)} damage.`);
-        }
-        updateHealthDisplay();
-
-        if (checkMatchEnd()) {
-            buffer.length = 0;
-            return;
-        }
-    }
-
-    if (additions.length > 0) {
-        let bestN = 0;
-        for (const a of additions) {
-            const n = Number(a.numeral.symbol);
-            if (n > bestN) bestN = n;
-        }
-        const healAmount = 5 * (bestN + 1);
-        if (owner === "player") {
-            numeraLog(`Addition: healed ${healPlayer(healAmount)} HP.`);
-        } else {
-            numeraLog(`AI Addition: healed ${healAI(healAmount)} HP.`);
-        }
-        updateHealthDisplay();
-    }
-
-    buffer.length = 0;
 }
 
 
 // =====================================
-// OPERATOR EFFECT TURN MANAGEMENT
+// RENDERING — DISCARD PILE
 // =====================================
 
-function advanceOperatorEffects(owner) {
-    if (owner === "player") {
-        if (playerAttackBoostRounds > 0) {
-            if (playerBuffAppliedThisTurn) {
-                playerBuffAppliedThisTurn = false;
-            } else {
-                playerAttackBoostRounds--;
-            }
-        } else {
-            playerBuffAppliedThisTurn = false;
-        }
+function layoutDiscardLayers(pile) {
+    const layers = pile.querySelectorAll(".discard-stack-layer");
 
-        if (playerDamageReductionRounds > 0) {
-            playerDamageReductionRounds--;
-        }
-    } else if (owner === "ai") {
-        if (aiAttackBoostRounds > 0) {
-            if (aiBuffAppliedThisTurn) {
-                aiBuffAppliedThisTurn = false;
-            } else {
-                aiAttackBoostRounds--;
-            }
-        } else {
-            aiBuffAppliedThisTurn = false;
-        }
-
-        if (aiDamageReductionRounds > 0) {
-            aiDamageReductionRounds--;
-        }
-    }
-
-    updateStatusIndicators();
-}
-
-
-// =====================================
-// INFINITY / DERIVATIVE TURN MANAGEMENT
-// =====================================
-
-function activateInfinityForTurn(owner) {
-    if (owner === "ai") {
-        playerInfinityActive = playerInfinityPending;
-        playerInfinityPending = false;
-
-        if (playerInfinityActive) {
-            const el = document.getElementById("player-defence-shields");
-            if (el) el.classList.add("infinity-active");
-            numeraLog("Player Infinity is active. AI attacks are nullified this turn.");
-        }
-    } else if (owner === "player") {
-        aiInfinityActive = aiInfinityPending;
-        aiInfinityPending = false;
-
-        if (aiInfinityActive) {
-            const el = document.getElementById("ai-defence-shields");
-            if (el) el.classList.add("infinity-active");
-            numeraLog("AI Infinity is active. Player attacks are nullified this turn.");
-        }
-    }
-
-    updateStatusIndicators();
-}
-
-function endInfinityTurn(owner) {
-    if (owner === "ai") {
-        if (playerInfinityActive) {
-            const el = document.getElementById("player-defence-shields");
-            if (el) el.classList.remove("infinity-active");
-            numeraLog("Player Infinity has expired.");
-        }
-        playerInfinityActive = false;
-    } else if (owner === "player") {
-        if (aiInfinityActive) {
-            const el = document.getElementById("ai-defence-shields");
-            if (el) el.classList.remove("infinity-active");
-            numeraLog("AI Infinity has expired.");
-        }
-        aiInfinityActive = false;
-    }
-
-    updateStatusIndicators();
-}
-
-function activateDerivativeForTurn(owner) {
-    if (owner === "ai") {
-        playerDerivativeActive = playerDerivativePending;
-        playerDerivativePending = false;
-        if (playerDerivativeActive) {
-            numeraLog("Player's d/dx is active. AI numerals zeroed this turn.");
-        }
-    } else if (owner === "player") {
-        aiDerivativeActive = aiDerivativePending;
-        aiDerivativePending = false;
-        if (aiDerivativeActive) {
-            numeraLog("AI's d/dx is active. Your numerals zeroed this turn.");
-        }
-    }
-
-    updateStatusIndicators();
-}
-
-function endDerivativeTurn(owner) {
-    if (owner === "ai") {
-        if (playerDerivativeActive) {
-            numeraLog("Player's d/dx has expired.");
-        }
-        playerDerivativeActive = false;
-    } else if (owner === "player") {
-        if (aiDerivativeActive) {
-            numeraLog("AI's d/dx has expired.");
-        }
-        aiDerivativeActive = false;
-    }
-
-    updateStatusIndicators();
-}
-
-
-// =====================================
-// MODULO TURN MANAGEMENT
-// =====================================
-
-function activateModulo(owner) {
-    if (owner === "player") {
-        playerModuloActive = playerModuloActive || playerModuloNextTurn;
-        playerModuloNextTurn = false;
-    } else {
-        aiModuloActive = aiModuloActive || aiModuloNextTurn;
-        aiModuloNextTurn = false;
-    }
-
-    if (
-        (owner === "player" && playerModuloActive) ||
-        (owner === "ai" && aiModuloActive)
-    ) {
-        numeraLog(`${owner}: Modulo activated for this turn.`);
-    }
-
-    updateStatusIndicators();
-}
-
-// Lifesteal deliberately does NOT expire here. By the game's rules it
-// persists, even across turns, until a damaging hit lands (damageAI and
-// damagePlayer clear it). Kept as a function so the turn flow stays uniform.
-function endModuloTurn(owner) {
-    updateStatusIndicators();
-}
-
-
-// =====================================
-// CARD DEALING STYLES
-// =====================================
-
-// The styles that used to be injected here now live in css/numera-game.css.
-// This stays as an empty function so a script that still calls it keeps working.
-function installCardDealStyles() {}
-
-
-// =====================================
-// DISCARD PILE VISUALS
-// =====================================
-
-function renderDiscardPile() {
-    const pile = document.getElementById("discard-pile");
-    if (!pile) return;
-
-    pile.innerHTML = "";
-
-    for (let i = 0; i < playerDiscardsRemaining; i++) {
-        const offset = (playerDiscardsRemaining - 1 - i) * 4;
-
-        const layer = document.createElement("div");
-        layer.className = "discard-stack-layer";
+    layers.forEach((layer, i) => {
+        const offset = (layers.length - 1 - i) * 4;
         layer.style.transform = `translate(${offset}px, ${offset}px)`;
         layer.style.zIndex = i;
-        layer.innerHTML = `<span class="discard-card-mark">∑</span>`;
+    });
 
-        pile.appendChild(layer);
-    }
-
-    pile.classList.toggle("empty", playerDiscardsRemaining === 0);
+    pile.classList.toggle("empty", layers.length === 0);
 }
 
-async function consumeOneDiscardCard() {
-    const pile = document.getElementById("discard-pile");
+// Rebuilds the stack only when the number of layers is wrong.
+function renderDiscardPile(discardsRemaining) {
+    const pile = byId("discard-pile");
+    if (!pile) return;
+
+    const current = pile.querySelectorAll(".discard-stack-layer").length;
+
+    if (current !== discardsRemaining) {
+        pile.innerHTML = "";
+
+        for (let i = 0; i < discardsRemaining; i++) {
+            const layer = document.createElement("div");
+            layer.className = "discard-stack-layer";
+            layer.innerHTML = `<span class="discard-card-mark">∑</span>`;
+            pile.appendChild(layer);
+        }
+    }
+
+    layoutDiscardLayers(pile);
+}
+
+async function consumeOneDiscardCard(ctx) {
+    const pile = byId("discard-pile");
     if (!pile) return;
 
     const layers = pile.querySelectorAll(".discard-stack-layer");
@@ -1300,185 +584,213 @@ async function consumeOneDiscardCard() {
     const topLayer = layers[layers.length - 1];
     topLayer.classList.add("consumed");
 
-    const reducedMotion = numeraReducedMotion();
-
-    await wait(reducedMotion ? 20 : 400);
+    await wait(numeraReducedMotion() ? 20 : 400, ctx);
 
     topLayer.remove();
-
-    const remaining = pile.querySelectorAll(".discard-stack-layer");
-    remaining.forEach((layer, i) => {
-        const offset = (remaining.length - 1 - i) * 4;
-        layer.style.transform = `translate(${offset}px, ${offset}px)`;
-        layer.style.zIndex = i;
-    });
-
-    pile.classList.toggle("empty", remaining.length === 0);
+    layoutDiscardLayers(pile);
 }
 
 
 // =====================================
-// PLAYER DISCARD
+// RENDERING — HAND
 // =====================================
 
-async function playerDiscard() {
-    if (!matchActive) return;
-    if (currentTurn !== "player") return;
-    if (isPlayingCard || turnBusy) return;
-    if (playerDiscardsRemaining <= 0) return;
-    if (gamePaused) return;
+function handSlots() {
+    return document.querySelectorAll("#player-hand .hand-card");
+}
 
-    // GUEST ONLINE — route to host
-    if (gameMode === "online-guest") {
-        if (typeof sendToPeer !== "function") return;
+function handSlot(index) {
+    return document.querySelector(`#player-hand .hand-card[data-index="${index}"]`);
+}
 
-        isPlayingCard = true;
+function myHand() {
+    return renderedState ? renderedState.you.hand : [];
+}
 
-        const handElement = document.getElementById("player-hand");
-        if (handElement) handElement.classList.add("turn-locked");
+function isBlockedSquare(card) {
+    return Boolean(
+        card &&
+        renderedState &&
+        renderedState.you.inSquareTurn &&
+        card.type === "Function" &&
+        card.symbol === "x²"
+    );
+}
 
-        sendToPeer({
-            type: "action",
-            action: { type: "discard" }
-        });
+function renderPlayerCard(index, card) {
+    const slot = handSlot(index);
+    if (!slot) return;
 
-        return;
+    slot.className = "hand-card dealt";
+    slot.dataset.index = index;
+    slot.dataset.cardId = card.id;
+    slot.tabIndex = 0;
+    slot.setAttribute("role", "button");
+    slot.style.zIndex = index + 1;
+
+    slot.innerHTML = `
+        <div class="card-inner">
+            ${createCardBack()}
+            ${createCardFront(card)}
+        </div>
+    `;
+
+    slot.setAttribute("aria-label", `${card.type}: ${card.name}, ${card.symbol}`);
+}
+
+function clearPlayerCard(index) {
+    const slot = handSlot(index);
+    if (!slot) return;
+
+    slot.className = "hand-card empty-card";
+    slot.removeAttribute("tabindex");
+    slot.removeAttribute("role");
+    delete slot.dataset.cardId;
+    slot.style.zIndex = index + 1;
+    slot.innerHTML = "";
+    slot.setAttribute("aria-label", "Empty card slot");
+}
+
+function showCardBackInSlot(slot) {
+    slot.className = "hand-card";
+    delete slot.dataset.cardId;
+    slot.removeAttribute("tabindex");
+    slot.removeAttribute("role");
+    slot.innerHTML = `
+        <div class="card-inner">
+            ${createCardBack()}
+            <div class="card-face card-face-front"></div>
+        </div>
+    `;
+}
+
+// Makes every slot show exactly what the server says is in the hand.
+// Slots that already match are left alone, so nothing flickers.
+function renderHand(state) {
+    state.you.hand.forEach((card, index) => {
+        const slot = handSlot(index);
+        if (!slot) return;
+
+        const wantId = card ? String(card.id) : "";
+        const haveId = slot.dataset.cardId || "";
+
+        if (card) {
+            if (wantId !== haveId) {
+                renderPlayerCard(index, card);
+                slot.classList.add("flipped");
+            }
+        } else if (!slot.classList.contains("empty-card")) {
+            clearPlayerCard(index);
+        }
+    });
+}
+
+function applySquareBlock() {
+    handSlots().forEach((slot, i) => {
+        slot.classList.toggle("square-blocked", isBlockedSquare(myHand()[i]));
+    });
+}
+
+
+// =====================================
+// RENDERING — PLAYED CARDS
+// =====================================
+
+function pilePrefix(seat) {
+    return seat === "you" ? "player" : "ai";
+}
+
+function createPlayedCardElement(card, size) {
+    const element = document.createElement("div");
+
+    element.className = "played-card flipped";
+    element.dataset.cardId = card.id;
+
+    if (size) {
+        element.style.width = `${size.width}px`;
+        element.style.height = `${size.height}px`;
+        element.style.flexBasis = `${size.height}px`;
     }
 
-    isPlayingCard = true;
+    element.innerHTML = `
+        <div class="card-inner">
+            ${createCardBack()}
+            ${createCardFront(card)}
+        </div>
+    `;
 
-    const handElement = document.getElementById("player-hand");
-    if (handElement) handElement.classList.add("turn-locked");
+    return element;
+}
 
-    selectedOperatorIndex = -1;
-    clearOperatorSelection();
-    activeHandCardIndex = -1;
+function renderPlayedPiles(state) {
+    for (const seat of ["you", "opponent"]) {
+        for (const pile of [1, 2]) {
+            const container = byId(`${pilePrefix(seat)}-played-pile-${pile}`);
+            if (!container) continue;
 
-    const reducedMotion = numeraReducedMotion();
+            const cards = (state.playedCards[seat] && state.playedCards[seat][pile]) || [];
 
-    const slots = document.querySelectorAll("#player-hand .hand-card");
+            const haveIds = Array.from(container.querySelectorAll(".played-card"))
+                .map(element => element.dataset.cardId)
+                .join(",");
+            const wantIds = cards.map(card => String(card.id)).join(",");
 
-    for (let i = 0; i < slots.length; i++) {
-        if (!slots[i].classList.contains("empty-card")) {
-            slots[i].classList.add("burning");
-            if (!reducedMotion) await wait(80);
+            if (haveIds === wantIds) continue;
+
+            container.replaceChildren(
+                ...cards.map(card => {
+                    const element = createPlayedCardElement(card);
+                    element.classList.add("visible");
+                    return element;
+                })
+            );
         }
     }
-
-    if (!reducedMotion) await wait(350);
-
-    await waitForUnpause();
-
-    if (!matchActive) {
-        isPlayingCard = false;
-        return;
-    }
-
-    playerDiscardsRemaining--;
-    playerDefence = Math.max(
-        0,
-        playerDefence - DEFENCE_LOSS_PER_DISCARD
-    );
-
-    renderDefenceShields();
-
-    numeraLog(
-        `You discarded. Defence: ${Math.round(playerDefence * 100)}%, ` +
-        `discards left: ${playerDiscardsRemaining}`
-    );
-
-    await consumeOneDiscardCard();
-
-    await waitForUnpause();
-
-    if (!matchActive) {
-        isPlayingCard = false;
-        return;
-    }
-
-    slots.forEach(slot => {
-        slot.className = "hand-card";
-        slot.innerHTML = `
-            <div class="card-inner">
-                ${createCardBack()}
-                <div class="card-face card-face-front"></div>
-            </div>
-        `;
-    });
-
-    const sequenceId = ++cardDealSequence;
-    await dealPlayerHand(sequenceId, false, true);
-
-    isPlayingCard = false;
-
-    // The match was quit or restarted while the new hand was being dealt.
-    if (sequenceId !== cardDealSequence || !matchActive) return;
-
-    applySquareBlockToPlayerHand();
-
-    if (handElement && !gamePaused) {
-        handElement.classList.remove("turn-locked");
-    }
-}
-
-function handleDiscardPileClick() {
-    if (!matchActive) return;
-    if (currentTurn !== "player") return;
-    if (isPlayingCard || turnBusy) return;
-    if (playerDiscardsRemaining <= 0) return;
-    if (gamePaused) return;
-
-    playerDiscard();
 }
 
 
 // =====================================
-// AI DISCARD
+// RENDERING — EVERYTHING
 // =====================================
 
-async function performAIDiscard() {
-    if (aiDiscardsRemaining <= 0) return;
+// Everything except the hand and the played piles.
+function renderMeta(state) {
+    renderHealth(state);
+    renderDefenceShields(state);
+    renderStatuses(state);
+    renderRound(state.roundNumber);
+    renderTurn(state);
+    renderDiscardPile(state.you.discardsRemaining);
+}
 
-    aiDiscardsRemaining--;
-    aiDiscardsUsedThisTurn++;
-    aiDefence = Math.max(
-        0,
-        aiDefence - DEFENCE_LOSS_PER_DISCARD
-    );
-    aiHand = drawInitialHand();
+// Makes the screen match the snapshot. Called after each update's animations.
+function reconcile(state) {
+    renderedState = state;
 
-    renderDefenceShields();
+    renderMeta(state);
+    renderHand(state);
+    renderPlayedPiles(state);
+    applySquareBlock();
 
-    numeraLog(
-        `AI discarded. Defence: ${Math.round(aiDefence * 100)}%, ` +
-        `discards left: ${aiDiscardsRemaining}`
-    );
-
-    updateStatusIndicators();
-    await wait(300);
+    if (state.phase === "over") scheduleEndScreen();
 }
 
 
 // =====================================
-// BUILD CARD INTERFACE
+// BUILD THE BATTLE BOARD
 // =====================================
 
 function buildCardDealInterface() {
     if (!battleArena || !matchPlaceholder) {
-        console.error(
-            "NUMERA: .battle-arena or .match-placeholder is missing from the HTML."
-        );
+        console.error("NUMERA: .battle-arena or .match-placeholder is missing from the HTML.");
         return false;
     }
 
-    installCardDealStyles();
     createStatusContainers();
     createDefenceShieldContainers();
 
     activeHandCardIndex = -1;
     selectedOperatorIndex = -1;
-    isPlayingCard = false;
-    hasPlayedThisTurn = false;
 
     const versus = battleArena.querySelector(".arena-versus");
     const status = battleArena.querySelector(".battle-status");
@@ -1486,7 +798,7 @@ function buildCardDealInterface() {
     if (versus) versus.remove();
     if (status) status.remove();
 
-    const existingRow = document.getElementById("arena-card-row");
+    const existingRow = byId("arena-card-row");
     if (existingRow) existingRow.remove();
 
     const cardRow = document.createElement("div");
@@ -1523,7 +835,7 @@ function buildCardDealInterface() {
         <div class="hand-discard-row">
             <div class="hand-block">
                 <p class="hand-label">YOUR HAND</p>
-                <div class="player-hand" id="player-hand"
+                <div class="player-hand turn-locked" id="player-hand"
                      aria-label="Your six cards"></div>
             </div>
 
@@ -1537,32 +849,23 @@ function buildCardDealInterface() {
         </div>
     `;
 
-    const handElement =
-        document.getElementById("player-hand");
+    const handElement = byId("player-hand");
 
     for (let i = 0; i < 6; i++) {
         const slot = document.createElement("div");
 
-        slot.className = "hand-card";
         slot.dataset.index = i;
         slot.style.zIndex = i + 1;
         slot.setAttribute("aria-label", `Card ${i + 1}, not yet drawn`);
 
-        slot.innerHTML = `
-            <div class="card-inner">
-                ${createCardBack()}
-                <div class="card-face card-face-front"></div>
-            </div>
-        `;
+        showCardBackInSlot(slot);
+        slot.dataset.index = i;
 
         handElement.appendChild(slot);
     }
 
     matchPlaceholder.onpointermove = handleHandPointerMove;
-
-    matchPlaceholder.onpointerleave = () => {
-        setActiveHandCard(-1);
-    };
+    matchPlaceholder.onpointerleave = () => setActiveHandCard(-1);
 
     handElement.addEventListener("click", handlePlayerCardClick);
 
@@ -1582,11 +885,9 @@ function buildCardDealInterface() {
         if (slot) setActiveHandCard(Number(slot.dataset.index));
     });
 
-    handElement.addEventListener("focusout", () => {
-        setActiveHandCard(-1);
-    });
+    handElement.addEventListener("focusout", () => setActiveHandCard(-1));
 
-    const discardPile = document.getElementById("discard-pile");
+    const discardPile = byId("discard-pile");
 
     if (discardPile) {
         discardPile.addEventListener("click", handleDiscardPileClick);
@@ -1598,28 +899,847 @@ function buildCardDealInterface() {
         });
     }
 
-    renderDiscardPile();
-
     return true;
+}
+
+// Labels differ between a solo match and a match against a friend.
+function applyModeLabels(mode) {
+    const online = mode === "online";
+
+    const label = document.querySelector(".match-mode-label");
+    const heading = document.querySelector(".match-title h1");
+    const opponentName = document.querySelector(".opponent-player .player-details h2");
+    const endLabel = document.querySelector(".end-hp-block.ai-hp .end-hp-label");
+
+    if (label) {
+        label.textContent = online ? "MULTIPLAYER · VS FRIEND" : "SINGLEPLAYER · VS AI";
+    }
+    if (heading) {
+        heading.innerHTML = online
+            ? "LIVE <span>DUEL</span>"
+            : "AI <span>CHALLENGE</span>";
+    }
+    if (opponentName) opponentName.textContent = online ? "OPPONENT" : "AI";
+    if (endLabel) endLabel.textContent = online ? "OPPONENT" : "AI";
+}
+
+// Shows the battle screen with an empty board, waiting for the server.
+function enterBattleScreen(mode) {
+    gameMode = mode;
+
+    hideAllNumeraScreens();
+    aiScreen.classList.remove("hidden");
+
+    applyModeLabels(mode);
+    buildCardDealInterface();
+
+    // Nothing is known yet: neutral placeholders until the first snapshot.
+    for (const id of ["player-health-text", "ai-health-text"]) {
+        const text = byId(id);
+        if (text) text.textContent = "— / —";
+    }
+    for (const id of ["player-health-bar", "ai-health-bar"]) {
+        const bar = byId(id);
+        if (bar) bar.style.width = "100%";
+    }
+
+    renderRound(1);
+}
+
+// Clears the board for a fresh match and shows its starting numbers.
+function prepareNewMatch(state) {
+    hideEndScreen();
+    renderedState = null;
+
+    buildCardDealInterface();
+    renderMeta(state);
 }
 
 
 // =====================================
-// PLAYER CARD HOVER
+// ANIMATION — FLOATING TEXT AND HITS
+// =====================================
+
+const FLOAT_COLORS = {
+    damage: "#ff6b81",
+    heal: "#6be3a1",
+    block: "#f5c76b",
+    info: "#8fd0ff"
+};
+
+function seatBar(seat) {
+    return document.querySelector(
+        seat === "you" ? ".human-player .health-bar" : ".opponent-player .health-bar"
+    );
+}
+
+// Text that rises from a player's health bar and fades out.
+function floatText(seat, text, kind) {
+    const anchor = seatBar(seat);
+    if (!anchor) return;
+
+    const rect = anchor.getBoundingClientRect();
+    const element = document.createElement("div");
+
+    element.textContent = text;
+    element.style.cssText = `
+        position: fixed;
+        left: ${rect.left + rect.width / 2}px;
+        top: ${rect.top}px;
+        z-index: 20005;
+        pointer-events: none;
+        white-space: nowrap;
+        font: 800 1.35rem/1 system-ui, sans-serif;
+        letter-spacing: 0.04em;
+        color: ${FLOAT_COLORS[kind] || FLOAT_COLORS.info};
+        text-shadow: 0 2px 10px #000000cc;
+        transform: translate(-50%, 0);
+    `;
+
+    document.body.appendChild(element);
+
+    if (typeof element.animate !== "function") {
+        setTimeout(() => element.remove(), 1000);
+        return;
+    }
+
+    const rise = numeraReducedMotion() ? 0 : -46;
+
+    const animation = element.animate(
+        [
+            { opacity: 0, transform: "translate(-50%, 8px)" },
+            { opacity: 1, transform: "translate(-50%, 0)", offset: 0.15 },
+            { opacity: 1, transform: `translate(-50%, ${rise * 0.5}px)`, offset: 0.7 },
+            { opacity: 0, transform: `translate(-50%, ${rise}px)` }
+        ],
+        { duration: 1100, easing: "ease-out" }
+    );
+
+    animation.onfinish = () => element.remove();
+}
+
+function hitShake(seat) {
+    if (numeraReducedMotion()) return;
+
+    const bar = seatBar(seat);
+    if (!bar || typeof bar.animate !== "function") return;
+
+    bar.animate(
+        [
+            { transform: "translateX(0)" },
+            { transform: "translateX(-5px)" },
+            { transform: "translateX(5px)" },
+            { transform: "translateX(-3px)" },
+            { transform: "translateX(0)" }
+        ],
+        { duration: 260 }
+    );
+}
+
+function pulseShields(seat) {
+    const shields = byId(seat === "you" ? "player-defence-shields" : "ai-defence-shields");
+    if (!shields || typeof shields.animate !== "function" || numeraReducedMotion()) return;
+
+    shields.animate(
+        [
+            { filter: "brightness(1)" },
+            { filter: "brightness(2.2)" },
+            { filter: "brightness(1)" }
+        ],
+        { duration: 450 }
+    );
+}
+
+
+// =====================================
+// ANIMATION — DEALING
+// =====================================
+
+// Flies cards from the deck into the given slots, one at a time.
+// `cards[k]` is the card that lands in slot `indices[k]`.
+async function animateOwnDeal(indices, cards, fast, ctx) {
+    const deck = byId("card-deck-source");
+    if (!deck) return;
+
+    const reducedMotion = numeraReducedMotion();
+
+    const flightTime = reducedMotion ? 30 : fast ? 220 : 500;
+    const landPause = reducedMotion ? 20 : fast ? 50 : 100;
+    const flipPause = reducedMotion ? 0 : fast ? 100 : 200;
+
+    for (let k = 0; k < indices.length; k++) {
+        const index = indices[k];
+        const card = cards[k];
+        const slot = handSlot(index);
+
+        if (!slot || !card) continue;
+
+        const sourceRect = deck.getBoundingClientRect();
+        const targetRect = slot.getBoundingClientRect();
+
+        const flyingCard = trackFlyer(document.createElement("div"));
+        flyingCard.className = "numera-deck-top";
+        flyingCard.innerHTML = `<span class="deck-sigma">∑</span>`;
+
+        flyingCard.style.cssText = `
+            position: fixed;
+            z-index: 20001;
+            pointer-events: none;
+            left: ${sourceRect.left}px;
+            top: ${sourceRect.top}px;
+            width: ${sourceRect.width}px;
+            height: ${sourceRect.height}px;
+            margin: 0;
+            transform-origin: top left;
+            transition: transform ${flightTime / 1000}s cubic-bezier(0.2, 0.8, 0.25, 1);
+            box-shadow: 0 12px 30px #00000088;
+        `;
+
+        document.body.appendChild(flyingCard);
+
+        const moveX =
+            targetRect.left - sourceRect.left +
+            (targetRect.width - sourceRect.width) / 2;
+        const moveY =
+            targetRect.top - sourceRect.top +
+            (targetRect.height - sourceRect.height) / 2;
+        const scaleX = targetRect.width / sourceRect.width;
+        const scaleY = targetRect.height / sourceRect.height;
+
+        flyingCard.getBoundingClientRect();
+
+        if (reducedMotion) flyingCard.style.transition = "none";
+
+        requestAnimationFrame(() => {
+            flyingCard.style.transform = `
+                translate(${moveX}px, ${moveY}px)
+                scale(${scaleX}, ${scaleY})
+            `;
+        });
+
+        await wait(flightTime, ctx);
+
+        releaseFlyer(flyingCard);
+
+        renderPlayerCard(index, card);
+
+        await wait(landPause, ctx);
+        slot.classList.add("flipped");
+
+        if (flipPause > 0) await wait(flipPause, ctx);
+    }
+}
+
+// Discard, part 1: every card in the hand burns away.
+async function animateBurnHand(ctx) {
+    const reducedMotion = numeraReducedMotion();
+    const slots = handSlots();
+
+    for (let i = 0; i < slots.length; i++) {
+        if (!slots[i].classList.contains("empty-card")) {
+            slots[i].classList.add("burning");
+            if (!reducedMotion) await wait(80, ctx);
+        }
+    }
+
+    if (!reducedMotion) await wait(350, ctx);
+}
+
+function resetHandToBacks() {
+    handSlots().forEach((slot, i) => {
+        showCardBackInSlot(slot);
+        slot.dataset.index = i;
+        slot.style.zIndex = i + 1;
+    });
+}
+
+
+// =====================================
+// ANIMATION — PLAYED CARDS
+// =====================================
+
+// Cards fly from the hand (yours) or the deck (opponent's) into a pile.
+async function animateCardsPlayed(event, ctx) {
+    const seat = event.seat;
+    const pileIndex = event.pile === 2 ? 2 : 1;
+    const cards = event.cards || [];
+    const indices = event.indices || [];
+
+    const container = byId(`${pilePrefix(seat)}-played-pile-${pileIndex}`);
+    const deck = byId("card-deck-source");
+
+    // Without the board there is nothing to animate; the snapshot fixes it.
+    if (!container || !deck) return;
+
+    const reducedMotion = numeraReducedMotion();
+    const deckRect = deck.getBoundingClientRect();
+
+    // The server replaces a pile on every play, so this one starts empty.
+    container.replaceChildren();
+
+    const sourceSlots = cards.map((card, i) => (
+        seat === "you" ? handSlot(indices[i]) : null
+    ));
+
+    // No source slot (opponent plays) → start from the deck.
+    const sourceRects = cards.map((card, i) => (
+        sourceSlots[i] ? sourceSlots[i].getBoundingClientRect() : deckRect
+    ));
+
+    const destinationCards = cards.map(card => {
+        const destination = createPlayedCardElement(card, deckRect);
+        container.appendChild(destination);
+        return destination;
+    });
+
+    await nextFrame(ctx);
+
+    const destinationRects = destinationCards.map(card => card.getBoundingClientRect());
+
+    const flyingCards = cards.map((card, i) => {
+        let flyingCard;
+
+        if (sourceSlots[i]) {
+            flyingCard = sourceSlots[i].cloneNode(true);
+        } else {
+            flyingCard = document.createElement("div");
+            flyingCard.innerHTML = `
+                <div class="card-inner">
+                    ${createCardBack()}
+                    ${createCardFront(card)}
+                </div>
+            `;
+        }
+
+        const sourceRect = sourceRects[i];
+
+        flyingCard.className = "hand-card dealt flipped flying-played-card";
+        flyingCard.removeAttribute("tabindex");
+        flyingCard.removeAttribute("role");
+
+        flyingCard.style.left = `${sourceRect.left}px`;
+        flyingCard.style.top = `${sourceRect.top}px`;
+        flyingCard.style.width = `${sourceRect.width}px`;
+        flyingCard.style.height = `${sourceRect.height}px`;
+        flyingCard.style.flex = "none";
+        flyingCard.style.margin = "0";
+        flyingCard.style.transform = "none";
+        flyingCard.style.zIndex = "20002";
+
+        document.body.appendChild(trackFlyer(flyingCard));
+        return flyingCard;
+    });
+
+    // The flying copies now stand in for the hand cards.
+    if (seat === "you") indices.forEach(clearPlayerCard);
+
+    flyingCards.forEach(card => card.getBoundingClientRect());
+
+    if (!reducedMotion) {
+        await nextFrame(ctx);
+
+        flyingCards.forEach((flyingCard, i) => {
+            const sourceRect = sourceRects[i];
+            const destinationRect = destinationRects[i];
+
+            const moveX = destinationRect.left - sourceRect.left;
+            const moveY = destinationRect.top - sourceRect.top;
+            const scaleX = deckRect.width / sourceRect.width;
+            const scaleY = deckRect.height / sourceRect.height;
+
+            flyingCard.style.transform = `
+                translate(${moveX}px, ${moveY}px)
+                scale(${scaleX}, ${scaleY})
+            `;
+        });
+
+        await wait(620, ctx);
+    }
+
+    flyingCards.forEach(releaseFlyer);
+    destinationCards.forEach(card => card.classList.add("visible"));
+}
+
+// End of round: everything played turns to dust.
+async function animateVaporize(ctx) {
+    const playedCards = document.querySelectorAll(".played-pile .played-card");
+
+    if (playedCards.length > 0) {
+        playedCards.forEach(card => card.classList.add("vaporizing"));
+
+        await wait(numeraReducedMotion() ? 30 : 680, ctx);
+
+        document.querySelectorAll(".played-pile").forEach(pile => {
+            pile.innerHTML = "";
+        });
+    }
+}
+
+
+// =====================================
+// EVENT HANDLERS  (one per server event type)
+// =====================================
+//
+// Each handler gets (event, ctx). It may only animate using the event's own
+// data — the snapshot (ctx.state) is applied by reconcile() afterwards.
+// A handler that is not listed here is simply ignored.
+
+async function handleMatchStart(event, ctx) {
+    prepareNewMatch(ctx.state);
+}
+
+async function handleDeal(event, ctx) {
+    // The opponent's cards are never sent, so there is nothing to show.
+    if (event.seat !== "you" || !Array.isArray(event.cards)) return;
+
+    await animateOwnDeal(event.indices, event.cards, Boolean(event.fast), ctx);
+}
+
+async function handleDiscard(event, ctx) {
+    if (event.seat === "you") {
+        await animateBurnHand(ctx);
+
+        renderDefenceShields(ctx.state);
+        await consumeOneDiscardCard(ctx);
+
+        // Fresh cards are dealt by the "deal" event that follows.
+        resetHandToBacks();
+        return;
+    }
+
+    renderDefenceShields(ctx.state);
+    pulseShields("opponent");
+    floatText("opponent", "DISCARD", "info");
+    await wait(300, ctx);
+}
+
+async function handleCardsPlayed(event, ctx) {
+    await animateCardsPlayed(event, ctx);
+}
+
+async function handleTurnStart(event, ctx) {
+    if (event.seat !== "you") return;
+
+    floatText("you", event.square ? "YOUR TURN · 2 MOVES" : "YOUR TURN", "info");
+}
+
+async function handleRoundEnd(event, ctx) {
+    await animateVaporize(ctx);
+}
+
+async function handleFunctionResolved(event, ctx) {
+    floatText(event.seat, event.symbol, "info");
+    await wait(300, ctx);
+}
+
+async function handleOperatorResolved(event, ctx) {
+    // + and − are shown by their own "heal" / "damage" events.
+    if (event.symbol !== "×" && event.symbol !== "÷") return;
+
+    floatText(event.seat, `${event.symbol} ${event.value}`, "info");
+    await wait(300, ctx);
+}
+
+async function handleDivideByZero(event, ctx) {
+    floatText(event.seat, "÷0 → ∞", "block");
+    await wait(350, ctx);
+}
+
+async function handleDerivativeApplied(event, ctx) {
+    floatText(event.seat, "NUMERALS → 0", "info");
+    await wait(350, ctx);
+}
+
+async function handleDamage(event, ctx) {
+    // Move the bars now so they change together with the number.
+    renderHealth(ctx.state);
+
+    if (event.blocked) {
+        floatText(event.target, "BLOCKED", "block");
+        pulseShields(event.target);
+    } else {
+        floatText(event.target, `−${event.amount}`, "damage");
+        hitShake(event.target);
+    }
+
+    await wait(450, ctx);
+}
+
+async function handleHeal(event, ctx) {
+    renderHealth(ctx.state);
+
+    if (event.amount > 0) {
+        floatText(
+            event.seat,
+            event.source === "lifesteal" ? `+${event.amount} LIFESTEAL` : `+${event.amount}`,
+            "heal"
+        );
+    }
+
+    await wait(350, ctx);
+}
+
+const eventHandlers = {
+    "match-start": handleMatchStart,
+    "deal": handleDeal,
+    "discard": handleDiscard,
+    "cards-played": handleCardsPlayed,
+    "turn-start": handleTurnStart,
+    "round-end": handleRoundEnd,
+    "function-resolved": handleFunctionResolved,
+    "operator-resolved": handleOperatorResolved,
+    "divide-by-zero": handleDivideByZero,
+    "derivative-applied": handleDerivativeApplied,
+    "damage": handleDamage,
+    "heal": handleHeal
+    // "turn-end", "round-start" and "match-end" need no animation of their
+    // own: the round number and the end screen come from the snapshot.
+};
+
+
+// =====================================
+// UPDATE PIPELINE
+// =====================================
+
+function onGameUpdate(update) {
+    if (!sessionActive) return;
+    if (!update || typeof update.seq !== "number" || !update.state) return;
+
+    // Old or duplicate updates are dropped; the snapshot is always whole,
+    // so a skipped number can never leave the screen wrong.
+    if (update.seq <= lastSeq) return;
+    lastSeq = update.seq;
+
+    // The server answered, so the lock for our last action can go.
+    clearTimeout(awaitingTimer);
+    awaitingTimer = null;
+    awaitingServer = false;
+
+    // The friend's match starts from the lobby: switch screens on first update.
+    if (aiScreen.classList.contains("hidden")) {
+        enterBattleScreen(gameMode);
+    }
+
+    numeraLog("update", update.seq, update.events.map(e => e.type));
+
+    updateQueue.push(update);
+    drainQueue();
+}
+
+async function drainQueue() {
+    if (draining) return;
+    draining = true;
+
+    try {
+        while (updateQueue.length > 0) {
+            const update = updateQueue.shift();
+
+            // Too far behind (or tab hidden): skip the show, keep the truth.
+            const fallingBehind =
+                updateQueue.length >= MAX_ANIMATED_BACKLOG || document.hidden;
+
+            try {
+                if (fallingBehind) {
+                    applyUpdateInstantly(update);
+                } else {
+                    await playUpdate(update);
+                }
+            } catch (error) {
+                if (error === NUMERA_CANCELLED) continue;
+
+                console.error("NUMERA: animation failed, applying the snapshot.", error);
+                clearFlyers();
+                applyUpdateInstantly(update);
+            }
+        }
+    } finally {
+        draining = false;
+        refreshInteractivity();
+    }
+}
+
+async function playUpdate(update) {
+    const ctx = { epoch: animationEpoch, state: update.state };
+    const events = Array.isArray(update.events) ? update.events : [];
+
+    // The round number changes before the new cards are dealt.
+    const roundStart = events.find(event => event.type === "round-start");
+    if (roundStart) renderRound(roundStart.round);
+
+    for (const event of events) {
+        const handler = eventHandlers[event.type];
+
+        if (!handler) {
+            numeraLog("no animation for", event.type);
+            continue;
+        }
+
+        await handler(event, ctx);
+        checkEpoch(ctx);
+    }
+
+    reconcile(update.state);
+}
+
+function applyUpdateInstantly(update) {
+    const events = Array.isArray(update.events) ? update.events : [];
+
+    if (events.some(event => event.type === "match-start")) {
+        prepareNewMatch(update.state);
+    }
+
+    clearFlyers();
+    reconcile(update.state);
+}
+
+
+// =====================================
+// SOCKET
+// =====================================
+
+function connectSocket() {
+    if (socket) {
+        if (socket.disconnected) socket.connect();
+        return socket;
+    }
+
+    if (typeof io !== "function") {
+        console.error("NUMERA: socket.io client is not loaded.");
+        showToast("Cannot reach the game server.");
+        return null;
+    }
+
+    socket = io({
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1500
+    });
+
+    socket.on("connect", () => {
+        numeraLog("socket connected", socket.id);
+    });
+
+    socket.on("connect_error", () => {
+        if (sessionActive && !aiScreen.classList.contains("hidden")) {
+            showToast("Cannot reach the game server.");
+        }
+    });
+
+    socket.on("disconnect", reason => {
+        numeraLog("socket disconnected", reason);
+
+        // The server drops a room as soon as a player disconnects.
+        if (reason === "io client disconnect") return;
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+
+        cancelAnimations();
+        sessionActive = false;
+        showDisconnectOverlay("self");
+    });
+
+    // The server's source of truth: events to animate, state to render.
+    socket.on("game-update", onGameUpdate);
+
+    socket.on("room-created", ({ mode } = {}) => {
+        gameMode = mode === "ai" ? "ai" : "online";
+        sessionActive = true;
+        lastSeq = 0;
+    });
+
+    socket.on("room-joined", () => {
+        gameMode = "online";
+        sessionActive = true;
+        lastSeq = 0;
+    });
+
+    socket.on("action-rejected", ({ reason } = {}) => {
+        clearTimeout(awaitingTimer);
+        awaitingTimer = null;
+        awaitingServer = false;
+
+        showToast(reason || "That move is not allowed.");
+        refreshInteractivity();
+    });
+
+    socket.on("opponent-quit", () => {
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+
+        cancelAnimations();
+        sessionActive = false;
+        showDisconnectOverlay("opponent");
+    });
+
+    socket.on("peer-disconnect", () => {
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+
+        cancelAnimations();
+        sessionActive = false;
+        showDisconnectOverlay("opponent");
+    });
+
+    socket.on("rematch-requested", () => {
+        rematchOffered = true;
+
+        if (endScreenVisible) showRematchOffer();
+    });
+
+    return socket;
+}
+
+function leaveServerRoom() {
+    if (socket && socket.connected) socket.emit("leave-room");
+}
+
+
+// =====================================
+// DISCONNECT OVERLAY
+// =====================================
+
+function showDisconnectOverlay(who) {
+    if (!numeraDisconnectOverlay) return;
+
+    const heading = numeraDisconnectOverlay.querySelector("h2");
+    const message = numeraDisconnectOverlay.querySelector(".mp-disconnect-message");
+
+    if (who === "self") {
+        if (heading) heading.innerHTML = "CONNECTION <span>LOST</span>";
+        if (message) message.textContent = "You lost your connection to the game server.";
+    } else {
+        if (heading) heading.innerHTML = "OPPONENT <span>DISCONNECTED</span>";
+        if (message) message.textContent = "Your opponent has left the match.";
+    }
+
+    numeraDisconnectOverlay.classList.remove("hidden");
+}
+
+function hideDisconnectOverlay() {
+    if (numeraDisconnectOverlay) numeraDisconnectOverlay.classList.add("hidden");
+}
+
+
+// =====================================
+// SENDING ACTIONS
+// =====================================
+
+// True when the server would accept a move from us right now.
+function canAct() {
+    const state = renderedState;
+
+    return Boolean(
+        sessionActive &&
+        state &&
+        state.phase === "action" &&
+        state.currentTurn === "you" &&
+        state.you.movesRemaining > 0 &&
+        !awaitingServer &&
+        !draining &&
+        updateQueue.length === 0 &&
+        !getOpenDialog()
+    );
+}
+
+function canDiscardNow() {
+    const state = renderedState;
+
+    return Boolean(
+        sessionActive &&
+        state &&
+        state.phase === "action" &&
+        state.currentTurn === "you" &&
+        state.you.discardsRemaining > 0 &&
+        !awaitingServer &&
+        !draining &&
+        updateQueue.length === 0 &&
+        !getOpenDialog()
+    );
+}
+
+// Sends one intent. The screen does NOT change until the server replies
+// with a "game-update" (or "action-rejected").
+function sendAction(action) {
+    if (!socket || !socket.connected) {
+        showToast("Not connected to the game server.");
+        return false;
+    }
+
+    awaitingServer = true;
+
+    clearTimeout(awaitingTimer);
+    awaitingTimer = setTimeout(() => {
+        awaitingServer = false;
+        refreshInteractivity();
+    }, ACTION_TIMEOUT_MS);
+
+    selectedOperatorIndex = -1;
+    clearOperatorSelection();
+    setActiveHandCard(-1);
+
+    const hand = byId("player-hand");
+    if (hand) hand.classList.add("turn-locked");
+
+    socket.emit("action", action);
+    return true;
+}
+
+function sendPlayOperator(operatorIndex, numeralIndex) {
+    sendAction({ type: "play-op", operatorIndex, numeralIndex });
+}
+
+function sendPlayFunction(index) {
+    sendAction({ type: "play-fn", index });
+}
+
+function sendDiscard() {
+    sendAction({ type: "discard" });
+}
+
+// Locks or unlocks the hand to match what the player may do right now.
+function refreshInteractivity() {
+    const hand = byId("player-hand");
+    const active = canAct();
+
+    if (hand) hand.classList.toggle("turn-locked", !active);
+
+    if (!active) {
+        if (selectedOperatorIndex !== -1) {
+            selectedOperatorIndex = -1;
+            clearOperatorSelection();
+        }
+        setActiveHandCard(-1);
+    } else if (selectedOperatorIndex !== -1) {
+        const card = myHand()[selectedOperatorIndex];
+
+        if (!card || card.type !== "Operator") {
+            selectedOperatorIndex = -1;
+            clearOperatorSelection();
+        }
+    }
+
+    const discardPile = byId("discard-pile");
+    if (discardPile) {
+        discardPile.setAttribute("aria-disabled", canDiscardNow() ? "false" : "true");
+    }
+}
+
+
+// =====================================
+// DISCARD INPUT
+// =====================================
+
+function handleDiscardPileClick() {
+    if (!canDiscardNow()) return;
+
+    sendDiscard();
+}
+
+
+// =====================================
+// CARD HOVER
 // =====================================
 
 function setActiveHandCard(index) {
-    const slots =
-        document.querySelectorAll("#player-hand .hand-card");
+    const slots = handSlots();
 
-    if (
-        currentTurn !== "player" ||
-        !matchActive ||
-        isPlayingCard ||
-        gamePaused
-    ) {
-        index = -1;
-    }
+    if (!canAct()) index = -1;
 
     if (activeHandCardIndex === index) return;
 
@@ -1638,19 +1758,15 @@ function setActiveHandCard(index) {
 
         if (
             !slot.classList.contains("dealt") ||
-            slot.classList.contains("empty-card")
+            slot.classList.contains("empty-card") ||
+            slot.classList.contains("square-blocked")
         ) {
             activeHandCardIndex = -1;
             return;
         }
 
-        if (slot.classList.contains("square-blocked")) {
-            activeHandCardIndex = -1;
-            return;
-        }
-
         if (selectedOperatorIndex !== -1) {
-            const hoveredCard = playerHand[index];
+            const hoveredCard = myHand()[index];
 
             if (hoveredCard && hoveredCard.type === "Numeral") {
                 slot.classList.add("is-active", "valid-hover");
@@ -1666,17 +1782,9 @@ function setActiveHandCard(index) {
 }
 
 function getCardAtPointer(event) {
-    if (
-        currentTurn !== "player" ||
-        !matchActive ||
-        isPlayingCard ||
-        turnBusy ||
-        gamePaused
-    ) {
-        return -1;
-    }
+    if (!canAct()) return -1;
 
-    const handElement = document.getElementById("player-hand");
+    const handElement = byId("player-hand");
     if (!handElement) return -1;
 
     const slots = handElement.querySelectorAll(".hand-card");
@@ -1712,6 +1820,7 @@ function getCardAtPointer(event) {
 
     if (selectedOperatorIndex !== -1) {
         const opSlot = slots[selectedOperatorIndex];
+
         if (
             opSlot &&
             opSlot.classList.contains("dealt") &&
@@ -1743,7 +1852,7 @@ function handleHandPointerMove(event) {
 
 
 // =====================================
-// PLAYER CARD SELECTION
+// CARD SELECTION → ACTIONS
 // =====================================
 
 function handlePlayerCardClick(event) {
@@ -1752,47 +1861,30 @@ function handlePlayerCardClick(event) {
 
 // Shared by mouse clicks and the keyboard.
 function activateHandCard(index) {
-    if (
-        index < 0 ||
-        currentTurn !== "player" ||
-        !matchActive ||
-        isPlayingCard ||
-        turnBusy ||
-        playerMovesRemaining <= 0 ||
-        gamePaused
-    ) {
-        return;
-    }
+    if (index < 0 || !canAct()) return;
 
-    const card = playerHand[index];
+    const card = myHand()[index];
     if (!card) return;
 
-    if (
-        card.type === "Function" &&
-        card.symbol === "x²" &&
-        playerInSquareTurn
-    ) {
-        numeraLog("Cannot chain Square during a Square turn.");
-        return;
-    }
+    if (isBlockedSquare(card)) return;
 
+    // An operator is already selected: the next click picks its numeral.
     if (selectedOperatorIndex !== -1) {
         if (card.type === "Numeral") {
-            playOperatorCombination(selectedOperatorIndex, index);
+            sendPlayOperator(selectedOperatorIndex, index);
             return;
         }
 
         if (card.type === "Operator" && index === selectedOperatorIndex) {
             selectedOperatorIndex = -1;
             clearOperatorSelection();
-            return;
         }
 
         return;
     }
 
     if (card.type === "Function") {
-        playFunctionCard(index);
+        sendPlayFunction(index);
         return;
     }
 
@@ -1802,21 +1894,12 @@ function activateHandCard(index) {
 }
 
 function selectOperator(index) {
-    if (
-        selectedOperatorIndex !== -1 ||
-        currentTurn !== "player" ||
-        !matchActive ||
-        isPlayingCard ||
-        turnBusy ||
-        gamePaused
-    ) {
-        return;
-    }
+    if (selectedOperatorIndex !== -1 || !canAct()) return;
 
     selectedOperatorIndex = index;
 
-    const slots =
-        document.querySelectorAll("#player-hand .hand-card");
+    const slots = handSlots();
+    const hand = myHand();
 
     slots.forEach((slot, i) => {
         slot.classList.remove(
@@ -1827,7 +1910,7 @@ function selectOperator(index) {
             "invalid-hover"
         );
 
-        const card = playerHand[i];
+        const card = hand[i];
         if (!card) return;
 
         if (card.type === "Numeral") {
@@ -1837,17 +1920,16 @@ function selectOperator(index) {
         }
     });
 
-    slots[index].classList.add("operator-selected");
-    slots[index].style.zIndex = 110;
+    if (slots[index]) {
+        slots[index].classList.add("operator-selected");
+        slots[index].style.zIndex = 110;
+    }
 
-    applySquareBlockToPlayerHand();
+    applySquareBlock();
 }
 
 function clearOperatorSelection() {
-    const slots =
-        document.querySelectorAll("#player-hand .hand-card");
-
-    slots.forEach((slot, i) => {
+    handSlots().forEach((slot, i) => {
         slot.classList.remove(
             "operator-selected",
             "playable",
@@ -1861,1026 +1943,7 @@ function clearOperatorSelection() {
         }
     });
 
-    applySquareBlockToPlayerHand();
-}
-
-
-// =====================================
-// PLAYER PLAYS OPERATOR + NUMERAL
-// =====================================
-
-async function playOperatorCombination(operatorIndex, numeralIndex) {
-    if (
-        isPlayingCard ||
-        turnBusy ||
-        currentTurn !== "player" ||
-        !matchActive ||
-        gamePaused
-    ) {
-        return;
-    }
-
-    const operator = playerHand[operatorIndex];
-    const numeral = playerHand[numeralIndex];
-
-    if (
-        !operator ||
-        operator.type !== "Operator" ||
-        !numeral ||
-        numeral.type !== "Numeral"
-    ) {
-        return;
-    }
-
-    // GUEST ONLINE — route to host
-    if (gameMode === "online-guest") {
-        if (typeof sendToPeer !== "function") return;
-
-        isPlayingCard = true;
-        selectedOperatorIndex = -1;
-        clearOperatorSelection();
-        activeHandCardIndex = -1;
-
-        const handElement = document.getElementById("player-hand");
-        if (handElement) handElement.classList.add("turn-locked");
-
-        // DON'T clear hand locally — the `played` event from host
-        // will trigger the fly animation from these slots.
-        // Only update counters.
-        playerCardsPlayed += 2;
-        playerMovesRemaining--;
-
-        sendToPeer({
-            type: "action",
-            action: {
-                type: "play-op",
-                operatorIndex,
-                numeralIndex
-            }
-        });
-
-        return;
-    }
-
-    isPlayingCard = true;
-
-    const handElement = document.getElementById("player-hand");
-    if (handElement) handElement.classList.add("turn-locked");
-
-    activeHandCardIndex = -1;
-    selectedOperatorIndex = -1;
-    clearOperatorSelection();
-
-    await displayPlayedCards(
-        "player",
-        [operator, numeral],
-        [operatorIndex, numeralIndex]
-    );
-
-    await waitForUnpause();
-
-    if (!matchActive) return;
-
-    playerPendingBuffer.push({ kind: "operator", operator, numeral });
-
-    playerHand[operatorIndex] = null;
-    playerHand[numeralIndex] = null;
-
-    playerCardsPlayed += 2;
-
-    clearPlayerCard(operatorIndex);
-    clearPlayerCard(numeralIndex);
-
-    isPlayingCard = false;
-
-    completeMove("player");
-}
-
-
-// =====================================
-// PLAYER PLAYS FUNCTION
-// =====================================
-
-async function playFunctionCard(index) {
-    if (
-        isPlayingCard ||
-        turnBusy ||
-        currentTurn !== "player" ||
-        !matchActive ||
-        gamePaused
-    ) {
-        return;
-    }
-
-    const functionCard = playerHand[index];
-    if (!functionCard || functionCard.type !== "Function") return;
-
-    // GUEST ONLINE — route to host
-    if (gameMode === "online-guest") {
-        if (typeof sendToPeer !== "function") return;
-
-        isPlayingCard = true;
-        selectedOperatorIndex = -1;
-        clearOperatorSelection();
-        activeHandCardIndex = -1;
-
-        const handElement = document.getElementById("player-hand");
-        if (handElement) handElement.classList.add("turn-locked");
-
-        // DON'T clear hand locally — the `played` event from host
-        // will trigger the fly animation from these slots.
-        playerCardsPlayed += 1;
-        playerMovesRemaining--;
-
-        sendToPeer({
-            type: "action",
-            action: { type: "play-fn", index }
-        });
-
-        return;
-    }
-
-    isPlayingCard = true;
-
-    const handElement = document.getElementById("player-hand");
-    if (handElement) handElement.classList.add("turn-locked");
-
-    activeHandCardIndex = -1;
-    selectedOperatorIndex = -1;
-    clearOperatorSelection();
-
-    await displayPlayedCards("player", [functionCard], [index]);
-
-    await waitForUnpause();
-
-    if (!matchActive) return;
-
-    playerPendingBuffer.push({ kind: "function", card: functionCard });
-
-    playerHand[index] = null;
-    playerCardsPlayed += 1;
-    clearPlayerCard(index);
-
-    isPlayingCard = false;
-
-    completeMove("player");
-}
-
-
-// =====================================
-// DISPLAY PLAYED CARDS
-// =====================================
-
-async function displayPlayedCards(owner, cards, sourceIndices) {
-    const rawPile = owner === "player" ? playerPileIndex : aiPileIndex;
-    const pileIndex = Math.min(2, Math.max(1, rawPile));
-
-    const container = document.getElementById(
-        owner === "player"
-            ? `player-played-pile-${pileIndex}`
-            : `ai-played-pile-${pileIndex}`
-    );
-
-    const deck = document.getElementById("card-deck-source");
-    if (!container || !deck) return;
-
-    const reducedMotion = numeraReducedMotion();
-
-    const deckRect = deck.getBoundingClientRect();
-
-    const placeholder =
-        container.querySelector(".played-placeholder");
-    if (placeholder) placeholder.remove();
-
-    const sourceSlots = sourceIndices.map(index => {
-        if (owner === "player") {
-            return document.querySelector(
-                `#player-hand .hand-card[data-index="${index}"]`
-            );
-        }
-        return null;
-    });
-
-    // Build source rects for ALL cards, not just the ones with source slots.
-    // If a card has no source slot (guest animation, opponent plays),
-    // fall back to the deck rect so the animation still works.
-    const sourceRects = cards.map((card, i) => {
-        const slot = sourceSlots[i];
-        return slot ? slot.getBoundingClientRect() : deckRect;
-    });
-
-    const destinationCards = cards.map(card => {
-        const destination = document.createElement("div");
-
-        destination.className = "played-card flipped";
-        destination.style.width = `${deckRect.width}px`;
-        destination.style.height = `${deckRect.height}px`;
-        destination.style.flexBasis = `${deckRect.height}px`;
-
-        destination.innerHTML = `
-            <div class="card-inner">
-                ${createCardBack()}
-                ${createCardFront(card)}
-            </div>
-        `;
-
-        container.appendChild(destination);
-        return destination;
-    });
-
-    await new Promise(resolve => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
-    });
-
-    const destinationRects = destinationCards.map(card =>
-        card.getBoundingClientRect()
-    );
-
-    const flyingCards = cards.map((card, i) => {
-        let flyingCard;
-
-        if (owner === "player" && sourceSlots[i]) {
-            flyingCard = sourceSlots[i].cloneNode(true);
-        } else {
-            flyingCard = document.createElement("div");
-            flyingCard.className = "hand-card dealt flipped";
-            flyingCard.innerHTML = `
-                <div class="card-inner">
-                    ${createCardBack()}
-                    ${createCardFront(card)}
-                </div>
-            `;
-        }
-
-        const sourceRect = sourceRects[i];
-
-        flyingCard.className =
-            "hand-card dealt flipped flying-played-card";
-
-        flyingCard.style.left = `${sourceRect.left}px`;
-        flyingCard.style.top = `${sourceRect.top}px`;
-        flyingCard.style.width = `${sourceRect.width}px`;
-        flyingCard.style.height = `${sourceRect.height}px`;
-        flyingCard.style.flex = "none";
-        flyingCard.style.margin = "0";
-        flyingCard.style.transform = "none";
-        flyingCard.style.zIndex = "20002";
-
-        document.body.appendChild(flyingCard);
-        return flyingCard;
-    });
-
-    flyingCards.forEach(card => card.getBoundingClientRect());
-
-    if (!reducedMotion) {
-        await new Promise(resolve => {
-            requestAnimationFrame(() => {
-                flyingCards.forEach((flyingCard, i) => {
-                    const sourceRect = sourceRects[i];
-                    const destinationRect = destinationRects[i];
-
-                    const moveX = destinationRect.left - sourceRect.left;
-                    const moveY = destinationRect.top - sourceRect.top;
-                    const scaleX = deckRect.width / sourceRect.width;
-                    const scaleY = deckRect.height / sourceRect.height;
-
-                    flyingCard.style.width = `${sourceRect.width}px`;
-                    flyingCard.style.height = `${sourceRect.height}px`;
-
-                    flyingCard.style.transform = `
-                        translate(${moveX}px, ${moveY}px)
-                        scale(${scaleX}, ${scaleY})
-                    `;
-                });
-
-                setTimeout(resolve, 620);
-            });
-        });
-    }
-
-    flyingCards.forEach(card => card.remove());
-    destinationCards.forEach(card => card.classList.add("visible"));
-
-    // Track played cards for online state sync
-    if (owner === "player") {
-        playerPlayedPiles[pileIndex] = cards.map(c => ({ ...c }));
-    } else {
-        aiPlayedPiles[pileIndex] = cards.map(c => ({ ...c }));
-    }
-
-    // ONLINE HOST — tell the guest to play the fly animation
-    // for these cards on their mirrored side
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        numeraLog("[HOST] Sending played:", owner, pileIndex, cards);
-        sendToPeer({
-            type: "played",
-            owner,
-            pileIndex,
-            cards: cards.map(c => ({ ...c }))
-        });
-    }
-}
-
-
-// =====================================
-// PLAYER HAND RENDERING
-// =====================================
-
-function renderPlayerCard(index, card) {
-    const slot = document.querySelector(
-        `#player-hand .hand-card[data-index="${index}"]`
-    );
-    if (!slot) return;
-
-    slot.className = "hand-card dealt";
-    slot.dataset.index = index;
-    slot.tabIndex = 0;
-    slot.setAttribute("role", "button");
-    slot.style.zIndex = index + 1;
-
-    slot.innerHTML = `
-        <div class="card-inner">
-            ${createCardBack()}
-            ${createCardFront(card)}
-        </div>
-    `;
-
-    slot.setAttribute(
-        "aria-label",
-        `${card.type}: ${card.name}, ${card.symbol}`
-    );
-
-    if (
-        card.type === "Function" &&
-        card.symbol === "x²" &&
-        playerInSquareTurn
-    ) {
-        slot.classList.add("square-blocked");
-    }
-}
-
-function clearPlayerCard(index) {
-    const slot = document.querySelector(
-        `#player-hand .hand-card[data-index="${index}"]`
-    );
-    if (!slot) return;
-
-    slot.className = "hand-card empty-card";
-    slot.removeAttribute("tabindex");
-    slot.removeAttribute("role");
-    slot.style.zIndex = index + 1;
-    slot.innerHTML = "";
-    slot.setAttribute("aria-label", "Empty card slot");
-}
-
-
-// =====================================
-// CARD DEALING ANIMATION
-// =====================================
-
-async function wait(ms) {
-    let remaining = ms;
-    while (remaining > 0) {
-        if (gamePaused) {
-            await waitForUnpause();
-            continue;
-        }
-
-        const step = Math.min(remaining, 50);
-        const before = performance.now();
-
-        await new Promise(r => setTimeout(r, step));
-
-        if (!gamePaused) {
-            remaining -= performance.now() - before;
-        }
-    }
-
-    await waitForUnpause();
-}
-
-async function dealPlayerHand(
-    sequenceId,
-    onlyEmptySlots = false,
-    fastDeal = false,
-    skipRefill = false
-) {
-    const deck = document.getElementById("card-deck-source");
-    const slots = document.querySelectorAll("#player-hand .hand-card");
-
-    if (!deck || slots.length !== 6) return;
-
-    const reducedMotion = numeraReducedMotion();
-
-    if (!skipRefill) {
-        if (!onlyEmptySlots) {
-            playerHand = drawInitialHand();
-        } else {
-            refillHand(playerHand);
-        }
-    }
-
-    const flightTime = reducedMotion ? 30 : fastDeal ? 220 : 500;
-    const landPause = reducedMotion ? 20 : fastDeal ? 50 : 100;
-    const flipPause = reducedMotion ? 0 : fastDeal ? 100 : 200;
-
-    for (let i = 0; i < playerHand.length; i++) {
-        if (sequenceId !== cardDealSequence) return;
-
-        const slot = slots[i];
-
-        if (onlyEmptySlots && !slot.classList.contains("empty-card")) {
-            continue;
-        }
-
-        const sourceRect = deck.getBoundingClientRect();
-        const targetRect = slot.getBoundingClientRect();
-
-        const flyingCard = document.createElement("div");
-        flyingCard.className = "numera-deck-top";
-        flyingCard.innerHTML = `<span class="deck-sigma">∑</span>`;
-
-        flyingCard.style.cssText = `
-            position: fixed;
-            z-index: 20001;
-            pointer-events: none;
-            left: ${sourceRect.left}px;
-            top: ${sourceRect.top}px;
-            width: ${sourceRect.width}px;
-            height: ${sourceRect.height}px;
-            margin: 0;
-            transform-origin: top left;
-            transition: transform ${flightTime / 1000}s cubic-bezier(0.2, 0.8, 0.25, 1);
-            box-shadow: 0 12px 30px #00000088;
-        `;
-
-        document.body.appendChild(flyingCard);
-        activeFlyingCard = flyingCard;
-
-        const moveX =
-            targetRect.left - sourceRect.left +
-            (targetRect.width - sourceRect.width) / 2;
-
-        const moveY =
-            targetRect.top - sourceRect.top +
-            (targetRect.height - sourceRect.height) / 2;
-
-        const scaleX = targetRect.width / sourceRect.width;
-        const scaleY = targetRect.height / sourceRect.height;
-
-        flyingCard.getBoundingClientRect();
-
-        if (reducedMotion) {
-            flyingCard.style.transition = "none";
-        }
-
-        requestAnimationFrame(() => {
-            flyingCard.style.transform = `
-                translate(${moveX}px, ${moveY}px)
-                scale(${scaleX}, ${scaleY})
-            `;
-        });
-
-        await wait(flightTime);
-
-        if (sequenceId !== cardDealSequence) {
-            flyingCard.remove();
-            return;
-        }
-
-        flyingCard.remove();
-        activeFlyingCard = null;
-
-        renderPlayerCard(i, playerHand[i]);
-
-        await wait(landPause);
-        slot.classList.add("flipped");
-
-        if (flipPause > 0) await wait(flipPause);
-    }
-}
-
-
-// =====================================
-// ROUND AND TURN SYSTEM
-// =====================================
-
-function startTurn(owner) {
-    if (!matchActive) return;
-
-    currentTurn = owner;
-    hasPlayedThisTurn = false;
-    isPlayingCard = false;
-    turnBusy = false;
-
-    selectedOperatorIndex = -1;
-    activeHandCardIndex = -1;
-
-    clearOperatorSelection();
-
-    activateInfinityForTurn(owner);
-    activateDerivativeForTurn(owner);
-
-    if (owner === "player") {
-        playerMovesRemaining = playerExtraMoveNextTurn ? 2 : 1;
-        playerInSquareTurn = playerMovesRemaining === 2;
-        playerExtraMoveNextTurn = false;
-        playerPileIndex = 1;
-        playerPendingBuffer = [];
-
-        const handElement = document.getElementById("player-hand");
-
-        if (handElement && !gamePaused) {
-            handElement.classList.remove("turn-locked");
-        }
-
-        activateModulo("player");
-        applySquareBlockToPlayerHand();
-
-        numeraLog(
-            `Your turn begins. Moves available: ${playerMovesRemaining}.`
-        );
-
-        // ONLINE HOST — tell guest it's their opponent's turn
-        if (gameMode === "online-host" && typeof broadcastState === "function") {
-            broadcastState();
-        }
-    } else {
-        aiMovesRemaining = aiExtraMoveNextTurn ? 2 : 1;
-        aiInSquareTurn = aiMovesRemaining === 2;
-        aiExtraMoveNextTurn = false;
-        aiPileIndex = 1;
-        aiPendingBuffer = [];
-        aiDiscardsUsedThisTurn = 0;
-
-        const handElement = document.getElementById("player-hand");
-        if (handElement) {
-            handElement.classList.add("turn-locked");
-        }
-
-        activateModulo("ai");
-
-        numeraLog(
-            `AI turn begins. Moves available: ${aiMovesRemaining}.`
-        );
-
-        // ONLINE HOST — wait for guest's input, don't run AI
-        if (gameMode === "online-host") {
-            if (typeof broadcastState === "function") {
-                broadcastState();
-            }
-            return;
-        }
-
-        runAITurn();
-    }
-}
-
-// Everything that happens when a turn is over, in one place.
-function concludeTurn(owner) {
-    resolveBufferedTurn(owner);
-    if (!matchActive) return;
-
-    advanceOperatorEffects(owner);
-    endModuloTurn(owner);
-    endInfinityTurn(owner);
-    endDerivativeTurn(owner);
-
-    if (owner === "player") {
-        playerInSquareTurn = false;
-        applySquareBlockToPlayerHand();
-    } else {
-        aiInSquareTurn = false;
-    }
-
-    endTurn(owner);
-}
-
-function completeMove(owner) {
-    if (!matchActive) return;
-
-    if (owner === "player") {
-        playerMovesRemaining--;
-        playerPileIndex++;
-
-        if (playerMovesRemaining > 0) {
-            hasPlayedThisTurn = false;
-            isPlayingCard = false;
-
-            const handElement =
-                document.getElementById("player-hand");
-
-            if (handElement && !gamePaused) {
-                handElement.classList.remove("turn-locked");
-            }
-
-            numeraLog(
-                `Your extra move is ready. ${playerMovesRemaining} move remaining.`
-            );
-
-            return;
-        }
-
-        concludeTurn("player");
-    } else {
-        aiMovesRemaining--;
-        aiPileIndex++;
-
-        if (aiMovesRemaining > 0) {
-            if (gameMode === "online-host") {
-                if (typeof broadcastState === "function") {
-                    broadcastState();
-                }
-                return;
-            }
-            runAITurn();
-            return;
-        }
-
-        concludeTurn("ai");
-    }
-}
-
-function endTurn(owner) {
-    if (!matchActive) return;
-
-    numeraLog(
-        `${owner === "player" ? "Your" : "AI"} turn has ended.`
-    );
-
-    roundTurnsCompleted++;
-
-    if (roundTurnsCompleted < 2) {
-        const nextTurn = owner === "player" ? "ai" : "player";
-        startTurn(nextTurn);
-        return;
-    }
-
-    endRound();
-}
-
-async function endRound() {
-    if (!matchActive) return;
-
-    turnBusy = true;
-    currentTurn = null;
-
-    numeraLog(`Round ${roundNumber} has ended.`);
-
-    await vaporizePlayedCards();
-    await waitForUnpause();
-
-    if (!matchActive) return;
-
-    roundNumber++;
-    roundTurnsCompleted = 0;
-
-    const roundDisplay = document.getElementById("round-number");
-
-    if (roundDisplay) {
-        roundDisplay.textContent = String(roundNumber).padStart(2, "0");
-    }
-
-    const sequenceId = ++cardDealSequence;
-
-    refillHand(aiHand);
-    refillHand(playerHand);
-
-    // Send the guest their actual new hand (host's aiHand = guest's hand)
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({
-            type: "deal-cards",
-            guestHand: aiHand.map(c => c ? { ...c } : null)
-        });
-        sendToPeer({ type: "state", state: buildSerializableState() });
-    }
-
-    await dealPlayerHand(sequenceId, true);
-    await waitForUnpause();
-
-    if (!matchActive) return;
-
-    const nextStartingPlayer =
-        roundStarter === "player" ? "ai" : "player";
-
-    roundStarter = nextStartingPlayer;
-
-    numeraLog(`Round ${roundNumber} begins.`);
-
-    startTurn(roundStarter);
-}
-
-
-// =====================================
-// VAPORISE PLAYED CARDS
-// =====================================
-
-async function vaporizePlayedCards() {
-    const playedCards = document.querySelectorAll(
-        ".played-pile .played-card"
-    );
-
-    if (playedCards.length === 0) return;
-
-    const reducedMotion = numeraReducedMotion();
-
-    playedCards.forEach(card => {
-        card.classList.add("vaporizing");
-    });
-
-    await wait(reducedMotion ? 30 : 680);
-
-    document.querySelectorAll(".played-pile").forEach(pile => {
-        pile.innerHTML = "";
-    });
-
-    playerPlayedPiles = { 1: [], 2: [] };
-    aiPlayedPiles = { 1: [], 2: [] };
-
-    // Tell the guest to clear their arena too
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({ type: "vaporize" });
-    }
-}
-
-
-// =====================================
-// AI — STATE SNAPSHOT
-// =====================================
-
-function buildAIState() {
-    return {
-        maxHealth: MAX_HEALTH,
-
-        playerHealth,
-        aiHealth,
-
-        playerDefence,
-        aiDefence,
-
-        playerAttackBoostRounds,
-        aiAttackBoostRounds,
-
-        playerDamageReductionRounds,
-        aiDamageReductionRounds,
-
-        playerModuloActive,
-        aiModuloActive,
-
-        playerModuloNextTurn,
-        aiModuloNextTurn,
-
-        playerInfinityActive,
-        aiInfinityActive,
-
-        playerInfinityPending,
-        aiInfinityPending,
-
-        playerDerivativeActive,
-        aiDerivativeActive,
-
-        playerDerivativePending,
-        aiDerivativePending,
-
-        aiNumeralsZeroed: playerDerivativeActive,
-
-        playerDiscardsRemaining,
-        aiDiscardsRemaining,
-        aiDiscardsUsedThisTurn,
-
-        aiMovesRemaining,
-        aiInSquareTurn,
-        roundNumber,
-
-        aiPendingBuffer: aiPendingBuffer.map(b => ({
-            kind: b.kind,
-            card: b.card ? { ...b.card } : null,
-            operator: b.operator ? { ...b.operator } : null,
-            numeral: b.numeral ? { ...b.numeral } : null
-        })),
-
-        aiHand: aiHand.map(c => (c ? { ...c } : null))
-    };
-}
-
-
-// =====================================
-// AI — FALLBACK
-// =====================================
-
-function getRandomAIMove() {
-    const possibleMoves = [];
-
-    aiHand.forEach((card, index) => {
-        if (card && card.type === "Function") {
-            if (card.symbol === "x²" && aiInSquareTurn) return;
-            possibleMoves.push({ type: "function", indices: [index] });
-        }
-    });
-
-    aiHand.forEach((card, operatorIndex) => {
-        if (!card || card.type !== "Operator") return;
-
-        aiHand.forEach((numeral, numeralIndex) => {
-            if (!numeral || numeral.type !== "Numeral") return;
-
-            possibleMoves.push({
-                type: "operator",
-                indices: [operatorIndex, numeralIndex]
-            });
-        });
-    });
-
-    if (possibleMoves.length === 0) return null;
-
-    const randomIndex = Math.floor(Math.random() * possibleMoves.length);
-    return possibleMoves[randomIndex];
-}
-
-// Turns whatever the external AI returned into a move we know is legal.
-// Returns null if the choice cannot be played.
-function normaliseAIChoice(chosen) {
-    if (!chosen || typeof chosen.kind !== "string") return null;
-
-    switch (chosen.kind) {
-        case "pass":
-            return { type: "pass" };
-
-        case "discard":
-            return aiDiscardsRemaining > 0 ? { type: "discard" } : null;
-
-        case "function": {
-            const card = aiHand[chosen.index];
-
-            if (!card || card.type !== "Function") return null;
-            if (card.symbol === "x²" && aiInSquareTurn) return null;
-
-            return { type: "function", indices: [chosen.index] };
-        }
-
-        case "operator": {
-            const operator = aiHand[chosen.operatorIndex];
-            const numeral = aiHand[chosen.numeralIndex];
-
-            if (!operator || operator.type !== "Operator") return null;
-            if (!numeral || numeral.type !== "Numeral") return null;
-
-            return {
-                type: "operator",
-                indices: [chosen.operatorIndex, chosen.numeralIndex]
-            };
-        }
-
-        default:
-            return null;
-    }
-}
-
-// Asks the external AI first. If it is missing, throws, or returns
-// something illegal, a random legal move is used so the match never stalls.
-function chooseAIMove() {
-    const externalAI = window.AI;
-
-    if (
-        externalAI &&
-        typeof externalAI.decideMove === "function" &&
-        typeof externalAI.getLegalMoves === "function"
-    ) {
-        try {
-            const state = buildAIState();
-            const legalMoves = externalAI.getLegalMoves(state);
-            const move = normaliseAIChoice(
-                externalAI.decideMove(state, legalMoves)
-            );
-
-            if (move) return move;
-
-            console.warn("The AI returned a move that cannot be played. Using a random one.");
-        } catch (error) {
-            console.warn("The AI failed. Using a random move.", error);
-        }
-    }
-
-    if (
-        aiDiscardsUsedThisTurn === 0 &&
-        aiDiscardsRemaining > 0 &&
-        Math.random() < 0.20
-    ) {
-        return { type: "discard" };
-    }
-
-    return getRandomAIMove() || { type: "pass" };
-}
-
-// Moves the chosen cards from the AI's hand into its pending plays.
-function commitAIPlay(move) {
-    if (move.type === "function") {
-        const [index] = move.indices;
-
-        aiPendingBuffer.push({ kind: "function", card: aiHand[index] });
-        aiHand[index] = null;
-    } else {
-        const [operatorIndex, numeralIndex] = move.indices;
-
-        aiPendingBuffer.push({
-            kind: "operator",
-            operator: aiHand[operatorIndex],
-            numeral: aiHand[numeralIndex]
-        });
-
-        aiHand[operatorIndex] = null;
-        aiHand[numeralIndex] = null;
-    }
-
-    aiCardsPlayed += move.indices.length;
-}
-
-// The AI has nothing (more) to play: finish its turn now.
-function finishAITurn() {
-    turnBusy = false;
-    aiMovesRemaining = 0;
-    concludeTurn("ai");
-}
-
-
-// =====================================
-// AI — MAIN TURN
-// =====================================
-
-async function runAITurn() {
-    if (!matchActive || currentTurn !== "ai" || turnBusy) return;
-
-    turnBusy = true;
-
-    await wait(750);
-    await waitForUnpause();
-
-    if (!matchActive || currentTurn !== "ai") {
-        turnBusy = false;
-        return;
-    }
-
-    const move = chooseAIMove();
-
-    if (move.type === "pass") {
-        finishAITurn();
-        return;
-    }
-
-    if (move.type === "discard") {
-        turnBusy = false;
-
-        await performAIDiscard();
-        await waitForUnpause();
-
-        if (!matchActive) return;
-
-        runAITurn();
-        return;
-    }
-
-    const cards = move.indices.map(index => aiHand[index]);
-
-    await displayPlayedCards("ai", cards, move.indices);
-    await waitForUnpause();
-
-    if (!matchActive) {
-        turnBusy = false;
-        return;
-    }
-
-    commitAIPlay(move);
-
-    turnBusy = false;
-    completeMove("ai");
-}
-
-
-// =====================================
-// MATCH END
-// =====================================
-
-function checkMatchEnd() {
-    if (playerHealth > 0 && aiHealth > 0) return false;
-
-    matchActive = false;
-    currentTurn = null;
-    turnBusy = false;
-    isPlayingCard = false;
-
-    const handElement = document.getElementById("player-hand");
-    if (handElement) handElement.classList.add("turn-locked");
-
-    matchEndTime = Date.now();
-
-    // ONLINE HOST — send final state so guest sees the ending
-    if (gameMode === "online-host" && typeof broadcastState === "function") {
-        broadcastState();
-    }
-
-    numeraEndScreenTimer = setTimeout(showEndScreen, 900);
-
-    return true;
+    applySquareBlock();
 }
 
 
@@ -2895,60 +1958,91 @@ function formatMatchDuration(ms) {
     return `${min}:${String(sec).padStart(2, "0")}`;
 }
 
-function showEndScreen() {
+// Called whenever a snapshot says the match is over. The short delay lets
+// the last hit land on screen before the dialog covers it.
+function scheduleEndScreen() {
+    if (endScreenVisible || endScreenTimer) return;
+
+    endScreenTimer = setTimeout(() => {
+        endScreenTimer = null;
+
+        if (!sessionActive || !renderedState || renderedState.phase !== "over") return;
+
+        showEndScreen(renderedState);
+    }, 900);
+}
+
+function resetRematchButton() {
+    if (!endScreenRematchButton) return;
+
+    endScreenRematchButton.disabled = false;
+    endScreenRematchButton.textContent = "PLAY AGAIN";
+}
+
+function showRematchOffer() {
+    if (!endScreenRematchButton || endScreenRematchButton.disabled) return;
+
+    endScreenRematchButton.textContent = "ACCEPT REMATCH";
+    showToast("Your opponent wants a rematch.");
+}
+
+function showEndScreen(state) {
     if (endScreenVisible) return;
     endScreenVisible = true;
 
-    let outcome;
-    if (playerHealth <= 0 && aiHealth <= 0) outcome = "draw";
-    else if (aiHealth <= 0)                 outcome = "victory";
-    else                                    outcome = "defeat";
+    const outcome =
+        state.winner === "draw" ? "draw" :
+        state.winner === "you" ? "victory" :
+        "defeat";
 
     endScreenBox.classList.remove("victory", "defeat", "draw");
     endScreenBox.classList.add(outcome);
 
     const iconName =
         outcome === "victory" ? "trophy" :
-        outcome === "defeat"  ? "skull"  :
-                                "scale";
+        outcome === "defeat" ? "skull" :
+        "scale";
 
     endScreenIcon.innerHTML = `<i data-lucide="${iconName}"></i>`;
 
     endScreenEyebrow.textContent =
         outcome === "victory" ? "BATTLE COMPLETE" :
-        outcome === "defeat"  ? "BATTLE LOST"     :
-                                "STALEMATE";
+        outcome === "defeat" ? "BATTLE LOST" :
+        "STALEMATE";
 
     endScreenTitle.textContent =
         outcome === "victory" ? "VICTORY" :
-        outcome === "defeat"  ? "DEFEAT"  :
-                                "DRAW";
+        outcome === "defeat" ? "DEFEAT" :
+        "DRAW";
 
-    endPlayerHp.textContent = `${playerHealth} / ${MAX_HEALTH}`;
-    endAiHp.textContent     = `${aiHealth} / ${MAX_HEALTH}`;
+    const max = state.maxHealth;
 
-    endPlayerHpFill.style.width = `${(playerHealth / MAX_HEALTH) * 100}%`;
-    endAiHpFill.style.width     = `${(aiHealth / MAX_HEALTH) * 100}%`;
+    endPlayerHp.textContent = `${state.you.health} / ${max}`;
+    endAiHp.textContent = `${state.opponent.health} / ${max}`;
+
+    endPlayerHpFill.style.width = `${(state.you.health / max) * 100}%`;
+    endAiHpFill.style.width = `${(state.opponent.health / max) * 100}%`;
 
     const playerHpBlock = endPlayerHp.closest(".end-hp-block");
-    const aiHpBlock     = endAiHp.closest(".end-hp-block");
+    const opponentHpBlock = endAiHp.closest(".end-hp-block");
 
-    if (playerHpBlock) playerHpBlock.classList.toggle("defeated", playerHealth <= 0);
-    if (aiHpBlock)     aiHpBlock.classList.toggle("defeated", aiHealth <= 0);
+    if (playerHpBlock) playerHpBlock.classList.toggle("defeated", state.you.health <= 0);
+    if (opponentHpBlock) opponentHpBlock.classList.toggle("defeated", state.opponent.health <= 0);
 
-    endStatDamageDealt.textContent = playerDamageDealt;
-    endStatDamageTaken.textContent = playerDamageTaken;
-    endStatHealing.textContent     = playerHealingTotal;
-    endStatCards.textContent       = playerCardsPlayed;
-    endStatDiscards.textContent    = MAX_DISCARDS - playerDiscardsRemaining;
+    const stats = state.you.stats;
 
-    if (matchStartTime && matchEndTime) {
-        endStatDuration.textContent =
-            formatMatchDuration(matchEndTime - matchStartTime);
-    } else {
-        endStatDuration.textContent = "0:00";
-    }
+    endStatDamageDealt.textContent = stats.damageDealt;
+    endStatDamageTaken.textContent = stats.damageTaken;
+    endStatHealing.textContent = stats.healing;
+    endStatCards.textContent = stats.cardsPlayed;
+    endStatDiscards.textContent = stats.discardsUsed;
 
+    endStatDuration.textContent =
+        state.startedAt && state.endedAt
+            ? formatMatchDuration(state.endedAt - state.startedAt)
+            : "0:00";
+
+    resetRematchButton();
     endScreenModal.classList.remove("hidden");
 
     if (window.lucide && typeof window.lucide.createIcons === "function") {
@@ -2956,67 +2050,21 @@ function showEndScreen() {
     }
 
     endScreenRematchButton.focus();
+
+    if (rematchOffered) showRematchOffer();
 }
 
 function hideEndScreen() {
+    clearTimeout(endScreenTimer);
+    endScreenTimer = null;
+
+    rematchOffered = false;
+    resetRematchButton();
+
     if (!endScreenVisible) return;
+
     endScreenVisible = false;
     endScreenModal.classList.add("hidden");
-}
-
-
-// =====================================
-// CARD DEAL CANCELLATION
-// =====================================
-
-function cancelCardDeal() {
-    cardDealSequence++;
-
-    if (activeFlyingCard) {
-        activeFlyingCard.remove();
-        activeFlyingCard = null;
-    }
-
-    setActiveHandCard(-1);
-
-    selectedOperatorIndex = -1;
-    isPlayingCard = false;
-    hasPlayedThisTurn = false;
-    turnBusy = false;
-    matchActive = false;
-    currentTurn = null;
-    roundTurnsCompleted = 0;
-
-    playerPileIndex = 1;
-    aiPileIndex = 1;
-
-    playerInSquareTurn = false;
-    aiInSquareTurn = false;
-
-    playerPendingBuffer = [];
-    aiPendingBuffer = [];
-
-    playerBuffAppliedThisTurn = false;
-    aiBuffAppliedThisTurn = false;
-
-    playerDerivativePending = false;
-    playerDerivativeActive = false;
-    aiDerivativePending = false;
-    aiDerivativeActive = false;
-
-    aiDiscardsUsedThisTurn = 0;
-
-    playerPlayedPiles = { 1: [], 2: [] };
-    aiPlayedPiles = { 1: [], 2: [] };
-
-    // A pending "show the end screen" must not appear after a quit.
-    clearTimeout(numeraEndScreenTimer);
-    numeraEndScreenTimer = null;
-
-    const pShields = document.getElementById("player-defence-shields");
-    const aShields = document.getElementById("ai-defence-shields");
-    if (pShields) pShields.classList.remove("infinity-active");
-    if (aShields) aShields.classList.remove("infinity-active");
 }
 
 
@@ -3030,16 +2078,30 @@ function hideAllNumeraScreens() {
     friendsScreen.classList.add("hidden");
 }
 
+// Forgets the current match entirely (screen, queue, selection).
+function endLocalSession() {
+    cancelAnimations();
+
+    sessionActive = false;
+    renderedState = null;
+    lastSeq = 0;
+
+    selectedOperatorIndex = -1;
+    activeHandCardIndex = -1;
+}
+
 function showNumeraModeSelect() {
-    cancelCardDeal();
+    endLocalSession();
+
     hideEndScreen();
     hideQuitConfirmation();
     hideRulesModalIfOpen();
+    hideDisconnectOverlay();
     hideAllNumeraScreens();
 
-    if (typeof destroyMultiplayer === "function") {
-        destroyMultiplayer();
-    }
+    leaveServerRoom();
+
+    if (typeof resetLobbyUI === "function") resetLobbyUI();
 
     gameMode = "ai";
 
@@ -3047,34 +2109,43 @@ function showNumeraModeSelect() {
 }
 
 function startAIGame() {
-    gameMode = "ai";
-    setGamePaused(false);
+    endLocalSession();
+
+    hideEndScreen();
     hideQuitConfirmation();
     hideRulesModalIfOpen();
-    hideAllNumeraScreens();
+    hideDisconnectOverlay();
 
-    aiScreen.classList.remove("hidden");
+    sessionActive = true;
+    enterBattleScreen("ai");
 
-    initializeAIMatch();
+    const connection = connectSocket();
+    if (!connection) return;
+
+    // The server builds the match and answers with the first game-update.
+    connection.emit("create-ai-match");
 }
 
 function startFriendsGame() {
-    setGamePaused(false);
+    endLocalSession();
+
+    hideEndScreen();
     hideQuitConfirmation();
     hideRulesModalIfOpen();
+    hideDisconnectOverlay();
     hideAllNumeraScreens();
+
+    leaveServerRoom();
 
     friendsScreen.classList.remove("hidden");
 
-    const hostPanel = document.getElementById("host-panel");
-    const joinPanel = document.getElementById("join-panel");
+    const hostPanel = byId("host-panel");
+    const joinPanel = byId("join-panel");
 
     if (hostPanel) hostPanel.classList.add("hidden");
     if (joinPanel) joinPanel.classList.add("hidden");
 
-    if (typeof destroyMultiplayer === "function") {
-        destroyMultiplayer();
-    }
+    if (typeof resetLobbyUI === "function") resetLobbyUI();
 }
 
 
@@ -3084,26 +2155,22 @@ function startFriendsGame() {
 
 function showQuitConfirmation() {
     quitConfirmationModal.classList.remove("hidden");
-    numeraSyncPause();
+    refreshInteractivity();
     cancelQuitButton.focus();
 }
 
 function hideQuitConfirmation() {
     quitConfirmationModal.classList.add("hidden");
-    numeraSyncPause();
 }
 
 // "Continue playing": close the dialog and put focus back on Quit.
 function cancelQuit() {
     hideQuitConfirmation();
+    refreshInteractivity();
     if (aiBackButton) aiBackButton.focus();
 }
 
 function confirmQuit() {
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({ type: "opponent-quit" });
-    }
-    cancelCardDeal();
     hideQuitConfirmation();
     showNumeraModeSelect();
 }
@@ -3149,11 +2216,13 @@ function initRulesTabs() {
     });
 }
 
+// Note: the server keeps the clock, so opening a dialog does not pause
+// the match — the other side keeps playing.
 function openRulesModal() {
     if (!rulesModal) return;
 
     rulesModal.classList.remove("hidden");
-    numeraSyncPause();
+    refreshInteractivity();
     resetRulesTabs();
     closeRulesButton.focus();
 }
@@ -3162,7 +2231,7 @@ function closeRulesModal() {
     if (!rulesModal) return;
 
     rulesModal.classList.add("hidden");
-    numeraSyncPause();
+    refreshInteractivity();
 
     if (matchRulesButton) matchRulesButton.focus();
 }
@@ -3172,209 +2241,7 @@ function hideRulesModalIfOpen() {
 
     if (!rulesModal.classList.contains("hidden")) {
         rulesModal.classList.add("hidden");
-        numeraSyncPause();
     }
-}
-
-
-// =====================================
-// AI MATCH INITIALIZATION
-// =====================================
-
-async function initializeAIMatch() {
-    cancelCardDeal();
-    hideEndScreen();
-
-    playerDamageDealt  = 0;
-    playerDamageTaken  = 0;
-    playerHealingTotal = 0;
-    playerCardsPlayed  = 0;
-
-    aiHealingTotal = 0;
-    aiCardsPlayed  = 0;
-
-    matchStartTime = Date.now();
-    matchEndTime   = null;
-
-    playerHand = [];
-    aiHand = [];
-
-    selectedOperatorIndex = -1;
-    hasPlayedThisTurn = false;
-
-    playerHealth = MAX_HEALTH;
-    aiHealth = MAX_HEALTH;
-
-    playerDefence = PLAYER_STARTING_DEFENCE;
-    aiDefence = AI_STARTING_DEFENCE;
-
-    playerDiscardsRemaining = MAX_DISCARDS;
-    aiDiscardsRemaining = MAX_DISCARDS;
-
-    playerAttackBoostRounds = 0;
-    aiAttackBoostRounds = 0;
-
-    playerDamageReductionRounds = 0;
-    aiDamageReductionRounds = 0;
-
-    playerBuffAppliedThisTurn = false;
-    aiBuffAppliedThisTurn = false;
-
-    playerPileIndex = 1;
-    aiPileIndex = 1;
-
-    playerPendingBuffer = [];
-    aiPendingBuffer = [];
-
-    playerModuloNextTurn = false;
-    playerModuloActive = false;
-
-    aiModuloNextTurn = false;
-    aiModuloActive = false;
-
-    playerInfinityPending = false;
-    playerInfinityActive = false;
-
-    aiInfinityPending = false;
-    aiInfinityActive = false;
-
-    playerDerivativePending = false;
-    playerDerivativeActive = false;
-    aiDerivativePending = false;
-    aiDerivativeActive = false;
-
-    playerExtraMoveNextTurn = false;
-    aiExtraMoveNextTurn = false;
-
-    playerInSquareTurn = false;
-    aiInSquareTurn = false;
-
-    playerMovesRemaining = 1;
-    aiMovesRemaining = 1;
-
-    aiDiscardsUsedThisTurn = 0;
-
-    aiPersonalityName = null;
-    if (window.AI && typeof window.AI.choosePersonality === "function") {
-        aiPersonalityName = window.AI.choosePersonality();
-        if (aiPersonalityName) {
-            numeraLog(`[DEV] AI personality: ${aiPersonalityName}`);
-        } else {
-            console.warn("No AI personalities registered — falling back to random.");
-        }
-    }
-
-    roundNumber = 1;
-    roundStarter = null;
-    roundTurnsCompleted = 0;
-    currentTurn = null;
-
-    updateHealthDisplay();
-    updateStatusIndicators();
-
-    const roundDisplay = document.getElementById("round-number");
-    if (roundDisplay) {
-        roundDisplay.textContent = "01";
-    }
-
-    if (!buildCardDealInterface()) return;
-
-    aiHand = drawInitialHand();
-
-    // ONLINE HOST — send the guest their hand immediately so they can see
-    // cards while the host's own deal animation still plays
-    if (gameMode === "online-host" && typeof sendToPeer === "function") {
-        sendToPeer({ type: "state", state: buildSerializableState() });
-        sendToPeer({ type: "deal-cards" });
-    }
-
-    const sequenceId = ++cardDealSequence;
-    await dealPlayerHand(sequenceId);
-
-    if (sequenceId !== cardDealSequence) return;
-
-    matchActive = true;
-
-    roundStarter = Math.random() < 0.5 ? "player" : "ai";
-
-    numeraLog(`The first turn belongs to: ${roundStarter}.`);
-
-    startTurn(roundStarter);
-}
-
-
-// =====================================
-// STATE MIRROR HELPERS (used by numera-multiplayer.js)
-// =====================================
-
-function capturePlayerStatus() {
-    return {
-        attackBoostRounds: playerAttackBoostRounds,
-        damageReductionRounds: playerDamageReductionRounds,
-        moduloActive: playerModuloActive,
-        moduloNextTurn: playerModuloNextTurn,
-        infinityPending: playerInfinityPending,
-        infinityActive: playerInfinityActive,
-        derivativePending: playerDerivativePending,
-        derivativeActive: playerDerivativeActive,
-        extraMoveNextTurn: playerExtraMoveNextTurn,
-        inSquareTurn: playerInSquareTurn,
-        movesRemaining: playerMovesRemaining
-    };
-}
-
-function captureAIStatus() {
-    return {
-        attackBoostRounds: aiAttackBoostRounds,
-        damageReductionRounds: aiDamageReductionRounds,
-        moduloActive: aiModuloActive,
-        moduloNextTurn: aiModuloNextTurn,
-        infinityPending: aiInfinityPending,
-        infinityActive: aiInfinityActive,
-        derivativePending: aiDerivativePending,
-        derivativeActive: aiDerivativeActive,
-        extraMoveNextTurn: aiExtraMoveNextTurn,
-        inSquareTurn: aiInSquareTurn,
-        movesRemaining: aiMovesRemaining
-    };
-}
-
-function buildSerializableState() {
-    return {
-        playerHealth,
-        aiHealth,
-        playerDefence,
-        aiDefence,
-        playerDiscardsRemaining,
-        aiDiscardsRemaining,
-
-        // Host's hand is hidden from guest
-        playerHand: playerHand.map(() => null),
-        // Guest's hand fully visible to guest
-        aiHand: aiHand.map(c => (c ? { ...c } : null)),
-
-        playerStatus: capturePlayerStatus(),
-        aiStatus: captureAIStatus(),
-
-        playedCards: {
-            playerPile1: playerPlayedPiles[1],
-            playerPile2: playerPlayedPiles[2],
-            aiPile1: aiPlayedPiles[1],
-            aiPile2: aiPlayedPiles[2]
-        },
-
-        currentTurn,
-        roundNumber,
-        matchActive,
-
-        // Guest's end-screen stats
-        guestStats: {
-            damageDealt: playerDamageTaken,
-            damageTaken: playerDamageDealt,
-            healing: aiHealingTotal,
-            cardsPlayed: aiCardsPlayed
-        }
-    };
 }
 
 
@@ -3432,15 +2299,20 @@ numeraOn(cancelQuitButton, "click", cancelQuit);
 numeraOn(friendsBackButton, "click", showNumeraModeSelect);
 numeraOn(friendsReturnButton, "click", showNumeraModeSelect);
 
+numeraOn(numeraDisconnectBack, "click", showNumeraModeSelect);
+
 
 // =====================================
 // KEYBOARD: ESCAPE AND FOCUS TRAP
 // =====================================
 
 function getOpenDialog() {
-    return [quitConfirmationModal, rulesModal, endScreenModal].find(
-        modal => modal && !modal.classList.contains("hidden")
-    ) || null;
+    return [
+        numeraDisconnectOverlay,
+        quitConfirmationModal,
+        rulesModal,
+        endScreenModal
+    ].find(modal => modal && !modal.classList.contains("hidden")) || null;
 }
 
 document.addEventListener("keydown", event => {
@@ -3451,12 +2323,7 @@ document.addEventListener("keydown", event => {
             cancelQuit();
         } else if (dialog === rulesModal) {
             closeRulesModal();
-        } else if (
-            !dialog &&
-            matchActive &&
-            !isPlayingCard &&
-            selectedOperatorIndex !== -1
-        ) {
+        } else if (!dialog && selectedOperatorIndex !== -1) {
             // Escape cancels a selected operator.
             selectedOperatorIndex = -1;
             clearOperatorSelection();
@@ -3499,9 +2366,7 @@ numeraOn(matchRulesButton, "click", openRulesModal);
 numeraOn(closeRulesButton, "click", closeRulesModal);
 
 numeraOn(rulesModal, "click", event => {
-    if (event.target === rulesModal) {
-        closeRulesModal();
-    }
+    if (event.target === rulesModal) closeRulesModal();
 });
 
 if (rulesModal) initRulesTabs();
@@ -3511,12 +2376,21 @@ if (rulesModal) initRulesTabs();
 // END SCREEN BUTTONS
 // =====================================
 
+// The server restarts the match (immediately vs the AI, once both players
+// agree online). The end screen closes when the new "match-start" arrives.
 numeraOn(endScreenRematchButton, "click", () => {
-    hideEndScreen();
-    initializeAIMatch();
+    if (!socket || !socket.connected) {
+        showNumeraModeSelect();
+        return;
+    }
+
+    socket.emit("request-rematch");
+
+    endScreenRematchButton.disabled = true;
+    endScreenRematchButton.textContent =
+        gameMode === "online" ? "WAITING FOR OPPONENT…" : "STARTING…";
 });
 
 numeraOn(endScreenMenuButton, "click", () => {
-    hideEndScreen();
     showNumeraModeSelect();
 });
