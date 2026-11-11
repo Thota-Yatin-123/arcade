@@ -2974,3 +2974,227 @@ body.numera-paused .mp-disconnect-overlay *::after {
         transition: none !important;
     }
 }
+/* =====================================================
+   QUICK EMOTES (radial card fan on the deck)
+===================================================== */
+
+#card-deck-source {
+    position: relative;
+    z-index: 20;
+    transition: opacity 0.2s ease;
+}
+
+#card-deck-source.emote-ready {
+    cursor: pointer;
+}
+
+#card-deck-source:focus-visible {
+    outline: 2px solid #b69aff;
+    outline-offset: 4px;
+    border-radius: 9px;
+}
+
+/* While your own bubble is showing, the deck cannot be opened. */
+#card-deck-source.emote-cooldown {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+/* The arena clips its decorations; let the fan spill out while it is open. */
+.battle-arena.emote-open { overflow: visible; }
+
+.emote-radial-menu {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.emote-card {
+    position: absolute;
+    /* centred on the deck, so the rotate/translate fan is centred on it too */
+    top: 50%;
+    left: 50%;
+    margin: -42px 0 0 -32px;
+    width: 64px;
+    height: 84px;
+    background: #302743;
+    border: 1px solid #a786ff;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 6px;
+    color: #f3f1fa;
+    cursor: pointer;
+    pointer-events: none;
+    text-align: center;
+    transform-origin: center;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+
+.emote-card:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+.emote-card-top {
+    position: absolute;
+    top: 6px;
+    font-size: 6px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    opacity: 0.7;
+}
+
+.emote-card-pun {
+    font-size: 18px;
+    font-weight: 900;
+    line-height: 1.1;
+    text-shadow: 0 0 10px #b89aff55;
+    margin-top: 8px;
+}
+
+.emote-card-trans {
+    position: absolute;
+    bottom: 6px;
+    font-size: 7px;
+    color: #a99bc7;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: all 0.2s ease;
+}
+
+.emote-radial-menu.open .emote-card {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1) rotate(var(--angle)) translate(110px) rotate(calc(-1 * var(--angle)));
+}
+
+.emote-radial-menu.open .emote-card:hover {
+    transform: scale(1.35) rotate(var(--angle)) translate(110px) rotate(calc(-1 * var(--angle))) !important;
+    z-index: 100 !important;
+    box-shadow: 0 12px 25px rgba(0, 0, 0, 0.6), 0 0 15px rgba(167, 134, 255, 0.4);
+    border-color: #ffffff;
+    transition-delay: 0s !important;
+}
+
+.emote-radial-menu.open .emote-card:hover .emote-card-trans {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Retract (closed state): last card folds first, so the fan reverses. */
+.emote-card:nth-child(1) { transition-delay: 0.21s; }
+.emote-card:nth-child(2) { transition-delay: 0.18s; }
+.emote-card:nth-child(3) { transition-delay: 0.15s; }
+.emote-card:nth-child(4) { transition-delay: 0.12s; }
+.emote-card:nth-child(5) { transition-delay: 0.09s; }
+.emote-card:nth-child(6) { transition-delay: 0.06s; }
+.emote-card:nth-child(7) { transition-delay: 0.03s; }
+.emote-card:nth-child(8) { transition-delay: 0s; }
+
+/* Fan out (open state): first card leads. */
+.emote-radial-menu.open .emote-card:nth-child(1) { transition-delay: 0s; }
+.emote-radial-menu.open .emote-card:nth-child(2) { transition-delay: 0.03s; }
+.emote-radial-menu.open .emote-card:nth-child(3) { transition-delay: 0.06s; }
+.emote-radial-menu.open .emote-card:nth-child(4) { transition-delay: 0.09s; }
+.emote-radial-menu.open .emote-card:nth-child(5) { transition-delay: 0.12s; }
+.emote-radial-menu.open .emote-card:nth-child(6) { transition-delay: 0.15s; }
+.emote-radial-menu.open .emote-card:nth-child(7) { transition-delay: 0.18s; }
+.emote-radial-menu.open .emote-card:nth-child(8) { transition-delay: 0.21s; }
+
+
+/* ---------- Emote bubbles (over the avatars) ---------- */
+
+.player-avatar { position: relative; }
+
+.emote-bubble {
+    position: absolute;
+    top: -45px;
+    left: 0;
+    white-space: nowrap;
+    background: #1b1e2c;
+    border: 1px solid #a786ff;
+    color: white;
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    z-index: 100;
+    pointer-events: none;
+    animation: bubble-pop 0.3s ease-out;
+}
+
+@keyframes bubble-pop {
+    0%   { transform: scale(0.5); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* Q.E.D. — GG */
+.emote-glow { animation: bubble-pop 0.3s ease-out, glow-pulse 2s infinite !important; box-shadow: 0 0 20px #b89aff; }
+@keyframes glow-pulse {
+    0%, 100% { box-shadow: 0 0 10px #b89aff; }
+    50%      { box-shadow: 0 0 25px #e1d2ff; }
+}
+
+/* Prime! — Nice! */
+.emote-sparkle { animation: bubble-pop 0.3s ease-out, sparkle-pulse 1s infinite !important; border-color: #e8cb6c; }
+@keyframes sparkle-pulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 10px #e8cb6c; }
+    50%      { transform: scale(1.05); box-shadow: 0 0 25px #ffe680; }
+}
+
+/* ÷0 — Oops */
+.emote-glitch { animation: bubble-pop 0.3s ease-out, glitch-shake 0.4s linear !important; }
+@keyframes glitch-shake {
+    0%   { transform: translate(0); text-shadow: none; }
+    20%  { transform: translate(-2px, 1px); text-shadow: 2px 0 red, -2px 0 blue; }
+    40%  { transform: translate(2px, -1px); text-shadow: -2px 0 red, 2px 0 blue; }
+    60%  { transform: translate(-1px, -1px); }
+    80%  { transform: translate(1px, 1px); }
+    100% { transform: translate(0); text-shadow: none; }
+}
+
+/* lim ∞ — Thinking */
+.emote-pulse { animation: bubble-pop 0.3s ease-out, slow-pulse 1.5s infinite !important; }
+@keyframes slow-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.5; }
+}
+
+/* φ — Well Played */
+.emote-golden { animation: bubble-pop 0.3s ease-out, golden-glow 1s infinite !important; border-color: #f5e6a8; }
+@keyframes golden-glow {
+    0%, 100% { box-shadow: 0 0 10px #e8cb6c; }
+    50%      { box-shadow: 0 0 25px #f5e6a8; border-color: #ffffff; }
+}
+
+/* + 1 — Thanks */
+.emote-bump { animation: bubble-pop 0.3s ease-out, bump-up 0.6s ease infinite !important; }
+@keyframes bump-up {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+}
+
+/* NaN — Aw Hell Nah */
+.emote-shake { animation: bubble-pop 0.3s ease-out, violent-shake 0.5s ease-in-out !important; }
+@keyframes violent-shake {
+    0%, 100%     { transform: translateX(0); }
+    20%, 60%     { transform: translateX(-4px); }
+    40%, 80%     { transform: translateX(4px); }
+}
+
+/* √ Luck — Good Luck */
+.emote-float { animation: bubble-pop 0.3s ease-out, gentle-float 2s ease-in-out infinite !important; }
+@keyframes gentle-float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .emote-card, .emote-card-trans { transition: none !important; }
+    .emote-bubble { animation: none !important; }
+}

@@ -20,11 +20,13 @@
 //                               { type: "play-fn", index }
 //                               { type: "discard" }
 //   request-rematch             after a match has ended
+//   emote(text)                 quick emote, relayed to the opponent
 //   leave-room                  quit to the menu
 //
 // ── Server → client events ──────────────────────────────────
 //   room-created {code, mode}   room-joined {code}   peer-joined
 //   peer-disconnect             opponent-quit        rematch-requested
+//   opponent-emote(text)
 //   error-message(text)         action-rejected {reason, action}
 //   game-update {seq, events, state}
 //        events = ordered things that just happened (for animation)
@@ -91,6 +93,9 @@ const TIMING = {
     dealPerCardMs: 800,             // ...plus this much per card dealt
     aiThinkMs: 750                  // AI "thinking" time before each action
 };
+
+// Emotes closer together than this are dropped (clients wait 2.5 s).
+const EMOTE_MIN_GAP_MS = 2000;
 
 
 // =====================================
@@ -1341,6 +1346,25 @@ io.on("connection", (socket) => {
 
         const other = room.sockets[1 - seat];
         if (other) io.to(other).emit("rematch-requested");
+    });
+
+    // Quick emotes: relayed to the other player in the room, nothing more.
+    // The server only checks the shape (a short string, not spammed), since
+    // the client's cooldown can be bypassed by anyone with a console.
+    socket.on("emote", (emoteData) => {
+        const room = roomOf(socket);
+        if (!room) return;
+
+        const seat = room.seatOf(socket.id);
+        if (seat === -1) return;
+
+        if (typeof emoteData !== "string" || emoteData.length === 0 || emoteData.length > 24) return;
+
+        const now = Date.now();
+        if (now - (socket.data.lastEmoteAt || 0) < EMOTE_MIN_GAP_MS) return;
+        socket.data.lastEmoteAt = now;
+
+        socket.to(room.code).emit("opponent-emote", emoteData);
     });
 
     socket.on("leave-room", () => {

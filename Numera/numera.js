@@ -188,6 +188,12 @@ let endScreenVisible = false;
 let endScreenTimer = null;
 let rematchOffered = false;
 
+// Quick emotes: true while your own bubble is on screen (see EMOTES below).
+let isEmoteCooldown = false;
+let emoteCooldownTimer = null;
+let emoteMenuOpen = false;
+let emoteMenuCloseTimer = null;
+
 // If this many updates are waiting, animations are skipped to catch up.
 const MAX_ANIMATED_BACKLOG = 2;
 
@@ -794,6 +800,194 @@ function reconcile(state) {
 
 
 // =====================================
+// QUICK EMOTES
+// =====================================
+//
+// Click the deck to fan out 8 mini-cards. Picking one shows a bubble over
+// your avatar and tells the server, which relays it to the other player.
+// While your bubble is up (EMOTE_DURATION_MS) the deck is on cooldown.
+
+const EMOTES = [
+    { pun: "Q.E.D.", translation: "GG", anim: "emote-glow" },
+    { pun: "Prime!", translation: "Nice!", anim: "emote-sparkle" },
+    { pun: "÷0", translation: "Oops", anim: "emote-glitch" },
+    { pun: "lim→∞", translation: "Thinking", anim: "emote-pulse" },
+    { pun: "φ", translation: "Well Played", anim: "emote-golden" },
+    { pun: "+ 1", translation: "Thanks", anim: "emote-bump" },
+    { pun: "NaN", translation: "Aw Hell Nah", anim: "emote-shake" },
+    { pun: "√ Luck", translation: "Good Luck", anim: "emote-float" }
+];
+
+const EMOTE_DURATION_MS = 2500;
+
+// Longer than the CSS retract (0.3 s + 0.21 s stagger).
+const EMOTE_RETRACT_MS = 600;
+
+function setEmoteMenuOpen(open) {
+    const menu = byId("emote-radial-menu");
+    if (!menu) return;
+
+    emoteMenuOpen = open;
+    menu.classList.toggle("open", open);
+
+    const deck = byId("card-deck-source");
+    if (deck) deck.setAttribute("aria-expanded", open ? "true" : "false");
+
+    menu.querySelectorAll(".emote-card").forEach(card => {
+        card.tabIndex = open ? 0 : -1;
+    });
+
+    // The arena clips its decorations. Let the fan spill out while it is
+    // visible, and clip again once it has finished folding away.
+    clearTimeout(emoteMenuCloseTimer);
+
+    if (open) {
+        if (battleArena) battleArena.classList.add("emote-open");
+    } else {
+        emoteMenuCloseTimer = setTimeout(() => {
+            if (battleArena && !emoteMenuOpen) battleArena.classList.remove("emote-open");
+        }, EMOTE_RETRACT_MS);
+    }
+}
+
+function showEmoteBubble(seat, pun, animClass) {
+    const avatar = document.querySelector(
+        seat === "you"
+            ? ".human-player .player-avatar"
+            : ".opponent-player .player-avatar"
+    );
+    if (!avatar) return;
+
+    // One bubble per avatar: a new one replaces the old.
+    avatar.querySelectorAll(".emote-bubble").forEach(old => old.remove());
+
+    const bubble = document.createElement("div");
+    bubble.className = "emote-bubble";
+    if (animClass) bubble.classList.add(animClass);
+    bubble.textContent = pun;      // text only: the opponent's string is never HTML
+
+    avatar.appendChild(bubble);
+    setTimeout(() => bubble.remove(), EMOTE_DURATION_MS);
+}
+
+function sendEmote(emote) {
+    if (socket && socket.connected) socket.emit("emote", emote.pun);
+    showEmoteBubble("you", emote.pun, emote.anim);
+
+    isEmoteCooldown = true;
+
+    const deck = byId("card-deck-source");
+    if (deck) deck.classList.add("emote-cooldown");
+
+    clearTimeout(emoteCooldownTimer);
+    emoteCooldownTimer = setTimeout(() => {
+        isEmoteCooldown = false;
+        const current = document.getElementById("card-deck-source");
+        if (current) current.classList.remove("emote-cooldown");
+    }, EMOTE_DURATION_MS);
+}
+
+// Fills the (freshly built) radial menu and wires up the deck.
+function setupEmoteMenu() {
+    const deck = byId("card-deck-source");
+    const menu = byId("emote-radial-menu");
+    if (!deck || !menu) return;
+
+    // Quick Chat is a multiplayer-only feature.
+    if (gameMode === "ai") {
+        return;
+    }
+
+    deck.classList.add("emote-ready");
+    emoteMenuOpen = false;
+    clearTimeout(emoteMenuCloseTimer);
+    if (battleArena) battleArena.classList.remove("emote-open");
+
+    // A cooldown that is still running survives a rebuilt board.
+    deck.classList.toggle("emote-cooldown", isEmoteCooldown);
+
+    deck.setAttribute("role", "button");
+    deck.setAttribute("tabindex", "0");
+    deck.setAttribute("aria-label", "Quick emotes");
+    deck.setAttribute("aria-expanded", "false");
+
+    const step = 360 / EMOTES.length;
+
+    menu.replaceChildren(
+        ...EMOTES.map((emote, i) => {
+            const card = document.createElement("div");
+            card.className = "emote-card";
+            card.tabIndex = -1;
+            card.setAttribute("role", "button");
+            card.setAttribute("aria-label", `${emote.pun} — ${emote.translation}`);
+
+            // First card at the top, then clockwise.
+            card.style.setProperty("--angle", `${i * step - 90}deg`);
+
+            const top = document.createElement("span");
+            top.className = "emote-card-top";
+            top.textContent = "EMOTE";
+
+            const pun = document.createElement("span");
+            pun.className = "emote-card-pun";
+            pun.textContent = emote.pun;
+
+            const trans = document.createElement("span");
+            trans.className = "emote-card-trans";
+            trans.textContent = emote.translation;
+
+            card.append(top, pun, trans);
+
+            const choose = event => {
+                event.stopPropagation();
+                if (isEmoteCooldown) return;
+
+                sendEmote(emote);
+                setEmoteMenuOpen(false);
+            };
+
+            card.addEventListener("click", choose);
+            card.addEventListener("keydown", event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                choose(event);
+            });
+
+            return card;
+        })
+    );
+
+    deck.addEventListener("click", event => {
+        event.stopPropagation();
+        if (isEmoteCooldown) return;
+
+        setEmoteMenuOpen(!emoteMenuOpen);
+    });
+
+    deck.addEventListener("keydown", event => {
+        if (event.target !== deck) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (isEmoteCooldown) return;
+
+        setEmoteMenuOpen(!emoteMenuOpen);
+    });
+}
+
+// Clicking anywhere else folds the menu away. (The deck and the cards stop
+// their own clicks from reaching this.) Registered once, not per board.
+document.addEventListener("click", () => {
+    if (emoteMenuOpen) setEmoteMenuOpen(false);
+});
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && emoteMenuOpen) setEmoteMenuOpen(false);
+});
+
+
+// =====================================
 // BUILD THE BATTLE BOARD
 // =====================================
 
@@ -835,6 +1029,7 @@ function buildCardDealInterface() {
                 <div class="numera-deck-top">
                     <span class="deck-sigma">∑</span>
                 </div>
+                <div class="emote-radial-menu" id="emote-radial-menu"></div>
             </div>
         </div>
 
@@ -845,6 +1040,8 @@ function buildCardDealInterface() {
     `;
 
     battleArena.appendChild(cardRow);
+
+    setupEmoteMenu();
 
     matchPlaceholder.classList.add("card-deal-placeholder");
 
@@ -958,13 +1155,29 @@ function applyModeLabels(mode) {
             ? "LIVE <span>DUEL</span>"
             : "AI <span>CHALLENGE</span>";
     }
-    if (opponentName) {
-        opponentName.textContent = online ? "OPPONENT" : name;
+            if (opponentName) {
+            opponentName.textContent = online ? "OPPONENT" : name;
+        }
+        if (endLabel) {
+            endLabel.textContent = online ? "OPPONENT" : name;
+        }
+
+        // Change the opponent's avatar icon based on the mode (keeps the red styling).
+        const opponentAvatar = document.querySelector(".opponent-player .player-avatar");
+        if (opponentAvatar) {
+            const iconName = online ? "user-round" : "bot";
+            
+            // Only update the inner HTML if it actually changed to prevent flashing
+            if (opponentAvatar.dataset.iconType !== iconName) {
+                opponentAvatar.innerHTML = `<i data-lucide="${iconName}"></i>`;
+                opponentAvatar.dataset.iconType = iconName;
+                
+                if (window.lucide && typeof window.lucide.createIcons === "function") {
+                    window.lucide.createIcons();
+                }
+            }
+        }
     }
-    if (endLabel) {
-        endLabel.textContent = online ? "OPPONENT" : name;
-    }
-}
 
 // Shows the battle screen with an empty board, waiting for the server.
 function enterBattleScreen(mode) {
@@ -1583,6 +1796,15 @@ function connectSocket() {
 
     // The server's source of truth: events to animate, state to render.
     socket.on("game-update", onGameUpdate);
+
+    // The other player's quick emote.
+    socket.on("opponent-emote", data => {
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+        if (typeof data !== "string" || data.length === 0 || data.length > 24) return;
+
+        const emote = EMOTES.find(e => e.pun === data) || { anim: "" };
+        showEmoteBubble("opponent", data, emote.anim);
+    });
 
     socket.on("room-created", ({ mode, personality, difficulty } = {}) => {
         gameMode = mode === "ai" ? "ai" : "online";
