@@ -2498,13 +2498,18 @@ function getOpenDialog() {
 document.addEventListener("keydown", event => {
     const dialog = getOpenDialog();
 
-    if (event.key === "Escape") {
+        if (event.key === "Escape") {
         if (dialog === quitConfirmationModal) {
             cancelQuit();
         } else if (dialog === rulesModal) {
             closeRulesModal();
+        } else if (dialog === endScreenModal) {
+            showNumeraModeSelect(); // Escape now exits the end screen!
+        } else if (dialog === numeraDisconnectOverlay) {
+            showNumeraModeSelect(); // Escape now exits the disconnect screen!
+        } else if (aiSelectScreen && !aiSelectScreen.classList.contains("hidden")) {
+            showNumeraModeSelect(); // Escape now backs out of AI select!
         } else if (!dialog && selectedOperatorIndex !== -1) {
-            // Escape cancels a selected operator.
             selectedOperatorIndex = -1;
             clearOperatorSelection();
         }

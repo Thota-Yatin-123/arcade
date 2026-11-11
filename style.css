@@ -1146,6 +1146,28 @@ body {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    max-height: 55vh; /* Locks the height to 55% of the viewport */
+    overflow-y: auto; /* Adds the scrollbar */
+    padding-right: 8px; /* Keeps content off the scrollbar */
+}
+
+/* Optional: Style the scrollbar to match the Arcade theme */
+.changelog-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.changelog-list::-webkit-scrollbar-track {
+    background: #10121a;
+    border-radius: 4px;
+}
+
+.changelog-list::-webkit-scrollbar-thumb {
+    background: #3a2d5e;
+    border-radius: 4px;
+}
+
+.changelog-list::-webkit-scrollbar-thumb:hover {
+    background: #a786ff;
 }
 
 .changelog-entry {
