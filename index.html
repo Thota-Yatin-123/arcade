@@ -83,8 +83,8 @@
                     <!-- NEW VERSION BADGE -->
                     <button class="version-badge" id="version-badge">
                         <div class="version-info">
-                            <span class="version-number" id="version-number">v1.3a</span>
-                            <span class="version-status">1 Game · Alpha</span>
+                            <span class="version-number" id="version-number">v1.0a</span>
+                            <span class="version-status">1 Game · Released</span>
                         </div>
                         <div class="ping-badge" id="ping-dot" data-quality="unknown">
                             <span class="ping-badge-dot"></span>
@@ -438,94 +438,87 @@
             
             <div class="changelog-list">
                 
-                <!-- CURRENT BUILD -->
-                <div class="changelog-entry">
-                    <div class="changelog-header">
-                        <span class="changelog-version">v1.3a</span>
-                        <span class="changelog-date">Nov 11, 2026</span>
+                <!-- v1.0a ACCORDION -->
+                <div class="changelog-entry accordion" id="alpha-accordion">
+                    <div class="changelog-header clickable" id="toggle-alpha">
+                        <div class="version-group">
+                            <span class="changelog-version">v1.0a</span>
+                            <span class="changelog-date">Nov 08 - Nov 11, 2026</span>
+                        </div>
+                        <i data-lucide="chevron-down" class="accordion-icon"></i>
                     </div>
-                    <div class="changelog-tags">
-                        <span class="tag hub-tag">Hub</span>
-                        <span class="tag game-tag">Numera</span>
+                    
+                    <!-- The Dropdown Content -->
+                    <div class="changelog-dropdown hidden" id="alpha-dropdown">
+                        
+                        <!-- v1.3a -->
+                        <div class="inner-changelog-entry">
+                            <div class="changelog-header">
+                                <span class="changelog-version">v1.3a</span>
+                                <span class="changelog-date">Nov 11, 2026</span>
+                            </div>
+                            <div class="changelog-tags">
+                                <span class="tag hub-tag">Hub</span>
+                                <span class="tag game-tag">Numera</span>
+                            </div>
+                            <ul>
+                                <li><strong>Major System Overhaul:</strong> Moved all AI logic to the server, introducing three distinct personalities (ALPHA, BETA, GAMMA) and a 3-tier difficulty system.</li>
+                                <li><strong>Multiplayer Quick Chat:</strong> Added a radial emote menu—click the central deck to fan out 8 mini-cards featuring math-themed puns (Q.E.D., NaN, ÷0, φ, etc.). Each emote has its own personality animation and a 2.5s cooldown.</li>
+                                <li><strong>Hub Features:</strong> Added a Favourite Games system. Hover any game card to reveal a heart icon, and favourited games appear on a new dedicated row on the Home page. Added a custom "A." favicon to replace the default browser globe.</li>
+                                <li><strong>UI & Visuals:</strong> Added a brand new AI Select screen with dynamic lore and a random opponent button. The battle HUD now features robot avatars, custom AI names, and color-coded difficulty labels. Multiplayer opponents now display a human icon with red enemy styling.</li>
+                                <li><strong>Quality of Life (QoL):</strong> Added a live server ping monitor and unseen-changelog indicator to the sidebar. Pressing Escape now correctly closes menus, modals, and the disconnect overlay. The changelog is now a fixed-height panel with a custom scrollbar.</li>
+                                <li><strong>Bug Fixes:</strong> Resolved an issue where the guest's opening deal animation would snap into place instead of flying from the deck.</li>
+                            </ul>
+                        </div>
+
+                        <!-- v1.2a -->
+                        <div class="inner-changelog-entry">
+                            <div class="changelog-header">
+                                <span class="changelog-version">v1.2a</span>
+                                <span class="changelog-date">Nov 10, 2026</span>
+                            </div>
+                            <div class="changelog-tags">
+                                <span class="tag hub-tag">Hub</span>
+                                <span class="tag game-tag">Numera</span>
+                            </div>
+                            <ul>
+                                <li><strong>Major System Overhaul:</strong> Numera is now entirely Server-Authoritative. Removed all client-side state desync bugs and cheating vulnerabilities.</li>
+                                <li><strong>UI & Visuals:</strong> Added a splash screen boot animation, staggered card loading, status effect tooltips on hover, and victory confetti.</li>
+                                <li><strong>Quality of Life (QoL):</strong> Added game version tracking and the system changelog.</li>
+                                <li><strong>Bug Fixes:</strong> Resolved guest card dealing and animation sync issues.</li>
+                            </ul>
+                        </div>
+
+                        <!-- v1.1a -->
+                        <div class="inner-changelog-entry">
+                            <div class="changelog-header">
+                                <span class="changelog-version">v1.1a</span>
+                                <span class="changelog-date">Nov 09, 2026</span>
+                            </div>
+                            <div class="changelog-tags">
+                                <span class="tag hub-tag">Hub</span>
+                                <span class="tag game-tag">Numera</span>
+                            </div>
+                            <ul>
+                                <li><strong>Launch:</strong> Numera card game with AI opponent is added to the Hub.</li>
+                                <li><strong>Multiplayer & Networking:</strong> Added Node.js relay server, Socket.IO integration, and multiplayer matchmaking via room codes.</li>
+                            </ul>
+                        </div>
+                        
                     </div>
-                    <ul>
-                        <li>
-                            <strong>Major System Overhaul:</strong> Moved all AI logic to the server, introducing three distinct personalities (ALPHA, BETA, GAMMA) and a 3-tier difficulty system.
-                        </li>
-                        <li>
-                            <strong>Multiplayer Quick Chat:</strong> Added a radial emote menu—click the central deck to fan out 8 mini-cards featuring math-themed puns (Q.E.D., NaN, ÷0, φ, etc.). Each emote has its own personality animation and a 2.5s cooldown.
-                        </li>
-                        <li>
-                            <strong>Hub Features:</strong> Added a Favourite Games system. Hover any game card to reveal a heart icon, and favourited games appear on a new dedicated row on the Home page. Added a custom "A." favicon to replace the default browser globe.
-                        </li>
-                        <li>
-                            <strong>UI & Visuals:</strong> Added a brand new AI Select screen with dynamic lore and a random opponent button. The battle HUD now features robot avatars, custom AI names, and color-coded difficulty labels. Multiplayer opponents now display a human icon with red enemy styling. Refactored the Home page cards to share a single compact component.
-                        </li>
-                        <li>
-                            <strong>Quality of Life (QoL):</strong> Added a live server ping monitor and unseen-changelog indicator to the sidebar. The right-click context menu is disabled across the entire Arcade. Pressing Escape now correctly closes menus, modals, and the disconnect overlay. The discard pile shows a faded state when disabled, and a toast fires if the server takes too long to respond. The changelog is now a fixed-height panel with a custom scrollbar and grouped release notes.
-                        </li>
-                        <li>
-                            <strong>Bug Fixes:</strong> Resolved an issue where the guest's opening deal animation would snap into place instead of flying from the deck.
-                        </li>
-                    </ul>
                 </div>
 
-                <!-- PREVIOUS BUILD -->
+                <!-- v0.0r INITIAL LAUNCH -->
                 <div class="changelog-entry">
                     <div class="changelog-header">
-                        <span class="changelog-version">v1.2a</span>
-                        <span class="changelog-date">Nov 10, 2026</span>
-                    </div>
-                    <div class="changelog-tags">
-                        <span class="tag hub-tag">Hub</span>
-                        <span class="tag game-tag">Numera</span>
-                    </div>
-                    <ul>
-                        <li>
-                            <strong>Major System Overhaul:</strong> Numera is now entirely Server-Authoritative. Removed all client-side state desync bugs and cheating vulnerabilities.
-                        </li>
-                        <li>
-                            <strong>UI & Visuals:</strong> Added a splash screen boot animation, staggered card loading, status effect tooltips on hover, and victory confetti.
-                        </li>
-                        <li>
-                            <strong>Quality of Life (QoL):</strong> Added game version tracking and the system changelog.
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- PREVIOUS BUILD -->
-                <div class="changelog-entry">
-                    <div class="changelog-header">
-                        <span class="changelog-version">v1.1a</span>
-                        <span class="changelog-date">Nov 09, 2026</span>
-                    </div>
-                    <div class="changelog-tags">
-                        <span class="tag hub-tag">Hub</span>
-                        <span class="tag game-tag">Numera</span>
-                    </div>
-                    <ul>
-                        <li>
-                            <strong>Multiplayer & Networking:</strong> Added Node.js relay server, Socket.IO integration, and multiplayer matchmaking via room codes.
-                        </li>
-                        <li>
-                            <strong>Bug Fixes:</strong> Resolved guest card dealing and animation sync issues.
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- FIRST BUILD -->
-                <div class="changelog-entry">
-                    <div class="changelog-header">
-                        <span class="changelog-version">v1.0r</span>
+                        <span class="changelog-version">v0.0r</span>
                         <span class="changelog-date">Nov 08, 2026</span>
                     </div>
                     <div class="changelog-tags">
                         <span class="tag hub-tag">Hub</span>
-                        <span class="tag game-tag">Numera</span>
                     </div>
                     <ul>
-                        <li><strong>Launch:</strong> Arcade Hub goes live.</li>
-                        <li><strong>Launch:</strong> Numera card game with AI opponent.</li>
+                        <li><strong>Launch:</strong> Arcade goes live.</li>
                     </ul>
                 </div>
 

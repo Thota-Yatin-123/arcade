@@ -1177,6 +1177,62 @@ body {
     padding: 16px;
 }
 
+/* Accordion Styles */
+.changelog-header.clickable {
+    cursor: pointer;
+    user-select: none;
+    margin-bottom: 0; /* Remove bottom margin when acting as a toggle */
+    border-bottom: none; /* Remove border when acting as a toggle */
+    transition: opacity 0.2s ease;
+}
+
+.changelog-header.clickable:hover {
+    opacity: 0.8;
+}
+
+.version-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.accordion-icon {
+    width: 18px;
+    height: 18px;
+    color: #777e95;
+    transition: transform 0.3s ease;
+}
+
+.changelog-entry.accordion.open .accordion-icon {
+    transform: rotate(180deg);
+}
+
+.changelog-entry.accordion.open .changelog-header.clickable {
+    border-bottom: 1px solid #343449;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+}
+
+/* The Dropdown Content */
+.changelog-dropdown {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    animation: dropdown-fade 0.2s ease;
+}
+
+.inner-changelog-entry {
+    background: #10121a;
+    border: 1px solid #292d3d;
+    border-radius: 6px;
+    padding: 14px;
+}
+
+@keyframes dropdown-fade {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 .changelog-header {
     display: flex;
     justify-content: space-between;
