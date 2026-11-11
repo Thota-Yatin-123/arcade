@@ -39,6 +39,7 @@
 const modeScreen = document.getElementById("numera-mode-screen");
 const aiScreen = document.getElementById("numera-ai-screen");
 const friendsScreen = document.getElementById("numera-friends-screen");
+const aiSelectScreen = document.getElementById("numera-ai-select-screen");
 
 const battleArena = document.querySelector(".battle-arena");
 const matchPlaceholder = document.querySelector(".match-placeholder");
@@ -54,6 +55,11 @@ const playFriendsButton = document.getElementById("play-friends-button");
 const aiBackButton = document.getElementById("ai-back-button");
 const friendsBackButton = document.getElementById("friends-back-button");
 const friendsReturnButton = document.getElementById("friends-return-button");
+
+const aiSelectBackButton = document.getElementById("ai-select-back-button");
+const difficultySelector = document.getElementById("difficulty-selector");
+const aiCardGrid = document.getElementById("ai-card-grid");
+const aiRandomButton = document.getElementById("ai-random-button");
 
 
 // =====================================
@@ -96,6 +102,7 @@ const endStatDuration = document.getElementById("end-stat-duration");
 
 const endScreenRematchButton = document.getElementById("end-screen-rematch");
 const endScreenMenuButton = document.getElementById("end-screen-menu");
+const endScreenRandomAiButton = document.getElementById("end-screen-random-ai");
 
 
 // =====================================
@@ -153,6 +160,12 @@ let socket = null;
 
 let gameMode = "ai";            // "ai" | "online" — only picks screen labels
 let sessionActive = false;      // false once the player leaves to the menu
+
+// The AI opponent for the next / current solo match. Set from the AI select
+// screen, then overwritten by the server's "room-created" reply (which may
+// normalise the values). The server remembers them for PLAY AGAIN.
+let currentAIPersonality = "aggressor";
+let currentAIDifficulty = 2;    // 1 = easy · 2 = normal · 3 = hard
 
 let renderedState = null;       // last server snapshot applied to the screen
 let lastSeq = 0;                // newest update accepted from the server
@@ -906,9 +919,19 @@ function buildCardDealInterface() {
     return true;
 }
 
+// How each AI opponent is named on screen, and how its difficulty is labelled.
+const AI_DISPLAY_NAMES = {
+    aggressor: "ALPHA",
+    defender: "BETA",
+    tactician: "GAMMA"
+};
+const DIFFICULTY_LABELS = { 1: "EASY", 2: "NORMAL", 3: "HARD" };
+
 // Labels differ between a solo match and a match against a friend.
 function applyModeLabels(mode) {
     const online = mode === "online";
+    const name = AI_DISPLAY_NAMES[currentAIPersonality] || "AI";
+    const diff = DIFFICULTY_LABELS[currentAIDifficulty] || "";
 
     const label = document.querySelector(".match-mode-label");
     const heading = document.querySelector(".match-title h1");
@@ -916,15 +939,31 @@ function applyModeLabels(mode) {
     const endLabel = document.querySelector(".end-hp-block.ai-hp .end-hp-label");
 
     if (label) {
-        label.textContent = online ? "MULTIPLAYER · VS FRIEND" : "SINGLEPLAYER · VS AI";
+        if (online) {
+            label.textContent = "MULTIPLAYER · VS FRIEND";
+            label.style.color = "";
+        } else {
+            label.textContent = diff
+                ? `SINGLEPLAYER · ${name} · ${diff}`
+                : `SINGLEPLAYER · ${name}`;
+
+            // Subtly tint the label based on difficulty
+            const colors = { 1: "#7bd4a1", 2: "#e8cb6c", 3: "#e57a8a" };
+            label.style.color = colors[currentAIDifficulty] || "";
+        }
     }
+
     if (heading) {
         heading.innerHTML = online
             ? "LIVE <span>DUEL</span>"
             : "AI <span>CHALLENGE</span>";
     }
-    if (opponentName) opponentName.textContent = online ? "OPPONENT" : "AI";
-    if (endLabel) endLabel.textContent = online ? "OPPONENT" : "AI";
+    if (opponentName) {
+        opponentName.textContent = online ? "OPPONENT" : name;
+    }
+    if (endLabel) {
+        endLabel.textContent = online ? "OPPONENT" : name;
+    }
 }
 
 // Shows the battle screen with an empty board, waiting for the server.
@@ -1545,10 +1584,20 @@ function connectSocket() {
     // The server's source of truth: events to animate, state to render.
     socket.on("game-update", onGameUpdate);
 
-    socket.on("room-created", ({ mode } = {}) => {
+    socket.on("room-created", ({ mode, personality, difficulty } = {}) => {
         gameMode = mode === "ai" ? "ai" : "online";
         sessionActive = true;
         lastSeq = 0;
+
+        // The server may normalise what we asked for, so trust its answer.
+        if (mode === "ai") {
+            if (typeof personality === "string" && personality) {
+                currentAIPersonality = personality;
+            }
+
+            const level = Number(difficulty);
+            if ([1, 2, 3].includes(level)) currentAIDifficulty = level;
+        }
     });
 
     socket.on("room-joined", () => {
@@ -1996,6 +2045,9 @@ function showEndScreen(state) {
     if (endScreenVisible) return;
     endScreenVisible = true;
 
+    // Keeps the opponent's name on the end screen correct, even after a rematch.
+    applyModeLabels(gameMode);
+
     const outcome =
         state.winner === "draw" ? "draw" :
         state.winner === "you" ? "victory" :
@@ -2060,6 +2112,12 @@ function showEndScreen(state) {
             : "0:00";
 
     resetRematchButton();
+
+    // RANDOM AI only makes sense against the AI.
+    if (endScreenRandomAiButton) {
+        endScreenRandomAiButton.classList.toggle("hidden", gameMode !== "ai");
+    }
+
     endScreenModal.classList.remove("hidden");
 
     if (window.lucide && typeof window.lucide.createIcons === "function") {
@@ -2078,6 +2136,9 @@ function hideEndScreen() {
     rematchOffered = false;
     resetRematchButton();
 
+    // Hidden again every time, so a later friend match never shows it.
+    if (endScreenRandomAiButton) endScreenRandomAiButton.classList.add("hidden");
+
     if (!endScreenVisible) return;
 
     endScreenVisible = false;
@@ -2093,6 +2154,7 @@ function hideAllNumeraScreens() {
     modeScreen.classList.add("hidden");
     aiScreen.classList.add("hidden");
     friendsScreen.classList.add("hidden");
+    if (aiSelectScreen) aiSelectScreen.classList.add("hidden");
 }
 
 // Forgets the current match entirely (screen, queue, selection).
@@ -2125,6 +2187,61 @@ function showNumeraModeSelect() {
     modeScreen.classList.remove("hidden");
 }
 
+// "Play against AI" opens the opponent picker instead of starting a match.
+function showAISelectScreen() {
+    // Older HTML without the picker: behave as before and start right away.
+    if (!aiSelectScreen) {
+        startAIGame();
+        return;
+    }
+
+    hideAllNumeraScreens();
+    aiSelectScreen.classList.remove("hidden");
+
+    selectDifficulty(currentAIDifficulty);
+}
+
+// Remembers the level and marks the matching button as the selected one.
+function selectDifficulty(level) {
+    const value = Number(level);
+    if (![1, 2, 3].includes(value)) return;
+
+    currentAIDifficulty = value;
+
+    if (!difficultySelector) return;
+
+    difficultySelector.querySelectorAll(".difficulty-option").forEach(option => {
+        const isSelected = Number(option.dataset.difficulty) === value;
+
+        option.classList.toggle("selected", isSelected);
+        option.setAttribute("aria-checked", isSelected ? "true" : "false");
+    });
+}
+
+function randomAIDifficulty() {
+    return Math.floor(Math.random() * 3) + 1;
+}
+
+// Picks one of the opponent cards on the select screen at random.
+function randomAIPersonality() {
+    const cards = aiCardGrid
+        ? Array.from(aiCardGrid.querySelectorAll(".ai-card[data-personality]"))
+        : [];
+
+    if (cards.length === 0) return currentAIPersonality;
+
+    const card = cards[Math.floor(Math.random() * cards.length)];
+    return card.dataset.personality || currentAIPersonality;
+}
+
+// Random opponent + random level, straight into a match (no select screen).
+function startRandomAIMatch() {
+    currentAIDifficulty = randomAIDifficulty();
+    currentAIPersonality = randomAIPersonality();
+
+    startAIGame();
+}
+
 function startAIGame() {
     endLocalSession();
 
@@ -2140,7 +2257,10 @@ function startAIGame() {
     if (!connection) return;
 
     // The server builds the match and answers with the first game-update.
-    connection.emit("create-ai-match");
+    connection.emit("create-ai-match", {
+        personality: currentAIPersonality,
+        difficulty: currentAIDifficulty
+    });
 }
 
 function startFriendsGame() {
@@ -2308,7 +2428,7 @@ numeraOn(modeBackButton, "click", () => {
     window.location.href = "../index.html";
 });
 
-numeraOn(playAIButton, "click", startAIGame);
+numeraOn(playAIButton, "click", showAISelectScreen);
 numeraOn(playFriendsButton, "click", startFriendsGame);
 
 numeraOn(aiBackButton, "click", showQuitConfirmation);
@@ -2319,6 +2439,34 @@ numeraOn(friendsBackButton, "click", showNumeraModeSelect);
 numeraOn(friendsReturnButton, "click", showNumeraModeSelect);
 
 numeraOn(numeraDisconnectBack, "click", showNumeraModeSelect);
+
+
+// =====================================
+// AI SELECT SCREEN LISTENERS
+// =====================================
+
+numeraOn(aiSelectBackButton, "click", showNumeraModeSelect);
+
+// Each difficulty button carries data-difficulty="1|2|3".
+if (difficultySelector) {
+    difficultySelector.querySelectorAll(".difficulty-option").forEach(option => {
+        numeraOn(option, "click", () => selectDifficulty(option.dataset.difficulty));
+    });
+}
+
+// One listener for every opponent card, so adding a card needs no new code.
+numeraOn(aiCardGrid, "click", event => {
+    const card = event.target.closest(".ai-card[data-personality]");
+    if (!card || !aiCardGrid.contains(card)) return;
+
+    const personality = card.dataset.personality;
+    if (!personality) return;
+
+    currentAIPersonality = personality;
+    startAIGame();
+});
+
+numeraOn(aiRandomButton, "click", startRandomAIMatch);
 
 
 // =====================================
@@ -2360,6 +2508,19 @@ document.addEventListener("keydown", event => {
             selectedOperatorIndex = -1;
             clearOperatorSelection();
         }
+        return;
+    }
+
+    // AI select screen: 1 / 2 / 3 choose the difficulty.
+    if (
+        !dialog &&
+        aiSelectScreen &&
+        !aiSelectScreen.classList.contains("hidden") &&
+        !event.ctrlKey && !event.metaKey && !event.altKey &&
+        (event.key === "1" || event.key === "2" || event.key === "3")
+    ) {
+        selectDifficulty(event.key);
+        event.preventDefault();
         return;
     }
 
@@ -2450,3 +2611,17 @@ numeraOn(endScreenMenuButton, "click", () => {
     showNumeraModeSelect();
 });
 
+// A fresh match against a random level: leave this room, then start anew.
+numeraOn(endScreenRandomAiButton, "click", () => {
+    leaveServerRoom();
+    startRandomAIMatch();
+});
+
+
+// =====================================
+// INITIAL STATE
+// =====================================
+
+// Marks the default level (2) as selected before the player ever opens
+// the AI select screen.
+selectDifficulty(currentAIDifficulty);

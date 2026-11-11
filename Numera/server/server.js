@@ -40,6 +40,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
+const aiEngine = require("./ai-engine");
 
 const app = express();
 const server = http.createServer(app);
@@ -971,7 +972,7 @@ const AI_SEAT = 1;
 const rooms = new Map(); // code → Room
 
 class Room {
-    constructor(code, hostSocketId, mode) {
+    constructor(code, hostSocketId, mode, options = {}) {
         this.code = code;
         this.mode = mode;                       // "pvp" | "ai"
         this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI)
@@ -980,7 +981,8 @@ class Room {
         this.timerToken = 0;
         this.rematchVotes = new Set();
         this.seq = 0;
-        this.aiStrategy = randomAiStrategy;
+        this.aiPersonality = options.aiPersonality || "aggressor";
+        this.aiDifficulty = aiEngine.normaliseDifficulty(options.aiDifficulty);
     }
 
     seatOf(socketId) {
@@ -1172,13 +1174,18 @@ function runAiAction(room) {
 
     if (game.phase !== "action" || !room.isAiSeat(seat)) return;
 
-    const move = room.aiStrategy({
-        game,
-        seat,
-        legalMoves: game.getLegalMoves(seat),
-        canDiscard: game.canDiscard(seat),
-        view: game.viewFor(seat)
-    });
+    let move = null;
+
+    try {
+        move = aiEngine.chooseMove({
+            game,
+            seat,
+            personality: room.aiPersonality,
+            difficulty: room.aiDifficulty
+        });
+    } catch (err) {
+        console.error("[ai] chooseMove failed:", err);
+    }
 
     if (move) {
         const result = applyAction(game, seat, move);
@@ -1255,18 +1262,30 @@ io.on("connection", (socket) => {
         console.log("[room]", code, "joined by", socket.id);
     });
 
-    socket.on("create-ai-match", () => {
+    socket.on("create-ai-match", (payload = {}) => {
         leaveRoom(socket, "opponent-quit");
 
         const code = newRoomCode();
-        const room = new Room(code, socket.id, "ai");
+        const room = new Room(code, socket.id, "ai", {
+            aiPersonality: payload.personality,
+            aiDifficulty: payload.difficulty
+        });
 
         rooms.set(code, room);
         socket.join(code);
         socket.data.roomCode = code;
 
-        socket.emit("room-created", { code, mode: "ai" });
-        console.log("[room]", code, "AI match for", socket.id);
+        socket.emit("room-created", {
+            code,
+            mode: "ai",
+            personality: room.aiPersonality,
+            difficulty: room.aiDifficulty
+        });
+        console.log(
+            "[room]", code, "AI match for", socket.id,
+            "personality:", room.aiPersonality,
+            "difficulty:", room.aiDifficulty
+        );
 
         startMatch(room);
     });

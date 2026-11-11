@@ -2641,3 +2641,336 @@ body.numera-paused .mp-disconnect-overlay *::after {
         margin-top: 10px;
     }
 }
+
+/* =====================================
+   AI SELECT SCREEN
+===================================== */
+
+/* .hidden (display: none !important) still wins over the flex below. */
+#numera-ai-select-screen {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background:
+        radial-gradient(
+            ellipse at 50% 42%,
+            #29203f 0%,
+            #171725 48%,
+            #10121a 100%
+        );
+}
+
+.ai-select-back-button { position: absolute; }
+
+/* Shares .friends-room-content (width, centring, entrance animation);
+   only the accent and spacing change. */
+.ai-select-content {
+    padding: 60px 0 40px;
+    width: min(960px, 95%); /* Widened so all 3 opponent cards fit in one row */
+}
+
+.ai-select-content h1 span { color: #b89aff; }
+
+.ai-select-content .friends-description { margin-bottom: 26px; }
+
+.ai-select-icon { color: #b89aff; }
+
+.ai-select-label {
+    color: #a99bc7;
+    font-size: 10px;
+    letter-spacing: 3px;
+    margin-bottom: 12px;
+}
+
+
+/* ---------- Difficulty selector ---------- */
+
+.difficulty-selector {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 26px;
+}
+
+.difficulty-option {
+    --diff-color: #b89aff;
+    --diff-rgb: 184, 154, 255;
+
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 190px;
+    padding: 14px 12px 15px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(var(--diff-rgb), 0.28);
+    border-radius: 8px;
+    background: linear-gradient(145deg, #222336, #171925);
+    color: #f3f1fa;
+    overflow: hidden;
+    transition: 0.2s ease;
+}
+
+/* Accent bar along the bottom edge — only visible when selected. */
+.difficulty-option::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--diff-color);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.diff-easy {
+    --diff-color: #7bd4a1;
+    --diff-rgb: 123, 212, 161;
+}
+
+.diff-normal {
+    --diff-color: #e8cb6c;
+    --diff-rgb: 232, 203, 108;
+}
+
+.diff-hard {
+    --diff-color: #e57a8a;
+    --diff-rgb: 229, 122, 138;
+}
+
+.difficulty-level {
+    color: #777e95;
+    font-size: 9px;
+    letter-spacing: 2px;
+    transition: color 0.2s ease;
+}
+
+.difficulty-name {
+    color: rgba(var(--diff-rgb), 0.82);
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    transition: color 0.2s ease;
+}
+
+.difficulty-option:hover {
+    transform: translateY(-2px);
+    border-color: rgba(var(--diff-rgb), 0.6);
+    background: linear-gradient(
+        145deg,
+        rgba(var(--diff-rgb), 0.09),
+        #171925
+    );
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+/* Declared after :hover so the selected look wins on hover too. */
+.difficulty-option.selected,
+.difficulty-option[aria-checked="true"] {
+    border-color: var(--diff-color);
+    background: linear-gradient(
+        145deg,
+        rgba(var(--diff-rgb), 0.16),
+        rgba(var(--diff-rgb), 0.04) 70%,
+        #171925
+    );
+    box-shadow: 0 0 22px rgba(var(--diff-rgb), 0.16);
+}
+
+.difficulty-option.selected::after,
+.difficulty-option[aria-checked="true"]::after {
+    opacity: 1;
+}
+
+.difficulty-option.selected .difficulty-level,
+.difficulty-option[aria-checked="true"] .difficulty-level {
+    color: rgba(var(--diff-rgb), 0.75);
+}
+
+.difficulty-option.selected .difficulty-name,
+.difficulty-option[aria-checked="true"] .difficulty-name {
+    color: var(--diff-color);
+}
+
+.difficulty-option:focus-visible {
+    outline: 2px solid #b69aff;
+    outline-offset: 2px;
+}
+
+
+/* ---------- Opponent cards ---------- */
+
+/* One column today; more cards flow into a second column automatically. */
+.ai-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+    margin-bottom: 22px;
+}
+
+/* Built on .mode-card (same gradient, border, radius, hover colour). */
+.ai-card {
+    width: 100%;
+    min-height: 240px;
+}
+
+.ai-card:hover { transform: translateY(-4px); }
+.ai-card:active { transform: translateY(-1px); }
+
+.ai-card:focus-visible {
+    outline: 2px solid #b69aff;
+    outline-offset: 3px;
+}
+
+.ai-card .mode-card-content { margin: 24px 0; }
+
+.ai-card .mode-card-label { text-transform: uppercase; }
+
+.ai-card .mode-card-content h2 { letter-spacing: 3px; }
+
+.ai-card-glyph {
+    display: inline-block;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 36px;
+    line-height: 1;
+    text-shadow: 0 0 20px #a786ff66;
+    transition: transform 0.3s ease, text-shadow 0.3s ease;
+}
+
+.ai-card:hover .ai-card-glyph {
+    transform: scale(1.12);
+    text-shadow: 0 0 26px #a786ffaa;
+}
+
+.ai-card-lore {
+    margin-top: 14px;
+    max-width: 56ch;
+    color: #9299ad;
+    font-size: 11px;
+    line-height: 1.75;
+    letter-spacing: 0.2px;
+}
+
+
+/* ---------- Random button ---------- */
+
+/* Re-tints .secondary-mode-button (cyan, for the friends screen) to the
+   purple of the singleplayer side. The extra class also beats
+   ".friends-room-content .secondary-mode-button { margin-top }". */
+.ai-select-content .ai-random-button {
+    margin-top: 4px;
+    min-width: 190px;
+    padding: 13px 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border: 1px solid #4a4270;
+    background: #292d3b;
+    color: #c4aaff;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.ai-select-content .ai-random-button:hover {
+    border-color: #a786ff;
+    background: #363b4c;
+    color: #ffffff;
+}
+
+.ai-select-content .ai-random-button:focus-visible {
+    outline: 2px solid #b69aff;
+    outline-offset: 2px;
+}
+
+.ai-random-button svg {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2;
+}
+
+
+/* =====================================
+   END SCREEN — RANDOM AI BUTTON
+===================================== */
+
+/* Sits between the solid purple PLAY AGAIN and the muted RETURN TO MENU:
+   a purple-tinted outline, so the three read as primary / alternate / exit.
+   ID selectors so the :hover rules below beat .end-screen-secondary:hover. */
+#end-screen-random-ai {
+    border: 1px solid #6f5bb3;
+    background: rgba(148, 112, 229, 0.12);
+    color: #d6c6ff;
+}
+
+#end-screen-random-ai:hover {
+    border-color: #a786ff;
+    background: rgba(148, 112, 229, 0.24);
+    color: #ffffff;
+    box-shadow: 0 0 20px rgba(148, 112, 229, 0.22);
+}
+
+
+/* =====================================
+   AI SELECT SCREEN — RESPONSIVE
+===================================== */
+
+@media (max-width: 750px) {
+    .ai-select-content { padding: 70px 0 40px; }
+}
+
+@media (max-width: 650px) {
+
+    .difficulty-selector {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+        margin-bottom: 22px;
+    }
+
+    .difficulty-option {
+        flex: none;
+        max-width: none;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        padding: 13px 16px;
+    }
+
+    .ai-card-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .ai-card {
+        min-height: 0;
+        padding: 20px;
+    }
+
+    .ai-card .mode-card-content { margin: 20px 0; }
+
+    .ai-card-glyph { font-size: 30px; }
+
+    .ai-card-lore {
+        font-size: 11px;
+        line-height: 1.7;
+    }
+
+    .ai-select-content .ai-random-button {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-card,
+    .ai-card-glyph,
+    .difficulty-option,
+    .difficulty-option::after,
+    .ai-random-button {
+        transition: none !important;
+    }
+}

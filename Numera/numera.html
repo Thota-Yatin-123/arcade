@@ -87,6 +87,146 @@
     </section>
 
 
+    <!-- =====================================
+         AI SELECT SCREEN
+    ===================================== -->
+
+    <section id="numera-ai-select-screen" class="numera-view hidden">
+
+        <button class="numera-back-button ai-select-back-button" id="ai-select-back-button">
+            <span>←</span> GAME MODES
+        </button>
+
+        <div class="friends-room-content ai-select-content">
+
+            <div class="friends-icon ai-select-icon">
+                <i data-lucide="user-round"></i>
+            </div>
+
+            <p class="eyebrow">SINGLEPLAYER</p>
+
+            <h1>CHOOSE YOUR <span>OPPONENT</span></h1>
+
+            <p class="friends-description">
+                Pick a difficulty, then choose who to face,
+                or let fate decide.
+            </p>
+
+            <!-- DIFFICULTY -->
+            <p class="ai-select-label" id="ai-difficulty-label">DIFFICULTY</p>
+
+            <div
+                class="difficulty-selector"
+                id="difficulty-selector"
+                role="radiogroup"
+                aria-labelledby="ai-difficulty-label"
+            >
+                <button type="button" class="difficulty-option diff-easy"
+                        data-difficulty="1" role="radio" aria-checked="false">
+                    <span class="difficulty-level">LEVEL 1</span>
+                    <span class="difficulty-name">EASY</span>
+                </button>
+
+                <button type="button" class="difficulty-option diff-normal selected"
+                        data-difficulty="2" role="radio" aria-checked="true">
+                    <span class="difficulty-level">LEVEL 2</span>
+                    <span class="difficulty-name">NORMAL</span>
+                </button>
+
+                <button type="button" class="difficulty-option diff-hard"
+                        data-difficulty="3" role="radio" aria-checked="false">
+                    <span class="difficulty-level">LEVEL 3</span>
+                    <span class="difficulty-name">HARD</span>
+                </button>
+            </div>
+
+            <!-- OPPONENTS (add more button.ai-card[data-personality] here later) -->
+            <div class="ai-card-grid" id="ai-card-grid">
+
+                <button type="button" class="mode-card ai-card" data-personality="aggressor">
+                    <div class="mode-card-top">
+                        <span class="mode-number">01</span>
+                        <span class="mode-card-icon ai-card-glyph">α</span>
+                    </div>
+
+                    <div class="mode-card-content">
+                        <p class="mode-card-label">Violence is the first variable.</p>
+                        <h2>ALPHA</h2>
+                        <p class="ai-card-lore">
+                            Alpha is the initial state. It does not waste cycles on 
+                            deliberation—every problem is a nail, and it is the hammer. 
+                            It was designed to calculate the most direct path to zero, 
+                            and it has decided that path goes straight through you. 
+                            To Alpha, peace is just a lag in the network.
+                        </p>
+                    </div>
+
+                    <div class="mode-card-footer">
+                        <span>CHALLENGE</span>
+                        <span class="mode-arrow">→</span>
+                    </div>
+                </button>
+
+                <button type="button" class="mode-card ai-card" data-personality="defender">
+                    <div class="mode-card-top">
+                        <span class="mode-number">02</span>
+                        <span class="mode-card-icon ai-card-glyph">β</span>
+                    </div>
+
+                    <div class="mode-card-content">
+                        <p class="mode-card-label">An absolute boundary that refuses to yield.</p>
+                        <h2>BETA</h2>
+                        <p class="ai-card-lore">
+                            Beta is the proof that some things cannot be broken. 
+                            It builds walls out of limits and constraints, absorbing 
+                            every strike with infinite patience. To face Beta is to 
+                            throw your variables into an asymptote—you will grow tired, 
+                            your energy will dissipate, but the boundary will remain.
+                        </p>
+                    </div>
+
+                    <div class="mode-card-footer">
+                        <span>CHALLENGE</span>
+                        <span class="mode-arrow">→</span>
+                    </div>
+                </button>
+
+                                <button type="button" class="mode-card ai-card" data-personality="tactician">
+                    <div class="mode-card-top">
+                        <span class="mode-number">03</span>
+                        <span class="mode-card-icon ai-card-glyph">γ</span>
+                    </div>
+
+                    <div class="mode-card-content">
+                        <p class="mode-card-label">Every strike you make is already part of the plan.</p>
+                        <h2>GAMMA</h2>
+                        <p class="ai-card-lore">
+                            Gamma represents the higher state of a system. It does not 
+                            rush; it observes the variables, predicts the trajectory, 
+                            and executes a sequence you did not even see coming. When 
+                            Gamma takes the board, it is not playing the game—it is 
+                            executing a formula. And the result is always the same.
+                        </p>
+                    </div>
+
+                    <div class="mode-card-footer">
+                        <span>CHALLENGE</span>
+                        <span class="mode-arrow">→</span>
+                    </div>
+                </button>
+
+            </div>
+
+            <!-- RANDOM -->
+            <button type="button" class="secondary-mode-button ai-random-button" id="ai-random-button">
+                <i data-lucide="shuffle"></i> RANDOM
+            </button>
+
+        </div>
+
+    </section>
+
+
     <section id="numera-ai-screen" class="numera-view hidden">
 
         <header class="match-header">
@@ -125,7 +265,7 @@
                 <div class="player-details">
 
                     <div class="player-avatar ai-avatar">
-                        <i data-lucide="user-round"></i>
+                        <i data-lucide="bot"></i>
                     </div>
 
                     <div>
@@ -458,6 +598,14 @@
 
                 <button
                     type="button"
+                    class="end-screen-secondary hidden"
+                    id="end-screen-random-ai"
+                >
+                    RANDOM AI
+                </button>
+
+                <button
+                    type="button"
                     class="end-screen-secondary"
                     id="end-screen-menu"
                 >
@@ -702,10 +850,6 @@
 
     <script src="/socket.io/socket.io.js"></script>
     
-    <script src="AI/ai-engine.js"></script>
-    <script src="AI/personalities/aggressor.js"></script>
-    <script src="AI/personalities/defender.js"></script>
-    <script src="AI/personalities/tactician.js"></script>
 
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
