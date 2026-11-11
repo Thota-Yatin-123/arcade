@@ -434,15 +434,24 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
         }
 
         if (current === "active") {
-            shield.classList.remove("active");
-            shield.classList.add("breaking");
+            // 1. Play the sound immediately
+            playSFX("shield-break.mp3");
+
+            // 2. Mark as breaking immediately so it doesn't trigger twice
             shield.dataset.state = "breaking";
+
+            // 3. Delay the actual visual shake/shatter by 200ms
+            setTimeout(() => {
+                shield.classList.remove("active");
+                shield.classList.add("breaking");
+            }, 200);
 
             let finished = false;
             const finishBreak = () => {
                 if (finished) return;
                 if (shield.dataset.state !== "breaking") return;
                 finished = true;
+                
                 shield.classList.remove("breaking");
                 shield.classList.add("broken");
                 shield.dataset.state = "broken";
@@ -452,7 +461,8 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
                 if (event.animationName === "shield-break") finishBreak();
             });
 
-            setTimeout(finishBreak, 900);
+            // Fallback timer (200ms delay + 900ms animation = 1100ms)
+            setTimeout(finishBreak, 1100);
         } else if (current === "broken") {
             shield.classList.add("broken");
             shield.classList.remove("active", "breaking");
@@ -842,6 +852,7 @@ function setEmoteMenuOpen(open) {
     clearTimeout(emoteMenuCloseTimer);
 
     if (open) {
+        playSFX("emote.mp3");
         if (battleArena) battleArena.classList.add("emote-open");
     } else {
         emoteMenuCloseTimer = setTimeout(() => {
@@ -1186,6 +1197,16 @@ function enterBattleScreen(mode) {
     hideAllNumeraScreens();
     aiScreen.classList.remove("hidden");
 
+    // Start BGM
+    const bgm = byId("bgm");
+    if (bgm && bgm.paused) {
+        bgm.volume = 0.15; // Keeps it quiet in the background
+        bgm.play().catch(() => {
+            // Browsers block autoplay until the user clicks something. 
+            // Because they had to click "Play" to get here, it should work.
+        });
+    }
+
     applyModeLabels(mode);
     buildCardDealInterface();
 
@@ -1332,6 +1353,13 @@ async function animateOwnDeal(indices, cards, fast, ctx) {
 
         if (!slot || !card) continue;
 
+        playSFX("deal.mp3"); // (Or "deal.wav" if you saved it as a .wav)
+
+        // Wait 0.2s before the visual animation starts (skip on fast mode or reduced motion)
+        if (!fast && !reducedMotion) {
+            await wait(500, ctx);
+        }
+
         const sourceRect = deck.getBoundingClientRect();
         const targetRect = slot.getBoundingClientRect();
 
@@ -1390,6 +1418,7 @@ async function animateOwnDeal(indices, cards, fast, ctx) {
 
 // Discard, part 1: every card in the hand burns away.
 async function animateBurnHand(ctx) {
+    playSFX("burn.mp3");
     const reducedMotion = numeraReducedMotion();
     const slots = handSlots();
 
@@ -1456,6 +1485,8 @@ async function animateCardsPlayed(event, ctx) {
 
     const flyingCards = cards.map((card, i) => {
         let flyingCard;
+
+        playSFX("deal.mp3"); // <--- Change to "deal.wav" if that's how you saved it
 
         if (sourceSlots[i]) {
             flyingCard = sourceSlots[i].cloneNode(true);
@@ -1546,6 +1577,13 @@ async function handleMatchStart(event, ctx) {
     prepareNewMatch(ctx.state);
 }
 
+// Simple helper to play a quick sound effect
+function playSFX(filename) {
+    const audio = new Audio(`audio/${filename}`);
+    audio.volume = 0.4; 
+    audio.play().catch(() => {});
+}
+
 async function handleDeal(event, ctx) {
     // The opponent's cards are never sent, so there is nothing to show.
     if (event.seat !== "you" || !Array.isArray(event.cards)) return;
@@ -1586,6 +1624,11 @@ async function handleRoundEnd(event, ctx) {
 }
 
 async function handleFunctionResolved(event, ctx) {
+    if (event.symbol === "∞") {
+        playSFX("infinity.mp3"); // <--- Your new sound
+    } else {
+        playSFX("calc.wav");
+    }
     floatText(event.seat, event.symbol, "info");
     await wait(300, ctx);
 }
@@ -1594,16 +1637,24 @@ async function handleOperatorResolved(event, ctx) {
     // + and − are shown by their own "heal" / "damage" events.
     if (event.symbol !== "×" && event.symbol !== "÷") return;
 
+    if (event.symbol === "×") {
+        playSFX("buff.mp3");
+    } else if (event.symbol === "÷") {
+        playSFX("debuff.mp3");
+    }
+    
     floatText(event.seat, `${event.symbol} ${event.value}`, "info");
     await wait(300, ctx);
 }
 
 async function handleDivideByZero(event, ctx) {
+    playSFX("infinity.mp3"); // <--- Your new sound
     floatText(event.seat, "÷0 → ∞", "block");
     await wait(350, ctx);
 }
 
 async function handleDerivativeApplied(event, ctx) {
+    playSFX("debuff.mp3");
     floatText(event.seat, "NUMERALS → 0", "info");
     await wait(350, ctx);
 }
@@ -1615,7 +1666,9 @@ async function handleDamage(event, ctx) {
     if (event.blocked) {
         floatText(event.target, "BLOCKED", "block");
         pulseShields(event.target);
+        // Optional: You could add a "block.wav" here later!
     } else {
+        playSFX("hit.wav"); // <--- Play hit sound here
         floatText(event.target, `−${event.amount}`, "damage");
         hitShake(event.target);
     }
@@ -1624,6 +1677,15 @@ async function handleDamage(event, ctx) {
 }
 
 async function handleHeal(event, ctx) {
+    if (event.amount > 0) {
+        playSFX("heal.mp3");
+
+        // Wait 250ms so the sound lands before the visual heal
+        if (!numeraReducedMotion()) {
+            await wait(250, ctx);
+        }
+    }
+
     renderHealth(ctx.state);
 
     if (event.amount > 0) {
@@ -2275,6 +2337,12 @@ function showEndScreen(state) {
         state.winner === "you" ? "victory" :
         "defeat";
 
+    if (outcome === "victory") {
+        playSFX("win.mp3");
+    } else if (outcome === "defeat") {
+        playSFX("lose.mp3");
+    }
+
     // Fire the confetti on victory!
     if (outcome === "victory" && typeof confetti === "function") {
         confetti({
@@ -2394,6 +2462,13 @@ function endLocalSession() {
 function showNumeraModeSelect() {
     endLocalSession();
 
+    // Pause and reset BGM when returning to menu
+    const bgm = byId("bgm");
+    if (bgm) {
+        bgm.pause();
+        bgm.currentTime = 0;
+    }
+
     hideEndScreen();
     hideQuitConfirmation();
     hideRulesModalIfOpen();
@@ -2428,16 +2503,20 @@ function selectDifficulty(level) {
     const value = Number(level);
     if (![1, 2, 3].includes(value)) return;
 
+    playSFX("click.mp3");
     currentAIDifficulty = value;
 
     if (!difficultySelector) return;
 
-    difficultySelector.querySelectorAll(".difficulty-option").forEach(option => {
-        const isSelected = Number(option.dataset.difficulty) === value;
+    // Delay the visual update by 250ms so the mechanical click leads the animation
+    setTimeout(() => {
+        difficultySelector.querySelectorAll(".difficulty-option").forEach(option => {
+            const isSelected = Number(option.dataset.difficulty) === value;
 
-        option.classList.toggle("selected", isSelected);
-        option.setAttribute("aria-checked", isSelected ? "true" : "false");
-    });
+            option.classList.toggle("selected", isSelected);
+            option.setAttribute("aria-checked", isSelected ? "true" : "false");
+        });
+    }, 250);
 }
 
 function randomAIDifficulty() {
