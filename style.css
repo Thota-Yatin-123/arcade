@@ -1370,3 +1370,116 @@ body {
         margin-top: 10px;
     }
 }
+/* =====================================
+   FAVOURITE GAMES
+===================================== */
+
+.favourites-section {
+    margin-top: 50px;
+}
+
+/* The heart in the top-right corner of a card's art */
+.favourite-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #ffffff1f;
+    border-radius: 50%;
+    background: rgba(16, 18, 26, 0.6);
+    backdrop-filter: blur(4px);
+    color: #d6cdea;
+
+    opacity: 0;
+    transition:
+        opacity 0.25s ease,
+        transform 0.2s ease,
+        background 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
+}
+
+/* Smaller card art, smaller button */
+.recent-art .favourite-btn {
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+}
+
+.favourite-btn svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2;
+    fill: none;
+    display: block;
+    pointer-events: none;
+    transition: fill 0.2s ease, stroke 0.2s ease;
+}
+
+.recent-art .favourite-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Appears when its card is hovered or the button itself has keyboard focus */
+.game-card:hover .favourite-btn,
+.recent-card:hover .favourite-btn,
+.game-card:focus-within .favourite-btn,
+.recent-card:focus-within .favourite-btn,
+.favourite-btn:focus-visible {
+    opacity: 1;
+}
+
+.favourite-btn:hover {
+    transform: scale(1.12);
+    background: rgba(16, 18, 26, 0.85);
+    border-color: #ff6b8188;
+    color: #ff6b81;
+}
+
+.favourite-btn:active {
+    transform: scale(0.94);
+}
+
+.favourite-btn:focus-visible {
+    outline: 2px solid #b69aff;
+    outline-offset: 2px;
+}
+
+/* Favourited: filled pinkish-red, and faintly visible even without hover */
+.favourite-btn.is-fav {
+    opacity: 0.7;
+    border-color: #ff6b8166;
+    color: #ff6b81;
+}
+
+.favourite-btn.is-fav svg {
+    fill: #ff6b81;
+    stroke: #ff6b81;
+}
+
+.game-card:hover .favourite-btn.is-fav,
+.recent-card:hover .favourite-btn.is-fav,
+.game-card:focus-within .favourite-btn.is-fav,
+.recent-card:focus-within .favourite-btn.is-fav,
+.favourite-btn.is-fav:focus-visible {
+    opacity: 1;
+}
+
+/* Touch screens have no hover, so the heart is always shown there. */
+@media (hover: none) {
+    .favourite-btn { opacity: 0.85; }
+    .favourite-btn.is-fav { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .favourite-btn,
+    .favourite-btn svg { transition: none; }
+}

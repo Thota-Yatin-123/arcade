@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2310121a'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%23a786ff' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%23a786ff'/></svg>">
+
         <title>Arcade</title>
         <!-- Open Graph / Social Media -->
     <meta property="og:type" content="website">
@@ -137,6 +139,37 @@
                     No games played yet.
                     Visit the Games section to start playing!
                 </p>
+
+                <!-- FAVOURITE GAMES -->
+                <div class="favourites-section" id="favourites-section">
+
+                    <div class="section-heading">
+                        <div>
+                            <h2>Favourite Games</h2>
+                        </div>
+                    </div>
+
+                    <div class="recent-container">
+
+                        <div class="recent-track" id="favourites-track"></div>
+
+                        <button
+                            class="show-more-button hidden"
+                            aria-label="Show more favourite games"
+                            title="Show More"
+                        >
+                            <span class="arrow">→</span>
+                            <span class="show-more-label">Show More</span>
+                        </button>
+
+                    </div>
+
+                    <p class="empty-recent hidden" id="empty-favourites">
+                        No favourite games yet.
+                        Tap the heart on a game to pin it here!
+                    </p>
+
+                </div>
 
             </section>
 

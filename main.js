@@ -1,4 +1,4 @@
-    // =====================================
+// =====================================
     // ARCADE — HUB APPLICATION
     // =====================================
 
@@ -28,7 +28,6 @@
     const otherTitle = document.getElementById("other-title");
 
     const recentTrack = document.getElementById("recent-track");
-    const showMoreButton = document.getElementById("show-more-button");
     const emptyRecent = document.getElementById("empty-recent");
 
     const rulesModal = document.getElementById("rules-modal");
@@ -73,6 +72,113 @@
         saveRecentlyPlayed();
         renderRecentlyPlayed();
     }
+
+
+    // =====================================
+    // FAVOURITES STORAGE
+    // =====================================
+
+    const FAVOURITES_KEY = "favouriteGames";
+
+    function loadFavourites() {
+        try {
+            const saved = localStorage.getItem(FAVOURITES_KEY);
+            const parsed = saved ? JSON.parse(saved) : [];
+            if (!Array.isArray(parsed)) return [];
+
+            // Drop unknown games and duplicates.
+            return parsed.filter((id, i) => games[id] && parsed.indexOf(id) === i);
+        } catch (error) {
+            console.error("Could not load favourite games:", error);
+            return [];
+        }
+    }
+
+    let favouriteGames = loadFavourites();
+
+    function saveFavourites() {
+        try {
+            localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favouriteGames));
+        } catch (error) {
+            console.error("Could not save favourite games:", error);
+        }
+    }
+
+    function isFavourite(gameId) {
+        return favouriteGames.includes(gameId);
+    }
+
+    // Draws any new <i data-lucide="..."> placeholders as SVGs.
+    function drawIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === "function") {
+            window.lucide.createIcons();
+        }
+    }
+
+    function favouriteLabel(gameId) {
+        const name = games[gameId].name;
+        return isFavourite(gameId)
+            ? `Remove ${name} from favourites`
+            : `Add ${name} to favourites`;
+    }
+
+    // The heart button that sits in the top-right of a card's art.
+    function favouriteButtonHTML(gameId) {
+        const fav = isFavourite(gameId);
+
+        return `
+            <button
+                type="button"
+                class="favourite-btn${fav ? " is-fav" : ""}"
+                data-game-id="${gameId}"
+                aria-pressed="${fav}"
+                aria-label="${favouriteLabel(gameId)}"
+                title="${favouriteLabel(gameId)}"
+            ><i data-lucide="heart"></i></button>
+        `;
+    }
+
+    // Updates every heart already on the page, without rebuilding the cards
+    // (rebuilding would replay the entrance animation and reset scrolling).
+    function refreshFavouriteButtons() {
+        document.querySelectorAll(".favourite-btn").forEach(button => {
+            const gameId = button.dataset.gameId;
+            if (!games[gameId]) return;
+
+            const fav = isFavourite(gameId);
+
+            button.classList.toggle("is-fav", fav);
+            button.setAttribute("aria-pressed", String(fav));
+            button.setAttribute("aria-label", favouriteLabel(gameId));
+            button.title = favouriteLabel(gameId);
+        });
+    }
+
+    function toggleFavourite(gameId) {
+        if (!games[gameId]) return;
+
+        if (isFavourite(gameId)) {
+            favouriteGames = favouriteGames.filter(id => id !== gameId);
+        } else {
+            favouriteGames.push(gameId);
+        }
+
+        saveFavourites();
+        refreshFavouriteButtons();
+        renderFavourites();
+    }
+
+    // One listener for every heart, present and future. It runs in the
+    // CAPTURE phase on purpose: the recent cards launch the game from their
+    // own click listener, and a normal (bubbling) document listener would
+    // only hear the click after that had already fired.
+    document.addEventListener("click", event => {
+        const button = event.target.closest(".favourite-btn");
+        if (!button) return;
+
+        event.stopPropagation();
+        toggleFavourite(button.dataset.gameId);
+    }, true);
 
 
     // =====================================
@@ -133,22 +239,27 @@
     // =====================================
 
     const gameGrid = document.getElementById("game-grid");
+    const favouritesTrack = document.getElementById("favourites-track");
+    const emptyFavourites = document.getElementById("empty-favourites");
 
-    function renderGameLibrary() {
-        gameGrid.innerHTML = "";
+    // Builds one library card. Used by the Games page and by the Home
+    // page's Favourite Games, so both look and behave the same.
+    function createGameCard(gameId, index, animate) {
+            const game = games[gameId];
 
-        // Add `index` to the loop parameters
-        Object.entries(games).forEach(([gameId, game], index) => {
             const card = document.createElement("article");
             card.className = "game-card";
 
             // Add the stagger animation
-            card.style.opacity = "0"; // Start invisible
-            card.style.animation = `cardFadeIn 0.5s ease forwards`;
-            card.style.animationDelay = `${index * 0.15}s`; // 0.15s delay per card
+            if (animate) {
+                card.style.opacity = "0"; // Start invisible
+                card.style.animation = `cardFadeIn 0.5s ease forwards`;
+                card.style.animationDelay = `${index * 0.15}s`; // 0.15s delay per card
+            }
 
             card.innerHTML = `
                 <div class="game-art">
+                    ${favouriteButtonHTML(gameId)}
                     <div class="math-symbol symbol-one">+</div>
                     <div class="math-symbol symbol-two">×</div>
                     <div class="math-symbol symbol-three">÷</div>
@@ -193,38 +304,50 @@
                 openRules
             );
 
-            gameGrid.appendChild(card);
+            return card;
+    }
+
+    function renderGameLibrary() {
+        gameGrid.innerHTML = "";
+
+        Object.keys(games).forEach((gameId, index) => {
+            gameGrid.appendChild(createGameCard(gameId, index, true));
         });
+
+        drawIcons();
     }
 
 
     // =====================================
-    // RECENTLY PLAYED DISPLAY
+    // HOME PAGE SECTIONS
     // =====================================
+    //
+    // Every section on the Home page (Recently Played, Favourite Games, and
+    // any added later) shows its games as the same compact card: click it to
+    // launch the game, no expanding Play / Rules buttons. Those belong to the
+    // Games page only (createGameCard above).
+    //
+    // To add a new Home section:
+    //   1. In index.html, copy the "Favourite Games" block: a .recent-container
+    //      holding a .recent-track and a .show-more-button, plus an empty-state
+    //      paragraph.
+    //   2. Give it an array of game ids and call:
+    //          renderHomeSection(track, emptyElement, ids)
+    //      The scroll arrow and the hearts are handled for you.
 
-    function renderRecentlyPlayed() {
-        recentTrack.innerHTML = "";
+    // The compact card shared by every Home section.
+    function createCompactCard(gameId) {
+        const game = games[gameId];
 
-        if (recentlyPlayed.length === 0) {
-            emptyRecent.classList.remove("hidden");
-            showMoreButton.classList.add("hidden");
-            return;
-        }
+        const card = document.createElement("article");
+        card.className = "recent-card";
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", `Play ${game.name}`);
 
-        emptyRecent.classList.add("hidden");
-
-        recentlyPlayed.forEach(gameId => {
-            const game = games[gameId];
-            if (!game) return;
-
-            const card = document.createElement("article");
-            card.className = "recent-card";
-            card.tabIndex = 0;
-            card.setAttribute("role", "button");
-            card.setAttribute("aria-label", `Play ${game.name}`);
-
-            card.innerHTML = `
-                <div class="recent-art">
+        card.innerHTML = `
+            <div class="recent-art">
+                ${favouriteButtonHTML(gameId)}
                 <div class="math-symbol symbol-one">+</div>
                 <div class="math-symbol symbol-two">×</div>
                 <div class="math-symbol symbol-three">÷</div>
@@ -238,56 +361,95 @@
                 </p>
             </div>
 
-                <div class="recent-details">
-                    <h3>${game.name}</h3>
-                    <p>${game.description}</p>
-                </div>
-            `;
+            <div class="recent-details">
+                <h3>${game.name}</h3>
+                <p>${game.description}</p>
+            </div>
+        `;
 
-            card.addEventListener("click", () => {
-                launchGame(gameId);
-            });
-
-            card.addEventListener("keydown", event => {
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    launchGame(gameId);
-                }
-            });
-
-            recentTrack.appendChild(card);
+        card.addEventListener("click", () => {
+            launchGame(gameId);
         });
 
-        recentTrack.scrollLeft = 0;
+        card.addEventListener("keydown", event => {
+            // Enter / Space on the heart is for the heart, not the card.
+            if (event.target.closest(".favourite-btn")) return;
+
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                launchGame(gameId);
+            }
+        });
+
+        return card;
+    }
+
+    // Fills one section's track with compact cards and shows its empty state
+    // when there is nothing to show. `keepScroll` leaves the row where the
+    // player had scrolled it (used when a heart is toggled).
+    function renderHomeSection(track, emptyElement, gameIds, keepScroll = false) {
+        const scrollLeft = track.scrollLeft;
+        const ids = gameIds.filter(id => games[id]);
+
+        track.innerHTML = "";
+        emptyElement.classList.toggle("hidden", ids.length > 0);
+
+        ids.forEach(gameId => {
+            track.appendChild(createCompactCard(gameId));
+        });
+
+        drawIcons();
+
+        track.scrollLeft = keepScroll ? scrollLeft : 0;
         updateShowMoreButton();
+    }
+
+    function renderRecentlyPlayed() {
+        renderHomeSection(recentTrack, emptyRecent, recentlyPlayed);
+    }
+
+    function renderFavourites() {
+        renderHomeSection(favouritesTrack, emptyFavourites, favouriteGames, true);
     }
 
 
     // =====================================
     // SHOW MORE / HORIZONTAL SCROLLING
     // =====================================
+    //
+    // Works for every .recent-container on the page, so a new Home section
+    // needs no extra code.
 
     function updateShowMoreButton() {
         requestAnimationFrame(() => {
-            const hasOverflow =
-                recentTrack.scrollWidth > recentTrack.clientWidth + 2;
+            document.querySelectorAll(".recent-container").forEach(container => {
+                const track = container.querySelector(".recent-track");
+                const button = container.querySelector(".show-more-button");
+                if (!track || !button) return;
 
-            showMoreButton.classList.toggle("hidden", !hasOverflow);
+                const hasOverflow = track.scrollWidth > track.clientWidth + 2;
+
+                button.classList.toggle("hidden", !hasOverflow);
+            });
         });
     }
 
-    showMoreButton.addEventListener("click", () => {
-        const scrollAmount = recentTrack.clientWidth * 0.8;
+    document.querySelectorAll(".recent-container .show-more-button").forEach(button => {
+        button.addEventListener("click", () => {
+            const track = button.closest(".recent-container").querySelector(".recent-track");
 
-        const atEnd =
-            recentTrack.scrollLeft + recentTrack.clientWidth
-            >= recentTrack.scrollWidth - 5;
+            const scrollAmount = track.clientWidth * 0.8;
 
-        if (atEnd) {
-            recentTrack.scrollTo({ left: 0, behavior: "smooth" });
-        } else {
-            recentTrack.scrollBy({ left: scrollAmount, behavior: "smooth" });
-        }
+            const atEnd =
+                track.scrollLeft + track.clientWidth
+                >= track.scrollWidth - 5;
+
+            if (atEnd) {
+                track.scrollTo({ left: 0, behavior: "smooth" });
+            } else {
+                track.scrollBy({ left: scrollAmount, behavior: "smooth" });
+            }
+        });
     });
 
     window.addEventListener("resize", updateShowMoreButton);
@@ -381,6 +543,7 @@
 
     renderGameLibrary();
     renderRecentlyPlayed();
+    renderFavourites();
     showPage("Home");
     initRulesTabs();
 
