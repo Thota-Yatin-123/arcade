@@ -416,14 +416,21 @@
                         <span class="tag game-tag">Numera</span>
                     </div>
                     <ul>
-                        <li><strong>AI Refactor:</strong> Moved all AI logic to the server, introducing three distinct personalities: ALPHA, BETA, and GAMMA.</li>
-                        <li><strong>Difficulty:</strong> Added a 3-tier AI difficulty system (Easy, Normal, Hard). Hard mode simulates exact damage before making a move.</li>
-                        <li><strong>UI:</strong> Added a new AI Select screen with a 3-column layout, dynamic lore, and a "Random" opponent button.</li>
-                        <li><strong>UI:</strong> The end screen now offers "Play Again" (same AI) or "Random AI" (new opponent).</li>
-                        <li><strong>UI:</strong> The battle screen now shows the AI's name, difficulty color, and a robot avatar.</li>
-                        <li><strong>QoL:</strong> Added a live server ping monitor and unseen-changelog indicator to the sidebar.</li>
-                        <li><strong>QoL:</strong> Disabled the right-click context menu across the entire Arcade and Numera game.</li>
-                        <li><strong>Fixed:</strong> Guest opening deal animation now waits for the DOM to paint before flying cards.</li>
+                        <li>
+                            <strong>Major System Overhaul:</strong> Moved all AI logic to the server, introducing three distinct personalities (ALPHA, BETA, GAMMA) and a 3-tier difficulty system. Hard mode now simulates exact damage before making a move.
+                        </li>
+                        <li>
+                            <strong>Multiplayer Quick Chat:</strong> Added a radial emote menu—click the central deck to fan out 8 mini-cards featuring math-themed puns (Q.E.D., NaN, ÷0, φ, etc.). Each emote has its own personality animation and a 2.5s cooldown.
+                        </li>
+                        <li>
+                            <strong>UI & Visuals:</strong> Added a brand new AI Select screen with dynamic lore and a random opponent button. The battle HUD now features robot avatars, custom AI names, and color-coded difficulty labels. The end screen also received a "Random AI" option. Multiplayer opponents now display a human icon with red enemy styling.
+                        </li>
+                        <li>
+                            <strong>Quality of Life (QoL):</strong> Added a live server ping monitor and unseen-changelog indicator to the sidebar. The right-click context menu is disabled across the entire Arcade. Pressing Escape now correctly closes menus, modals, and the disconnect overlay. The discard pile shows a faded state when disabled, and a toast fires if the server takes too long to respond. The changelog is now a fixed-height panel with a custom scrollbar and grouped release notes.
+                        </li>
+                        <li>
+                            <strong>Bug Fixes:</strong> Resolved an issue where the guest's opening deal animation would snap into place instead of flying from the deck.
+                        </li>
                     </ul>
                 </div>
 
@@ -438,12 +445,15 @@
                         <span class="tag game-tag">Numera</span>
                     </div>
                     <ul>
-                        <li><strong>Refactor:</strong> Numera is now entirely Server-Authoritative.</li>
-                        <li><strong>Removed:</strong> All client-side cheating and state desync bugs.</li>
-                        <li><strong>Added:</strong> Game version tracking & changelog system.</li>
-                        <li><strong>UI:</strong> Added splash screen boot animation and staggered card loading.</li>
-                        <li><strong>UI:</strong> Added status effect tooltips on hover.</li>
-                        <li><strong>UI:</strong> Added victory confetti on match win.</li>
+                        <li>
+                            <strong>Major System Overhaul:</strong> Numera is now entirely Server-Authoritative. Removed all client-side state desync bugs and cheating vulnerabilities.
+                        </li>
+                        <li>
+                            <strong>UI & Visuals:</strong> Added a splash screen boot animation, staggered card loading, status effect tooltips on hover, and victory confetti.
+                        </li>
+                        <li>
+                            <strong>Quality of Life (QoL):</strong> Added game version tracking and the system changelog.
+                        </li>
                     </ul>
                 </div>
 
@@ -458,9 +468,12 @@
                         <span class="tag game-tag">Numera</span>
                     </div>
                     <ul>
-                        <li><strong>Added:</strong> Multiplayer matchmaking via room codes.</li>
-                        <li><strong>Added:</strong> Node.js relay server and Socket.IO integration.</li>
-                        <li><strong>Fixed:</strong> Guest card dealing and animation sync.</li>
+                        <li>
+                            <strong>Multiplayer & Networking:</strong> Added Node.js relay server, Socket.IO integration, and multiplayer matchmaking via room codes.
+                        </li>
+                        <li>
+                            <strong>Bug Fixes:</strong> Resolved guest card dealing and animation sync issues.
+                        </li>
                     </ul>
                 </div>
 
