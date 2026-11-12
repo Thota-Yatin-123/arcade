@@ -2,10 +2,14 @@
 // NUMERA — SOCKETS (ROOMS, MATCHMAKING, AI DRIVER)
 // =====================================
 //
-// Everything network-facing for Numera, mounted on its own Socket.IO
-// namespace ("/numera") so other games can run beside it on one server.
+// Everything network-facing for Numera, on its own Socket.IO namespace
+// ("/numera") so other games can run beside it on one server.
 //
-//     require("./Numera/server/numera-sockets")(io);
+// This file follows the Arcade Game Module Interface: it exports
+//     { id, name, namespace, init(gameIo) }
+// and the root server.js loads it from its list of games, creates the
+// namespace, and calls init() with it. Nothing here touches Express or
+// the other games.
 //
 // The game rules live in numera-engine.js. This file owns rooms, timers,
 // the server-side AI and the per-player (redacted) views. The server is
@@ -54,6 +58,21 @@ const NAMESPACE = "/numera";
 
 // Emotes closer together than this are dropped (clients wait 2.5 s).
 const EMOTE_MIN_GAP_MS = 2000;
+
+
+// =====================================
+// GAME MODULE INTERFACE
+// =====================================
+//
+// What the root server reads. `init` is a function declaration below, so
+// it is hoisted and safe to reference here.
+
+module.exports = {
+    id: "numera",               // unique id
+    name: "Numera",             // display name
+    namespace: NAMESPACE,       // Socket.IO namespace
+    init                        // init(gameIo): all connection / room logic
+};
 
 
 // =====================================
@@ -144,12 +163,12 @@ function applyAction(game, seat, action) {
 
 
 // =====================================
-// MOUNT
+// INIT (called once by the root server)
 // =====================================
+//
+// `gameIo` is this game's namespace, already created by the root server.
 
-module.exports = (io) => {
-    const numeraIo = io.of(NAMESPACE);
-
+function init(gameIo) {
     const rooms = new Map(); // code → Room
 
 
@@ -184,9 +203,9 @@ module.exports = (io) => {
         room.sockets.forEach(id => {
             if (!id || id === socket.id) return;
 
-            numeraIo.to(id).emit(notifyEvent);
+            gameIo.to(id).emit(notifyEvent);
 
-            const other = numeraIo.sockets.get(id);
+            const other = gameIo.sockets.get(id);
             if (other) {
                 other.data.roomCode = null;
                 other.leave(code);
@@ -211,7 +230,7 @@ module.exports = (io) => {
         room.sockets.forEach((socketId, seat) => {
             if (!socketId) return;
 
-            numeraIo.to(socketId).emit("game-update", {
+            gameIo.to(socketId).emit("game-update", {
                 seq,
                 events: events.map(event => redactEvent(event, seat)),
                 state: game.viewFor(seat)
@@ -327,7 +346,7 @@ module.exports = (io) => {
     // SOCKET.IO
     // =====================================
 
-    numeraIo.on("connection", (socket) => {
+    gameIo.on("connection", (socket) => {
         console.log("[+]", socket.id);
 
         socket.on("create-room", () => {
@@ -366,7 +385,7 @@ module.exports = (io) => {
             socket.data.roomCode = code;
 
             socket.emit("room-joined", { code });
-            numeraIo.to(room.sockets[0]).emit("peer-joined");
+            gameIo.to(room.sockets[0]).emit("peer-joined");
             console.log("[room]", code, "joined by", socket.id);
         });
 
@@ -448,7 +467,7 @@ module.exports = (io) => {
             }
 
             const other = room.sockets[1 - seat];
-            if (other) numeraIo.to(other).emit("rematch-requested");
+            if (other) gameIo.to(other).emit("rematch-requested");
         });
 
         // Quick emotes: relayed to the other player in the room, nothing more.
@@ -479,6 +498,4 @@ module.exports = (io) => {
             leaveRoom(socket, "peer-disconnect");
         });
     });
-
-    console.log("[numera] namespace", NAMESPACE, "ready");
-};
+}

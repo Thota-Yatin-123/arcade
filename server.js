@@ -10,19 +10,33 @@
 //   arcade/
 //   ├── server.js                      ← this file
 //   ├── package.json
-//   └── Numera/server/
+//   ├── public/                        everything the browser may download
+//   │   ├── index.html, style.css, main.js   (the hub)
+//   │   └── Numera/ numera.html, numera.css, numera.js, ...
+//   └── Numera/server/                 never served
 //       ├── numera-engine.js           game rules (pure)
-//       ├── numera-sockets.js          rooms + AI driver, namespace "/numera"
+//       ├── numera-sockets.js          Game Module: rooms + AI driver
 //       └── ai-engine.js (+ personalities)
 //
-// To add a game: create <Game>/server/<game>-sockets.js exporting
-// `(io) => { const gameIo = io.of("/<game>"); ... }`, then mount it below.
+// GAME MODULE INTERFACE
+// Every game's server file exports:
+//
+//     module.exports = {
+//         id: "game2",              // unique short id
+//         name: "Game 2",           // display name
+//         namespace: "/game2",      // unique Socket.IO namespace
+//         init: (gameIo) => { ... } // all of the game's realtime logic
+//     };
+//
+// To add a game: create <Game>/server/<game>-sockets.js like that, then add
+// one require() line to `gameModules` below.
 //
 // =====================================
 
 "use strict";
 
 const express = require("express");
+const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { Server } = require("socket.io");
@@ -32,14 +46,15 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, "public");
 
 
 // =====================================
 // STATIC FILES
 // =====================================
 
-// The site is served straight from this folder, so server code and
-// dependency files must not be downloadable from it:
+// Only the `public` folder is served, but server code must never be
+// downloadable even if it ends up in there by mistake:
 //   /server.js, /package.json, /package-lock.json, /node_modules/...
 //   /<Game>/server/...   (engine, AI personalities, sockets)
 const PRIVATE_PATHS = [
@@ -73,20 +88,74 @@ app.use((req, res, next) => {
 });
 
 // 2. STATIC FILE SERVING: Only runs if the security check above passed.
-//    Now serving from a dedicated `public` folder is safer.
-app.use(express.static(path.join(__dirname, 'public'))); // See note below
+//    Served from the dedicated `public` folder (see the layout at the top).
+//    If this folder is missing every page would 404, so say so loudly.
+if (!fs.existsSync(PUBLIC_DIR)) {
+    console.warn(`[arcade] WARNING: ${PUBLIC_DIR} does not exist, so no pages can be served.`);
+    console.warn("[arcade] Put index.html, style.css, main.js and each game's client files in it.");
+}
+app.use(express.static(PUBLIC_DIR));
 
 // 3. API ROUTES
 app.get("/health", (_req, res) => res.send("ok"));
 
-console.log("Serving static files from:", path.join(__dirname, 'public'));
+console.log("Serving static files from:", PUBLIC_DIR);
 
 
 // =====================================
-// GAMES (one Socket.IO namespace each)
+// GAMES (Dynamic Loading)
 // =====================================
 
-require("./Numera/server/numera-sockets")(io);
+const gameModules = [
+    require("./Numera/server/numera-sockets")
+    // Future games go here: require("./Game2/server/game2-sockets")
+];
+
+// A broken module should stop the server at startup with a clear message,
+// not surface later as a game that silently never connects.
+const seenIds = new Set();
+const seenNamespaces = new Set();
+
+gameModules.forEach((game, index) => {
+    const label = `gameModules[${index}]`;
+
+    if (!game || typeof game !== "object") {
+        throw new Error(`[arcade] ${label} did not export a game module object.`);
+    }
+    for (const key of ["id", "name", "namespace"]) {
+        if (typeof game[key] !== "string" || game[key].trim() === "") {
+            throw new Error(`[arcade] ${label} is missing a non-empty string "${key}".`);
+        }
+    }
+    if (!game.namespace.startsWith("/") || game.namespace === "/") {
+        throw new Error(`[arcade] ${label} namespace "${game.namespace}" must start with "/" and not be "/" itself.`);
+    }
+    if (typeof game.init !== "function") {
+        throw new Error(`[arcade] ${label} (${game.id}) must export an init(gameIo) function.`);
+    }
+    if (seenIds.has(game.id)) {
+        throw new Error(`[arcade] Duplicate game id "${game.id}".`);
+    }
+    if (seenNamespaces.has(game.namespace)) {
+        throw new Error(`[arcade] Duplicate namespace "${game.namespace}".`);
+    }
+    seenIds.add(game.id);
+    seenNamespaces.add(game.namespace);
+});
+
+gameModules.forEach((game) => {
+    const gameIo = io.of(game.namespace);
+
+    // Global connection logging (can be expanded for cross-game features later)
+    gameIo.on("connection", (socket) => {
+        console.log(`[${game.id}] Player connected:`, socket.id);
+    });
+
+    // Initialize the game's specific logic
+    game.init(gameIo);
+
+    console.log(`[arcade] Mounted game: ${game.name} on namespace ${game.namespace}`);
+});
 
 
 // =====================================
