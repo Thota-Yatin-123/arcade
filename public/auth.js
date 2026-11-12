@@ -366,6 +366,7 @@ document.querySelectorAll(".admin-tab").forEach(tab => {
 });
 
 // Load Bugs (Admin)
+// Load Bugs (Admin)
 async function loadBugReports() {
     const list = document.getElementById("admin-bug-list");
     if (!list) return;
@@ -383,41 +384,88 @@ async function loadBugReports() {
 
     const esc = (str) => String(str).replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-    list.innerHTML = data.map(bug => `
+    list.innerHTML = data.map(bug => {
+        let statusLabel = "PENDING TRIAGE";
+        let statusClass = "status-pending";
+        let actionButtons = `
+            <div style="display: flex; gap: 8px;">
+                <button class="admin-icon-btn valid" title="Valid Report" onclick="triageBug('${bug.id}', true)"><i data-lucide="check"></i></button>
+                <button class="admin-icon-btn invalid" title="Invalid Report" onclick="triageBug('${bug.id}', false)"><i data-lucide="x"></i></button>
+            </div>
+        `;
+
+        if (bug.status === "invalid") {
+            statusLabel = "INVALID";
+            statusClass = "status-invalid";
+            actionButtons = "";
+        } else if (bug.status === "in_progress") {
+            statusLabel = "IN PROGRESS";
+            statusClass = "status-progress";
+            actionButtons = `<button class="admin-action-btn btn-unban" onclick="closeBugReport('${bug.id}')">MARK RESOLVED</button>`;
+        } else if (bug.status === "resolved") {
+            statusLabel = "RESOLVED";
+            statusClass = "status-closed";
+            actionButtons = "";
+        }
+
+        return `
         <div class="admin-card" style="align-items: flex-start;">
             <div class="admin-card-info" style="flex: 1;">
                 <h4>${bug.username || 'Anonymous'} <span style="color:#777e95">· ${new Date(bug.created_at).toLocaleDateString()}</span></h4>
                 <div style="display: flex; gap: 8px; margin-top: 5px;">
                     <span class="tag hub-tag">${bug.type.toUpperCase()}</span>
-                    <span class="tag ${bug.is_resolved ? 'status-closed' : 'status-open'}">
-                        ${bug.is_resolved ? 'RESOLVED' : 'OPEN'}
-                    </span>
+                    <span class="tag ${statusClass}">${statusLabel}</span>
                 </div>
                 <p style="margin-top:10px; line-height:1.5;">${esc(bug.description)}</p>
                 ${bug.admin_reply ? `<div class="admin-reply-box">"${esc(bug.admin_reply)}"</div>` : ''}
             </div>
-            ${!bug.is_resolved ? `
-                <button class="admin-action-btn btn-ban" onclick="closeBugReport('${bug.id}')">CLOSE & REPLY</button>
-            ` : ''}
+            ${actionButtons}
         </div>
-    `).join("");
+    `}).join("");
+    
+    if (window.lucide) window.lucide.createIcons();
 }
 
 // Global function for the Admin to close a bug
+// Admin marks the bug as Valid or Invalid
+window.triageBug = async function(bugId, isValid) {
+    let updateData = {};
+    
+    if (isValid) {
+        updateData = { status: "in_progress" };
+    } else {
+        updateData = { 
+            status: "invalid", 
+            is_resolved: true,
+            admin_reply: "Thank you for your report. We reviewed it, but unfortunately we could not verify or reproduce the issue at this time."
+        };
+    }
+
+    const { error } = await supabaseClient
+        .from("bug_reports")
+        .update(updateData)
+        .eq("id", bugId);
+
+    if (error) alert("Failed to update report: " + error.message);
+    else loadBugReports();
+};
+
+// Admin marks a valid bug as Resolved
 window.closeBugReport = async function(bugId) {
-    const reply = prompt("Enter a thank you message to send to the player:");
+    const reply = prompt("Enter a resolution message to send to the player:");
     if (reply === null) return; // User cancelled
 
     const { error } = await supabaseClient
         .from("bug_reports")
-        .update({ is_resolved: true, admin_reply: reply })
+        .update({ 
+            status: "resolved", 
+            is_resolved: true,
+            admin_reply: reply
+        })
         .eq("id", bugId);
 
-    if (error) {
-        alert("Failed to close bug: " + error.message);
-    } else {
-        loadBugReports(); // Refresh list
-    }
+    if (error) alert("Failed to close bug: " + error.message);
+    else loadBugReports();
 };
 
 // Load Players
@@ -560,23 +608,36 @@ async function loadMyReports() {
 
     const esc = (str) => String(str).replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-    list.innerHTML = data.map(bug => `
+    list.innerHTML = data.map(bug => {
+        let statusLabel = "PENDING REVIEW";
+        let statusClass = "status-pending";
+
+        if (bug.status === "invalid") {
+            statusLabel = "INVALID";
+            statusClass = "status-invalid";
+        } else if (bug.status === "in_progress") {
+            statusLabel = "IN PROGRESS";
+            statusClass = "status-progress";
+        } else if (bug.status === "resolved") {
+            statusLabel = "RESOLVED";
+            statusClass = "status-closed";
+        }
+
+        return `
         <div class="admin-card" style="align-items: flex-start;">
             <div class="admin-card-info" style="width: 100%;">
                 <h4>${new Date(bug.created_at).toLocaleDateString()}</h4>
                 <div style="display: flex; gap: 8px; margin-top: 5px;">
                     <span class="tag hub-tag">${bug.type.toUpperCase()}</span>
-                    <span class="tag ${bug.is_resolved ? 'status-closed' : 'status-open'}">
-                        ${bug.is_resolved ? 'RESOLVED' : 'PENDING REVIEW'}
-                    </span>
+                    <span class="tag ${statusClass}">${statusLabel}</span>
                 </div>
                 <p style="margin-top:10px; line-height:1.5;">${esc(bug.description)}</p>
                 ${bug.admin_reply ? `
-                    <div class="admin-reply-box" style="border-left-color: #5ac47a;">
+                    <div class="admin-reply-box" style="border-left-color: ${bug.status === 'invalid' ? '#ff4757' : '#5ac47a'};">
                         <strong>Admin Reply:</strong> "${esc(bug.admin_reply)}"
                     </div>
                 ` : ''}
             </div>
         </div>
-    `).join("");
+    `}).join("");
 }

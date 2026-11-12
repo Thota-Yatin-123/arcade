@@ -2053,3 +2053,43 @@ body.light-theme .sidebar {
     box-shadow: 0 0 8px #ff4757;
     animation: pulse-notification 2s infinite;
 }
+
+/* =====================================
+   NEW STATUS TAGS
+===================================== */
+.status-pending {
+    background: rgba(245, 199, 107, 0.15);
+    color: #f5c76b;
+    border: 1px solid #f5c76b;
+}
+
+.status-invalid {
+    background: rgba(255, 71, 87, 0.15);
+    color: #ff4757;
+    border: 1px solid #ff4757;
+}
+
+.status-progress {
+    background: rgba(117, 197, 223, 0.15);
+    color: #75c5df;
+    border: 1px solid #75c5df;
+}
+
+/* Icon buttons for Admin */
+.admin-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    border: 1px solid #343449;
+    background: #141622;
+    color: white;
+    transition: 0.2s;
+}
+
+.admin-icon-btn:hover { background: #29263b; }
+.admin-icon-btn.valid:hover { border-color: #5ac47a; color: #5ac47a; }
+.admin-icon-btn.invalid:hover { border-color: #ff4757; color: #ff4757; }
