@@ -44,6 +44,32 @@ const { Server } = require("socket.io");
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+const jwt = require("jsonwebtoken");
+
+// PASTE YOUR LEGACY JWT SECRET HERE
+const SUPABASE_JWT_SECRET = "HTI9ZZHYn9bdGc2hyiU8TQtWY4kmcWouI9eBHZv3rlWAPWQdmOewiS7guHwrBS2l63BEFCNZbSTC0u7pXrXJ0w==";
+
+// SECURE SOCKET CONNECTION
+io.use((socket, next) => {
+    const token = socket.handshake.auth.token;
+    
+    // Allow connection if no token (for guests playing AI)
+    if (!token) {
+        return next(); 
+    }
+
+    // Verify the Supabase token
+    jwt.verify(token, SUPABASE_JWT_SECRET, (err, decoded) => {
+        if (err) {
+            console.log("Invalid token:", err.message);
+            return next(new Error("Invalid token."));
+        }
+        
+        // Attach the user's ID to the socket
+        socket.data.userId = decoded.sub; 
+        next();
+    });
+});
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");

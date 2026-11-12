@@ -1539,3 +1539,517 @@ body {
     .favourite-btn,
     .favourite-btn svg { transition: none; }
 }
+
+/* =====================================
+   AUTH MODAL (Login / Signup)
+===================================== */
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.auth-form input {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #343449;
+    border-radius: 7px;
+    background: #141622;
+    color: white;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-form input:focus {
+    border-color: #a786ff;
+    box-shadow: 0 0 10px rgba(167, 134, 255, 0.2);
+}
+
+.auth-form input::placeholder {
+    color: #626b7d;
+}
+
+.auth-form button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.auth-toggle {
+    text-align: center;
+    margin-top: 15px;
+    font-size: 12px;
+    color: #9299ad;
+}
+
+.auth-toggle a {
+    color: #b89aff;
+    text-decoration: underline;
+    margin-left: 5px;
+    transition: color 0.2s ease;
+}
+
+.auth-toggle a:hover {
+    color: white;
+}
+
+/* Messages (Errors are red by default, success is green) */
+.auth-message {
+    color: #ff6b81;
+    font-size: 12px;
+    margin-top: 15px;
+    text-align: center;
+    min-height: 15px;
+}
+
+.auth-success {
+    color: #5ac47a;
+}
+
+/* Check Your Email State */
+.auth-verify-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.auth-verify-icon svg {
+    width: 56px;
+    height: 56px;
+}
+
+.auth-verify-state h3 {
+    margin: 0;
+    letter-spacing: 1px;
+}
+
+.auth-verify-state p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9299ad;
+}
+
+.auth-verify-email {
+    color: #c4aaff;
+    font-weight: bold;
+    word-break: break-all;
+}
+
+/* Full width button inside the verify state */
+.auth-verify-state .play-button {
+    flex: none;
+    width: 100%;
+    margin-top: 5px;
+}
+
+/* =====================================
+   PROFILE DROPDOWN
+===================================== */
+
+.profile-container {
+    position: relative;
+}
+
+.profile-dropdown {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: 220px;
+    background: #1b1e2c;
+    border: 1px solid #45405e;
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    z-index: 1000;
+    text-align: left;
+    animation: dropdown-fade 0.2s ease;
+}
+
+.dropdown-title {
+    color: #c4aaff;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.dropdown-filler {
+    color: #9299ad;
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+}
+
+.dropdown-profile-btn,
+.dropdown-settings-btn,
+.dropdown-logout-btn {
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: 0.2s ease;
+    
+    /* Flexbox to push the icon to the right */
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Style the Lucide SVGs */
+.dropdown-profile-btn svg,
+.dropdown-settings-btn svg,
+.dropdown-logout-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2;
+    opacity: 0.7;
+    transition: opacity 0.2s ease;
+}
+
+/* Make the icon fully opaque on hover */
+.dropdown-profile-btn:hover svg,
+.dropdown-settings-btn:hover svg,
+.dropdown-logout-btn:hover svg {
+    opacity: 1;
+}
+
+/* Profile Button */
+.dropdown-profile-btn {
+    color: #c4aaff;
+    margin-bottom: 4px;
+}
+
+.dropdown-profile-btn:hover {
+    background: rgba(167, 134, 255, 0.15);
+    color: white;
+}
+
+/* Settings Button */
+.dropdown-settings-btn {
+    color: #9299ad; /* Neutral color until hovered */
+    margin-bottom: 12px; /* Extra space before the logout button */
+}
+
+.dropdown-settings-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: white;
+}
+
+/* Logout Button */
+.dropdown-logout-btn {
+    color: #ff6b81;
+}
+
+.dropdown-logout-btn:hover {
+    background: rgba(255, 71, 87, 0.15);
+    color: #ff4757;
+}
+
+/* =====================================
+   TOPBAR ACTIONS & THEME TOGGLE
+===================================== */
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.theme-toggle {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #191b2b;
+    border: 1px solid #39334f;
+    border-radius: 50%;
+    color: #a99bc7;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.theme-toggle:hover {
+    background: #29243e;
+    border-color: #a786ff;
+    color: white;
+    box-shadow: 0 0 12px rgba(167, 134, 255, 0.2);
+}
+
+.theme-toggle svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2;
+}
+
+/* =====================================
+   DROPDOWN USER HEADER
+===================================== */
+
+.dropdown-user-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #343449;
+}
+
+.dropdown-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #30264b;
+    color: #c4aaff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 800;
+    border: 1px solid #a786ff;
+    box-shadow: 0 0 10px rgba(167, 134, 255, 0.2);
+    flex-shrink: 0;
+}
+
+.dropdown-user-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0; /* Crucial for text truncation inside flexbox */
+}
+
+.dropdown-username {
+    color: #f3f1fa;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+}
+
+.dropdown-email {
+    color: #9299ad;
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis; /* Adds "..." to long emails */
+}
+
+/* Base Light Theme (Placeholder for future expansion) */
+body.light-theme {
+    background: #f3f1fa;
+    color: #10121a;
+}
+body.light-theme .sidebar {
+    background: #ffffff;
+    border-right: 1px solid #d1d5db;
+}
+
+/* =====================================
+   BUG REPORT MODAL
+===================================== */
+
+#bug-form select,
+#bug-form textarea {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #343449;
+    border-radius: 7px;
+    background: #141622;
+    color: white;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#bug-form select:focus,
+#bug-form textarea:focus {
+    border-color: #a786ff;
+    box-shadow: 0 0 10px rgba(167, 134, 255, 0.2);
+}
+
+#bug-form select option {
+    background: #1b1e2c;
+    color: white;
+}
+
+/* =====================================
+   ADMIN PANEL
+===================================== */
+
+.admin-tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #343449;
+    padding-bottom: 15px;
+}
+
+.admin-tab {
+    background: transparent;
+    border: 1px solid #343449;
+    color: #9299ad;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.admin-tab:hover {
+    background: #29263b;
+    color: white;
+}
+
+.admin-tab.active {
+    background: #a83243;
+    color: white;
+    border-color: #ff4757;
+}
+
+.admin-tab-content {
+    display: none;
+}
+
+.admin-tab-content.active {
+    display: block;
+}
+
+.admin-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 5px;
+}
+
+.admin-card {
+    background: #141622;
+    border: 1px solid #343449;
+    border-radius: 8px;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+}
+
+.admin-card-info h4 {
+    font-size: 13px;
+    color: #f3f1fa;
+    margin-bottom: 4px;
+}
+
+.admin-card-info p {
+    font-size: 11px;
+    color: #9299ad;
+}
+
+.admin-card-info .tag {
+    margin-top: 5px;
+    display: inline-block;
+}
+
+.admin-action-btn {
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: 0.2s ease;
+    border: none;
+}
+
+.btn-ban {
+    background: rgba(255, 71, 87, 0.15);
+    color: #ff4757;
+    border: 1px solid #ff4757;
+}
+
+.btn-ban:hover {
+    background: #ff4757;
+    color: white;
+}
+
+.btn-unban {
+    background: rgba(90, 196, 122, 0.15);
+    color: #5ac47a;
+    border: 1px solid #5ac47a;
+}
+
+.btn-unban:hover {
+    background: #5ac47a;
+    color: white;
+}
+
+/* =====================================
+   BUG REPORT STATUS TAGS
+===================================== */
+
+.status-open {
+    background: rgba(255, 71, 87, 0.15);
+    color: #ff4757;
+    border: 1px solid #ff4757;
+}
+
+.status-closed {
+    background: rgba(90, 196, 122, 0.15);
+    color: #5ac47a;
+    border: 1px solid #5ac47a;
+}
+
+.admin-reply-box {
+    margin-top: 10px;
+    padding: 10px;
+    background: #1b1e2c;
+    border-left: 3px solid #a786ff;
+    font-size: 12px;
+    color: #a2a1b1;
+    font-style: italic;
+}
+
+/* =====================================
+   NOTIFICATION DOT
+===================================== */
+
+.notification-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    background-color: #ff4757; /* Alert red */
+    border-radius: 50%;
+    border: 2px solid #10121a; /* Matches background to create cutout */
+    z-index: 10;
+    pointer-events: none; /* Let clicks pass through to the button */
+    animation: pulse-notification 2s infinite;
+}
+
+@keyframes pulse-notification {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.7); }
+    50% { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(255, 71, 87, 0); }
+}
+
+/* Small notification dot for the dropdown item */
+.dropdown-notification-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #ff4757;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #ff4757;
+    animation: pulse-notification 2s infinite;
+}

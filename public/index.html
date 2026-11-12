@@ -47,7 +47,7 @@
             <nav class="navigation">
 
                 <button class="nav-item active" data-page="Home">
-                    <span class="nav-icon">⌂</span>
+                    <span class="nav-icon"><i data-lucide="house"></i></span>
                     <span>Home</span>
                 </button>
 
@@ -57,17 +57,16 @@
                 </button>
             </nav>
 
-                            <div class="sidebar-bottom">
-
-                    <button class="nav-item" data-page="Settings">
-                        <span class="nav-icon">⚙</span>
-                        <span>Settings</span>
+                <div class="sidebar-bottom">
+                    <button class="nav-item" id="feedback-button">
+                        <span class="nav-icon"><i data-lucide="bug"></i></span>
+                        <span>Report a Bug</span>
                     </button>
 
                     <!-- NEW VERSION BADGE -->
                     <button class="version-badge" id="version-badge">
                         <div class="version-info">
-                            <span class="version-number" id="version-number">v2.0a</span>
+                            <span class="version-number" id="version-number">v2.1a</span>
                             <span class="version-status">1 Game · Alpha</span>
                         </div>
                         <div class="ping-badge" id="ping-dot" data-quality="unknown">
@@ -89,8 +88,49 @@
                     <h1 id="page-title">Home</h1>
                 </div>
 
-                <div class="profile">
-                    PLAYER 01
+                 <div class="topbar-actions">
+                    <button class="theme-toggle" id="theme-toggle" aria-label="Toggle Theme">
+                        <i data-lucide="moon"></i>
+                    </button>
+
+                    <div class="profile-container" id="profile-container">
+                        <button class="profile" id="auth-button" style="border: none; cursor: pointer;">
+                            LOG IN
+                        </button>
+                        
+                        <!-- NOTIFICATION DOT -->
+                        <div class="notification-dot hidden" id="profile-notification-dot"></div>
+                    
+                    <!-- PROFILE DROPDOWN -->
+                    <div class="profile-dropdown hidden" id="profile-dropdown">
+                        <div class="dropdown-user-header">
+                            <div class="dropdown-avatar" id="dropdown-avatar">U</div>
+                            <div class="dropdown-user-info">
+                                <span class="dropdown-username" id="dropdown-username">User</span>
+                                <span class="dropdown-email" id="dropdown-email">user@example.com</span>
+                            </div>
+                        </div>
+
+                        <button class="dropdown-profile-btn" id="dropdown-profile">
+                            <span>VIEW PROFILE</span>
+                            <i data-lucide="user"></i>
+                        </button>
+                        <button class="dropdown-profile-btn" id="dropdown-my-reports" style="display: none;">
+                            <span>MY BUG REPORTS</span>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <div class="dropdown-notification-dot hidden" id="dropdown-my-reports-dot"></div>
+                                <i data-lucide="file-text"></i>
+                            </div>
+                        </button>
+                        <button class="dropdown-settings-btn" id="dropdown-settings">
+                            <span>SETTINGS</span>
+                            <i data-lucide="settings"></i>
+                        </button>
+                        <button class="dropdown-logout-btn" id="dropdown-logout">
+                            <span>LOG OUT</span>
+                            <i data-lucide="log-out"></i>
+                        </button>
+                    </div>
                 </div>
 
             </header>
@@ -445,8 +485,10 @@
                                 <span class="tag hub-tag">Hub</span>
                             </div>
                             <ul>
-                                <li><strong>Infrastructure Upgrade:</strong> Laid the foundation for future titles. The Arcade can now host multiple games seamlessly.</li>
-                                <li><strong>Security & Stability:</strong> Under-the-hood improvements to ensure a faster, smoother, and more secure experience across the platform.</li>
+                                <li><strong>User Accounts:</strong> You can now create an account to save your game history, favourites, and progress across sessions. Prefer to stay anonymous? Guest mode still works perfectly.</li>
+                                <li><strong>Support & Feedback:</strong> Found a bug? You can now report it directly from the Hub. Track your tickets and get a notification right in your profile when we reply.</li>
+                                <li><strong>Community Safety:</strong> Upgraded our backend infrastructure to ensure a fair, secure, and cheat-free multiplayer environment.</li>
+                                <li><strong>UI & Polish:</strong> Refined the sidebar, introduced a new dynamic profile menu, and added the foundation for a future Light Theme.</li>
                             </ul>
                         </div>
                         
@@ -490,8 +532,141 @@
         </div>
     </div>
 
+    <!-- =====================================
+         AUTH MODAL
+    ===================================== -->
+        <!-- AUTH MODAL -->
+    <div class="modal-overlay hidden" id="auth-modal">
+        <div class="modal" style="max-width: 400px;">
+            <button class="close-modal" id="close-auth" aria-label="Close">×</button>
+            <p class="eyebrow" style="text-align: center;">SYSTEM ACCESS</p>
+            <h2 id="auth-title" style="text-align: center; margin-bottom: 25px;">LOG IN</h2>
+
+            <form id="auth-form" class="auth-form">
+                <input type="email" id="auth-email" placeholder="Email" required autocomplete="email">
+                <input type="password" id="auth-password" placeholder="Password" required autocomplete="current-password">
+
+                <button type="submit" class="play-button" id="auth-submit" style="padding: 14px; margin-top: 10px; width: 100%;">
+                    ENTER
+                </button>
+            </form>
+
+            <!-- CHECK YOUR EMAIL STATE -->
+            <div id="auth-verify-state" class="auth-verify-state hidden">
+                <div class="auth-verify-icon auth-success">
+                    <i data-lucide="mail-check"></i>
+                </div>
+                <h3>CHECK YOUR EMAIL</h3>
+                <p>
+                    We've sent a verification link to
+                    <span class="auth-verify-email" id="auth-verify-email"></span>.
+                    Please click the link to activate your account, then log in.
+                </p>
+                <button type="button" class="play-button" id="auth-back-to-login" style="padding: 14px; margin-top: 10px; width: 100%;">
+                    BACK TO LOG IN
+                </button>
+            </div>
+
+            <p id="auth-error" class="auth-message"></p>
+
+            <div id="auth-toggle-row" class="auth-toggle">
+                <span id="auth-toggle-text">Don't have an account?</span> 
+                <a href="#" id="auth-toggle-link">Sign up</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================
+         BUG REPORT MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="bug-modal">
+        <div class="modal" style="max-width: 450px;">
+            <button class="close-modal" id="close-bug" aria-label="Close">×</button>
+            <p class="eyebrow" style="text-align: center;">SYSTEM DIAGNOSTICS</p>
+            <h2 style="text-align: center; margin-bottom: 25px;">REPORT A BUG</h2>
+
+            <form id="bug-form" class="auth-form">
+                <select id="bug-type" required>
+                    <option value="" disabled selected>Select issue type...</option>
+                    <option value="visual">Visual / UI Glitch</option>
+                    <option value="gameplay">Gameplay / Balance</option>
+                    <option value="audio">Audio / Sound Issue</option>
+                    <option value="other">Other</option>
+                </select>
+                
+                <textarea id="bug-description" placeholder="Describe exactly what happened..." rows="4" required style="resize: none;"></textarea>
+                
+                <button type="submit" class="play-button" id="bug-submit" style="padding: 14px; margin-top: 10px; width: 100%;">
+                    SUBMIT REPORT
+                </button>
+            </form>
+
+            <div id="bug-success" class="hidden" style="text-align: center; padding: 20px 0;">
+                <div class="auth-verify-icon auth-success" style="margin-bottom: 15px;">
+                    <i data-lucide="check-circle"></i>
+                </div>
+                <h3 style="color: #5ac47a; margin-bottom: 10px;">REPORT RECEIVED</h3>
+                <p style="color: #9299ad; font-size: 13px; line-height: 1.5;">Thank you for helping improve Arcade. Your report has been logged.</p>
+            </div>
+        </div>
+    </div>
+
+        <!-- =====================================
+         ADMIN PANEL MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="admin-modal">
+        <div class="modal" style="max-width: 800px; width: 90%;">
+            <button class="close-modal" id="close-admin" aria-label="Close">×</button>
+            <p class="eyebrow" style="color: #ff4757; text-align: center;">RESTRICTED ACCESS</p>
+            <h2 style="text-align: center; margin-bottom: 25px;">ADMIN <span>PANEL</span></h2>
+
+            <!-- TABS -->
+            <div class="admin-tabs">
+                <button class="admin-tab active" data-admin-tab="bugs">BUG REPORTS</button>
+                <button class="admin-tab" data-admin-tab="players">MANAGE PLAYERS</button>
+            </div>
+
+            <!-- TAB CONTENT: BUGS -->
+            <div class="admin-tab-content active" id="admin-tab-bugs">
+                <div id="admin-bug-list" class="admin-list">
+                    <p class="admin-empty">Loading reports...</p>
+                </div>
+            </div>
+
+            <!-- TAB CONTENT: PLAYERS -->
+            <div class="admin-tab-content" id="admin-tab-players">
+                <div id="admin-player-list" class="admin-list">
+                    <p class="admin-empty">Loading players...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <!-- =====================================
+         USER BUG REPORTS MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="my-reports-modal">
+        <div class="modal" style="max-width: 600px;">
+            <button class="close-modal" id="close-my-reports" aria-label="Close">×</button>
+            <p class="eyebrow">SUPPORT TICKETS</p>
+            <h2 style="margin-bottom: 20px;">MY BUG <span>REPORTS</span></h2>
+            
+            <div id="my-reports-list" class="admin-list">
+                <p class="admin-empty">Loading your reports...</p>
+            </div>
+        </div>
+    </div>
+
+
     <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- 1. Supabase MUST load first -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- 2. Then your scripts -->
     <script src="main.js"></script>
+    <script src="auth.js"></script>
+
     <script>lucide.createIcons();</script>
 
 </body>

@@ -40,6 +40,7 @@
     // =====================================
 
     function loadRecentlyPlayed() {
+        if (!window.currentUser) return []; // <-- Guard clause
         try {
             const savedGames = localStorage.getItem("recentlyPlayed");
             const parsed = savedGames ? JSON.parse(savedGames) : [];
@@ -53,6 +54,7 @@
     let recentlyPlayed = loadRecentlyPlayed();
 
     function saveRecentlyPlayed() {
+        if (!window.currentUser) return; // <-- Guard clause
         try {
             localStorage.setItem(
                 "recentlyPlayed",
@@ -81,6 +83,7 @@
     const FAVOURITES_KEY = "favouriteGames";
 
     function loadFavourites() {
+        if (!window.currentUser) return []; // <-- Guard clause
         try {
             const saved = localStorage.getItem(FAVOURITES_KEY);
             const parsed = saved ? JSON.parse(saved) : [];
@@ -97,6 +100,7 @@
     let favouriteGames = loadFavourites();
 
     function saveFavourites() {
+        if (!window.currentUser) return; // <-- Guard clause
         try {
             localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favouriteGames));
         } catch (error) {
@@ -216,7 +220,10 @@
 
     navItems.forEach(item => {
         item.addEventListener("click", () => {
-            showPage(item.dataset.page);
+            // Only switch pages if the button actually has a data-page attribute
+            if (item.dataset.page) {
+                showPage(item.dataset.page);
+            }
         });
     });
 
@@ -306,6 +313,18 @@
 
             return card;
     }
+
+    // Called by auth.js when the user logs in or out
+window.refreshHubData = function() {
+    // Force reload of data based on the new auth state
+    recentlyPlayed = loadRecentlyPlayed();
+    favouriteGames = loadFavourites();
+    
+    // Re-render UI
+    if (typeof renderRecentlyPlayed === "function") renderRecentlyPlayed();
+    if (typeof renderFavourites === "function") renderFavourites();
+    if (typeof refreshFavouriteButtons === "function") refreshFavouriteButtons();
+};
 
     function renderGameLibrary() {
         gameGrid.innerHTML = "";
