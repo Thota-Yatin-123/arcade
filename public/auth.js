@@ -28,6 +28,15 @@ function setAuthMessage(text, isSuccess = false) {
     authError.classList.toggle("auth-success", isSuccess);
 }
 
+function escapeHTML(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 function setMode(signUp) {
     isSignUp = signUp;
     authTitle.textContent = isSignUp ? "SIGN UP" : "LOG IN";
@@ -219,7 +228,6 @@ if (bugForm) {
             .insert([
                 {
                     user_id: window.currentUser ? window.currentUser.id : null,
-                    username: window.currentUsername || "Anonymous", // <--- Send username
                     type: bugType.value,
                     description: bugDescription.value
                 }
@@ -382,15 +390,15 @@ async function loadBugReports() {
         return;
     }
 
-    const esc = (str) => String(str).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = escapeHTML;
 
     list.innerHTML = data.map(bug => {
         let statusLabel = "PENDING TRIAGE";
         let statusClass = "status-pending";
         let actionButtons = `
             <div style="display: flex; gap: 8px;">
-                <button class="admin-icon-btn valid" title="Valid Report" onclick="triageBug('${bug.id}', true)"><i data-lucide="check"></i></button>
-                <button class="admin-icon-btn invalid" title="Invalid Report" onclick="triageBug('${bug.id}', false)"><i data-lucide="x"></i></button>
+                <button class="admin-icon-btn valid" title="Valid Report" data-action="triage-valid" data-id="${esc(bug.id)}"><i data-lucide="check"></i></button>
+                <button class="admin-icon-btn invalid" title="Invalid Report" data-action="triage-invalid" data-id="${esc(bug.id)}"><i data-lucide="x"></i></button>
             </div>
         `;
 
@@ -401,7 +409,7 @@ async function loadBugReports() {
         } else if (bug.status === "in_progress") {
             statusLabel = "IN PROGRESS";
             statusClass = "status-progress";
-            actionButtons = `<button class="admin-action-btn btn-unban" onclick="closeBugReport('${bug.id}')">MARK RESOLVED</button>`;
+            actionButtons = `<button class="admin-action-btn btn-unban" data-action="close-bug" data-id="${esc(bug.id)}">MARK RESOLVED</button>`;
         } else if (bug.status === "resolved") {
             statusLabel = "RESOLVED";
             statusClass = "status-closed";
@@ -492,7 +500,7 @@ async function loadPlayers() {
             </div>
             ${player.is_admin ? '' : `
                 <button class="admin-action-btn ${player.is_banned ? 'btn-unban' : 'btn-ban'}" 
-                        onclick="toggleBan('${player.id}', ${player.is_banned})">
+                        data-action="toggle-ban" data-id="${escapeHTML(player.id)}" data-banned="${player.is_banned ? 'true' : 'false'}">
                     ${player.is_banned ? 'UNBAN' : 'BAN'}
                 </button>
             `}
@@ -513,6 +521,29 @@ window.toggleBan = async function(userId, isBanned) {
         loadPlayers(); // Refresh the list
     }
 };
+
+// Delegated handlers for the admin lists (replaces inline onclick attributes)
+const adminBugList = document.getElementById("admin-bug-list");
+if (adminBugList) {
+    adminBugList.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-action]");
+        if (!btn || !adminBugList.contains(btn)) return;
+        const id = btn.dataset.id;
+        if (btn.dataset.action === "triage-valid") window.triageBug(id, true);
+        else if (btn.dataset.action === "triage-invalid") window.triageBug(id, false);
+        else if (btn.dataset.action === "close-bug") window.closeBugReport(id);
+    });
+}
+
+const adminPlayerList = document.getElementById("admin-player-list");
+if (adminPlayerList) {
+    adminPlayerList.addEventListener("click", (e) => {
+        const btn = e.target.closest('[data-action="toggle-ban"]');
+        if (btn && adminPlayerList.contains(btn)) {
+            window.toggleBan(btn.dataset.id, btn.dataset.banned === "true");
+        }
+    });
+}
 
 // ----------------------------------------------------
 // NOTIFICATION LOGIC
@@ -606,7 +637,7 @@ async function loadMyReports() {
         return;
     }
 
-    const esc = (str) => String(str).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = escapeHTML;
 
     list.innerHTML = data.map(bug => {
         let statusLabel = "PENDING REVIEW";

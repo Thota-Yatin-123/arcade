@@ -1830,7 +1830,7 @@ function connectSocket() {
     }
 
     socket = io("/numera", {
-        auth: { token: window.authToken || null },
+        auth: (cb) => cb({ token: window.authToken || null }),
         reconnectionAttempts: 5,
         reconnectionDelay: 1500
     });
