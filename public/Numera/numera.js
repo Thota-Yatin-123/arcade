@@ -1829,17 +1829,32 @@ function connectSocket() {
         return null;
     }
 
-        // Grab the token from sessionStorage if window.authToken is missing
+        // Persistent session ID (survives refresh in the same tab)
+    let sessionId = sessionStorage.getItem("numera_session_id");
+    if (!sessionId) {
+        sessionId = (crypto.randomUUID && crypto.randomUUID()) || Math.random().toString(36).slice(2);
+        sessionStorage.setItem("numera_session_id", sessionId);
+    }
+
     const savedToken = sessionStorage.getItem("arcadeAuthToken");
     
     socket = io("/numera", {
-        auth: { token: window.authToken || savedToken || null },
+        auth: { 
+            token: window.authToken || savedToken || null,
+            sessionId: sessionId
+        },
         reconnectionAttempts: 5,
         reconnectionDelay: 1500
     });
 
     socket.on("connect", () => {
         numeraLog("socket connected", socket.id);
+
+        // If we were mid-game before a refresh, try to rejoin the room
+        const savedRoom = sessionStorage.getItem("numera_room_code");
+        if (savedRoom) {
+            socket.emit("reconnect-room", savedRoom);
+        }
     });
 
     socket.on("connect_error", () => {
@@ -1872,7 +1887,8 @@ function connectSocket() {
         showEmoteBubble("opponent", data, emote.anim);
     });
 
-    socket.on("room-created", ({ mode, personality, difficulty } = {}) => {
+    socket.on("room-created", ({ code, mode, personality, difficulty } = {}) => {
+        if (code) sessionStorage.setItem("numera_room_code", code);
         gameMode = mode === "ai" ? "ai" : "online";
         sessionActive = true;
         lastSeq = 0;
@@ -1888,7 +1904,8 @@ function connectSocket() {
         }
     });
 
-    socket.on("room-joined", () => {
+    socket.on("room-joined", ({ code } = {}) => {
+        if (code) sessionStorage.setItem("numera_room_code", code);
         gameMode = "online";
         sessionActive = true;
         lastSeq = 0;
@@ -1904,6 +1921,7 @@ function connectSocket() {
     });
 
     socket.on("opponent-quit", () => {
+        sessionStorage.removeItem("numera_room_code");
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
         cancelAnimations();
@@ -1912,6 +1930,7 @@ function connectSocket() {
     });
 
     socket.on("peer-disconnect", () => {
+        sessionStorage.removeItem("numera_room_code");
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
         cancelAnimations();
@@ -2464,6 +2483,7 @@ function endLocalSession() {
 }
 
 function showNumeraModeSelect() {
+    sessionStorage.removeItem("numera_room_code");
     endLocalSession();
 
     // Pause and reset BGM when returning to menu

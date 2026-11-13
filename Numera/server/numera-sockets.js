@@ -139,7 +139,8 @@ const AI_SEAT = 1;
 class Room {
     constructor(code, hostSocketId, mode, options = {}) {
         this.code = code;
-        this.mode = mode;                       // "pvp" | "ai"
+        this.mode = mode;
+        this.sessionIds = [null, null];                       // "pvp" | "ai"
         this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI)
         this.userIds = [options.hostUserId || null, null];  // seat → account id (null = guest)
         this.game = null;
@@ -676,6 +677,7 @@ function init(gameIo) {
 
             const code = newRoomCode();
             const room = new Room(code, socket.id, "pvp", { hostUserId: socket.data.userId });
+            room.sessionIds[0] = socket.handshake.auth.sessionId || null;
 
             rooms.set(code, room);
             socket.join(code);
@@ -732,6 +734,7 @@ function init(gameIo) {
 
             room.sockets[1] = socket.id;
             room.userIds[1] = socket.data.userId || null;
+            room.sessionIds[1] = socket.handshake.auth.sessionId || null;
             room.touch();
             socket.join(code);
             socket.data.roomCode = code;
@@ -739,6 +742,37 @@ function init(gameIo) {
             socket.emit("room-joined", { code });
             gameIo.to(room.sockets[0]).emit("peer-joined");
             console.log("[room]", code, "joined by", socket.id);
+        }));
+
+        // ── reconnect-room (refresh grace period) ───────────
+        socket.on("reconnect-room", safe(socket, "reconnect-room", (code) => {
+            if (typeof code !== "string") return;
+            const room = rooms.get(code);
+            if (!room || room.mode !== "pvp") {
+                return socket.emit("error-message", "Room has ended.");
+            }
+
+            const sessionId = socket.handshake.auth.sessionId;
+            if (!sessionId) return;
+
+            const seat = room.sessionIds.indexOf(sessionId);
+            if (seat === -1) return;                        // not our room
+            if (room.sockets[seat] !== null) return;        // seat still occupied
+
+            room.sockets[seat] = socket.id;
+            socket.join(code);
+            socket.data.roomCode = code;
+            room.touch();
+
+            socket.emit("room-joined", { code });
+
+            if (room.game) {
+                socket.emit("game-update", {
+                    seq: ++room.seq,
+                    events: [],
+                    state: room.game.viewFor(seat)
+                });
+            }
         }));
 
         // ── create-ai-match ──────────────────────────────────
@@ -875,11 +909,35 @@ function init(gameIo) {
 
         socket.on("disconnect", () => {
             console.log("[-]", socket.id);
-            try {
-                leaveRoom(socket, "peer-disconnect");
-            } catch (err) {
-                console.error("[numera] disconnect cleanup failed:", err);
+
+            const room = roomOf(socket);
+            if (!room) return;
+
+            // AI matches: close immediately
+            if (room.mode === "ai") {
+                try { leaveRoom(socket, "peer-disconnect"); }
+                catch (err) { console.error("[numera] cleanup failed:", err); }
+                return;
             }
+
+            // PvP: give the player 15s to refresh/reconnect
+            const seat = room.seatOf(socket.id);
+            if (seat === -1) return;
+
+            room.sockets[seat] = null;
+            socket.data.roomCode = null;
+
+            const otherId = room.sockets[1 - seat];
+            if (otherId) {
+                gameIo.to(otherId).emit("peer-disconnect");
+            }
+
+            setTimeout(() => {
+                const live = rooms.get(room.code);
+                if (!live) return;                     // already closed
+                if (live.sockets[seat] !== null) return; // they reconnected
+                destroyRoom(live, "Opponent disconnected.");
+            }, 15000);
         });
     });
 }
