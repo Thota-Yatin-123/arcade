@@ -193,6 +193,9 @@
         homePage.classList.add("hidden");
         libraryPage.classList.add("hidden");
         otherPage.classList.add("hidden");
+        
+        const friendsPage = document.getElementById("friends-page");
+        if (friendsPage) friendsPage.classList.add("hidden");
 
         if (page === "Home") {
             homePage.classList.remove("hidden");
@@ -200,6 +203,12 @@
         } else if (page === "Games") {
             libraryPage.classList.remove("hidden");
             pageTitle.textContent = "Game Library";
+        } else if (page === "Friends") {
+            if (friendsPage) friendsPage.classList.remove("hidden");
+            pageTitle.textContent = "Friends";
+            if (typeof window.refreshFriendsPage === "function") {
+                window.refreshFriendsPage();
+            }
         } else {
             otherPage.classList.remove("hidden");
             pageTitle.textContent = page;

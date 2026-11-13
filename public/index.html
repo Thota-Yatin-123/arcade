@@ -61,6 +61,11 @@
                     <span class="nav-icon"><i data-lucide="gamepad-2"></i></span>
                     <span>Games</span>
                 </button>
+
+                <button class="nav-item" data-page="Friends">
+                    <span class="nav-icon"><i data-lucide="users"></i></span>
+                    <span>Friends</span>
+                </button>
             </nav>
 
                 <div class="sidebar-bottom">
@@ -114,10 +119,15 @@
                     <div class="profile-dropdown hidden" id="profile-dropdown">
                         <div class="dropdown-user-header">
                             <div class="dropdown-avatar" id="dropdown-avatar">U</div>
-                            <div class="dropdown-user-info">
+                                                    <div class="dropdown-user-info">
+                            <div class="dropdown-username-row">
                                 <span class="dropdown-username" id="dropdown-username">User</span>
-                                <span class="dropdown-email" id="dropdown-email">user@example.com</span>
+                                <button class="edit-username-btn" id="edit-username-btn" aria-label="Edit username">
+                                    <i data-lucide="pencil" style="width: 12px; height: 12px;"></i>
+                                </button>
                             </div>
+                            <span class="dropdown-email" id="dropdown-email">user@example.com</span>
+                        </div>
                         </div>
 
                         <button class="dropdown-profile-btn" id="dropdown-profile">
@@ -209,6 +219,42 @@
             <section id="library-page" class="hidden">
 
                 <div class="game-grid" id="game-grid"></div>
+
+            </section>
+
+                        <!-- FRIENDS PAGE -->
+            <section id="friends-page" class="hidden">
+                
+                <!-- LIVE FRIEND SEARCH -->
+                <div class="friends-search-container">
+                    <h2>Add a Friend</h2>
+                    <input
+                        type="text"
+                        id="friend-search-input"
+                        class="friends-search-input"
+                        placeholder="Search by username..."
+                        autocomplete="off"
+                        spellcheck="false"
+                        aria-label="Search players by username"
+                    >
+                    <div id="friend-search-results" class="friend-results-grid" aria-live="polite"></div>
+                </div>
+
+                <!-- FRIENDS LIST -->
+                <div class="friends-list-container">
+                    <h2>Your Friends</h2>
+                    <div id="friends-list" class="friends-grid">
+                        <p class="admin-empty">Loading friends...</p>
+                    </div>
+                </div>
+
+                <!-- PENDING REQUESTS -->
+                <div class="friends-list-container" style="margin-top: 30px;">
+                    <h2>Pending Requests</h2>
+                    <div id="pending-requests-list" class="friends-grid">
+                        <p class="admin-empty">No pending requests.</p>
+                    </div>
+                </div>
 
             </section>
 
@@ -488,15 +534,18 @@
                         <div class="inner-changelog-entry">
                             <div class="changelog-header">
                                 <span class="changelog-version">v2.2a</span>
-                                <span class="changelog-date">Nov 13, 2026</span>
+                                <span class="changelog-date">Nov 14, 2026</span>
                             </div>
                             <div class="changelog-tags">
                                 <span class="tag tag-hub">Hub</span>
                                 <span class="tag tag-ui">UI/UX</span>
+                                <span class="tag tag-security">Security</span>
                             </div>
                             <ul>
-                                <li><strong>Account & Progression:</strong> Player Profiles are officially live! Click "View Profile" to track your Win Rate, total matches, and recent game history across all Arcade titles.</li>
-                                <li><strong>Dynamic Match History:</strong> Your stats are now securely saved across sessions. As we add new games, your profile will automatically adapt to show game-specific stats.</li>
+                                <li><strong>Social & Multiplayer:</strong> The Friends System is officially live! Search for players, send friend requests, and build your squad.</li>
+                                <li><strong>Live Presence:</strong> See who is online with real-time status indicators. You can now see exactly which game your friends are currently playing right from the Hub.</li>
+                                <li><strong>Account & Progression:</strong> Player Profiles are live! Track your Win Rate and match history, and click the pencil icon to customize your unique username.</li>
+                                <li><strong>Security & Moderation:</strong> Deployed a new Player Reporting tool. Flag toxic behavior directly from the Friends search. Admins can review these reports in the new Admin Panel tab.</li>
                             </ul>
                         </div>
 
@@ -665,6 +714,7 @@
             <div class="admin-tabs">
                 <button class="admin-tab active" data-admin-tab="bugs">BUG REPORTS</button>
                 <button class="admin-tab" data-admin-tab="players">MANAGE PLAYERS</button>
+                <button class="admin-tab" data-admin-tab="reports">PLAYER REPORTS</button>
             </div>
 
             <!-- TAB CONTENT: BUGS -->
@@ -674,14 +724,41 @@
                 </div>
             </div>
 
-            <!-- TAB CONTENT: PLAYERS -->
-            <div class="admin-tab-content" id="admin-tab-players">
-                <div id="admin-player-list" class="admin-list">
-                    <p class="admin-empty">Loading players...</p>
+            <!-- TAB CONTENT: PLAYER REPORTS -->
+            <div class="admin-tab-content" id="admin-tab-reports">
+                <div id="admin-report-list" class="admin-list">
+                    <p class="admin-empty">Loading player reports...</p>
                 </div>
             </div>
         </div>
     </div>
+
+            <!-- =====================================
+             REPORT PLAYER MODAL
+        ===================================== -->
+        <div class="modal-overlay hidden" id="report-player-modal">
+            <div class="modal" style="max-width: 450px;">
+                <button class="close-modal" id="close-report-player" aria-label="Close">×</button>
+                <p class="eyebrow" style="color: var(--danger); text-align: center;">REPORT PLAYER</p>
+                <h2 style="text-align: center; margin-bottom: 25px;">REPORT <span id="report-target-name">PLAYER</span></h2>
+
+                <form id="report-player-form" class="auth-form">
+                    <select id="report-reason" required>
+                        <option value="" disabled selected>Select a reason...</option>
+                        <option value="harassment">Harassment / Bullying</option>
+                        <option value="cheating">Cheating / Exploiting</option>
+                        <option value="offensive">Offensive Username</option>
+                        <option value="other">Other</option>
+                    </select>
+                    
+                    <textarea id="report-description" placeholder="Provide any additional details..." rows="4" required style="resize: none;"></textarea>
+                    
+                    <button type="submit" class="play-button" id="report-submit" style="padding: 14px; margin-top: 10px; width: 100%; background: var(--danger);">
+                        SUBMIT REPORT
+                    </button>
+                </form>
+            </div>
+        </div>
 
         <!-- =====================================
          RESOLVE BUG MODAL (ADMIN)

@@ -2366,7 +2366,8 @@ section {
    BUG REPORT SELECT DROPDOWN FIX
 ===================================== */
 
-#bug-form select {
+#bug-form select,
+#report-player-form select {
     appearance: none;
     -webkit-appearance: none;
     -moz-appearance: none;
@@ -2752,4 +2753,237 @@ html.light-theme .skeleton-card::before {
 .google-login-btn:hover {
     background: var(--bg-hover);
     border-color: var(--accent-highlight);
+}
+
+/* =====================================
+   FRIENDS PAGE
+===================================== */
+
+.friends-search-container {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 30px;
+}
+
+.friends-search-container h2 {
+    font-size: 16px;
+    margin-bottom: 15px;
+    letter-spacing: 1px;
+}
+
+.friends-search-input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.friends-search-input::placeholder {
+    color: var(--text-placeholder);
+}
+
+.friends-search-input:focus {
+    border-color: var(--accent-highlight);
+    box-shadow: var(--focus-shadow);
+}
+
+.friend-results-grid {
+    margin-top: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.friend-results-grid:empty {
+    display: none; /* no dead space when there are no results */
+}
+
+.friend-results-grid .skeleton-card {
+    margin-bottom: 0; /* the grid's gap already spaces the rows */
+}
+
+.friend-results-grid .admin-card-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Result card action buttons */
+.friend-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.friend-action-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.friend-action-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.friend-action-btn.add:hover:not(:disabled) {
+    border-color: var(--accent-highlight);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.friend-action-btn.report:hover {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.friend-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.friend-action-btn.is-friend:disabled {
+    color: var(--success);
+    opacity: 0.8;
+}
+
+/* CSS tooltip */
+.friend-action-btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translate(-50%, 4px);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--modal-border);
+    background: var(--bg-modal);
+    color: var(--text-main);
+    box-shadow: var(--dropdown-shadow);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 20;
+}
+
+.friend-action-btn[data-tooltip]:hover::after,
+.friend-action-btn[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+}
+
+.friends-list-container h2 {
+    font-size: 16px;
+    margin-bottom: 15px;
+    letter-spacing: 1px;
+}
+
+.friends-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 15px;
+}
+
+/* =====================================
+   EDIT USERNAME
+===================================== */
+
+.dropdown-username-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.edit-username-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.edit-username-btn:hover {
+    color: var(--accent-text);
+    transform: scale(1.1);
+}
+
+.username-edit-input {
+    width: 100%;
+    padding: 4px 6px;
+    background: var(--bg-input);
+    border: 1px solid var(--accent-highlight);
+    border-radius: 4px;
+    color: var(--text-main);
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: bold;
+    outline: none;
+    box-shadow: var(--focus-shadow);
+}
+
+/* =====================================
+   REPORT PLAYER MODAL
+===================================== */
+
+#report-target-name {
+    color: var(--danger);
+}
+
+#report-player-form select,
+#report-player-form textarea {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background-color: var(--bg-input); /* NOT background: */
+    color: var(--text-main);
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#report-player-form select {
+    padding-right: 40px; /* Space for the arrow */
+}
+
+#report-player-form select:focus,
+#report-player-form textarea:focus {
+    border-color: var(--accent-highlight);
+    box-shadow: var(--focus-shadow);
+}
+
+#report-player-form select option {
+    background: var(--bg-modal);
+    color: var(--text-main);
+}
+
+/* Ensure the banned tag in the admin panel looks right */
+.tag.status-invalid {
+    margin-left: 5px;
 }

@@ -557,7 +557,7 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
         // 1. Fetch their profile from the database to check if they are an admin
         const { data: profile, error } = await supabaseClient
             .from("profiles")
-            .select("is_admin, theme")
+            .select("is_admin, theme, username")
             .eq("id", session.user.id)
             .single();
 
@@ -570,9 +570,11 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
             localStorage.setItem("arcadeTheme", profile.theme);
         }
         
-        // 2. Set the display name
+        // 2. Set the display name (fallback to email prefix if no username set)
         let displayName = session.user.email.split("@")[0].toUpperCase();
-        if (isAdmin) displayName = "ADMIN"; // Or keep their name and add an icon
+        if (profile && profile.username) {
+            displayName = profile.username;
+        }
         
         window.currentUsername = displayName;
         
@@ -626,6 +628,20 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
         // Remove admin button if it exists
         const adminBtn = document.getElementById("dropdown-admin");
         if (adminBtn) adminBtn.remove();
+
+        // --- Clear Friends Page on Logout ---
+        const friendsList = document.getElementById("friends-list");
+        if (friendsList) friendsList.innerHTML = '<p class="admin-empty">Log in to see your friends.</p>';
+        
+        const pendingRequestsList = document.getElementById("pending-requests-list");
+        if (pendingRequestsList) pendingRequestsList.innerHTML = '<p class="admin-empty">Log in to see requests.</p>';
+        
+        const friendSearchInput = document.getElementById("friend-search-input");
+        if (friendSearchInput) friendSearchInput.value = "";
+        
+        const friendSearchResults = document.getElementById("friend-search-results");
+        if (friendSearchResults) friendSearchResults.innerHTML = "";
+        // ------------------------------------
     }
 
     if (typeof window.refreshHubData === "function") {
@@ -669,6 +685,7 @@ document.querySelectorAll(".admin-tab").forEach(tab => {
         
         if (target === "bugs") loadBugReports();
         if (target === "players") loadPlayers();
+        if (target === "reports") loadPlayerReports();
     });
 });
 
@@ -1032,3 +1049,492 @@ async function loadMyReports() {
         </div>
     `}).join("");
 }
+
+// =====================================
+// FRIENDS SYSTEM LOGIC
+// =====================================
+
+const friendSearchInput = document.getElementById("friend-search-input");
+const friendSearchResults = document.getElementById("friend-search-results");
+
+const FRIEND_SEARCH_DEBOUNCE_MS = 300;
+const FRIEND_SEARCH_LIMIT = 10;
+const FRIEND_SKELETONS = Array.from({ length: 3 }, () => `
+    <div class="skeleton-card">
+        <div class="skeleton-title"></div>
+        <div class="skeleton-text short"></div>
+    </div>
+`).join("");
+
+let friendSearchTimer = null;
+let friendSearchRequestId = 0; // lets us discard out-of-order responses
+
+window.refreshFriendsPage = async function () {
+    if (friendSearchInput) friendSearchInput.value = "";
+    clearFriendSearchResults();
+
+    if (!window.currentUser) {
+        const list = document.getElementById("friends-list");
+        if (list) list.innerHTML = '<p class="admin-empty">Log in to see your friends.</p>';
+        return;
+    }
+
+    loadFriendsList();
+    loadPendingRequests();
+};
+
+// 1. LIVE SEARCH (debounced)
+function clearFriendSearchResults() {
+    clearTimeout(friendSearchTimer);
+    friendSearchRequestId++; // invalidate any in-flight request
+    if (friendSearchResults) friendSearchResults.innerHTML = "";
+}
+
+if (friendSearchInput && friendSearchResults) {
+    friendSearchInput.addEventListener("input", () => {
+        clearTimeout(friendSearchTimer);
+
+        const query = friendSearchInput.value.trim();
+        if (!window.currentUser || !query) {
+            clearFriendSearchResults();
+            return;
+        }
+
+        friendSearchTimer = setTimeout(() => executeFriendSearch(query), FRIEND_SEARCH_DEBOUNCE_MS);
+    });
+
+    // One delegated listener handles both buttons (no inline onclick needed)
+    friendSearchResults.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn || btn.disabled) return;
+
+        if (btn.dataset.action === "add") {
+            sendFriendRequest(btn.dataset.id, btn);
+        } else if (btn.dataset.action === "report") {
+            window.reportPlayer(btn.dataset.id, btn.dataset.name);
+        }
+    });
+}
+
+// 2. SEARCH + RENDER
+async function executeFriendSearch(query) {
+    if (!window.currentUser || !query) {
+        clearFriendSearchResults();
+        return;
+    }
+
+    const requestId = ++friendSearchRequestId;
+    const userId = window.currentUser.id;
+    friendSearchResults.innerHTML = FRIEND_SKELETONS;
+
+    // Escape LIKE wildcards so "_" and "%" in a query are matched literally
+    const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+
+    const [profilesRes, friendshipsRes] = await Promise.all([
+        supabaseClient
+            .from("profiles")
+            .select("id, username")
+            .ilike("username", pattern)
+            .neq("id", userId)
+            .limit(FRIEND_SEARCH_LIMIT),
+        supabaseClient
+            .from("friendships")
+            .select("user_id, friend_id, status")
+            .or(`user_id.eq.${userId},friend_id.eq.${userId}`)
+    ]);
+
+    // A newer search (or a clear) happened while we were waiting
+    if (requestId !== friendSearchRequestId || !window.currentUser) return;
+
+    if (profilesRes.error || friendshipsRes.error) {
+        friendSearchResults.innerHTML = '<p class="admin-empty">Search failed. Please try again.</p>';
+        return;
+    }
+
+    const players = profilesRes.data || [];
+    if (players.length === 0) {
+        friendSearchResults.innerHTML = '<p class="admin-empty">No players found.</p>';
+        return;
+    }
+
+    // otherUserId -> "pending" | "accepted"
+    const statusByPlayer = new Map(
+        (friendshipsRes.data || []).map(f => [
+            f.user_id === userId ? f.friend_id : f.user_id,
+            f.status
+        ])
+    );
+
+    friendSearchResults.innerHTML = players
+        .map(player => friendResultCardHTML(player, statusByPlayer.get(player.id)))
+        .join("");
+
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function addFriendButtonHTML(playerId, status) {
+    if (status === "accepted") {
+        return `<button type="button" class="friend-action-btn add is-friend" disabled
+                    data-tooltip="Already Friends" aria-label="Already friends">
+                    <i data-lucide="user-check"></i></button>`;
+    }
+    if (status === "pending") {
+        return `<button type="button" class="friend-action-btn add" disabled
+                    data-tooltip="Request Pending" aria-label="Friend request pending">
+                    <i data-lucide="clock"></i></button>`;
+    }
+    return `<button type="button" class="friend-action-btn add" data-action="add"
+                data-id="${escapeHTML(playerId)}" data-tooltip="Add Friend" aria-label="Add Friend">
+                <i data-lucide="user-plus"></i></button>`;
+}
+
+function friendResultCardHTML(player, status) {
+    return `
+        <div class="admin-card">
+            <div class="admin-card-info">
+                <h4>${escapeHTML(player.username)}</h4>
+            </div>
+            <div class="friend-actions">
+                ${addFriendButtonHTML(player.id, status)}
+                <button type="button" class="friend-action-btn report" data-action="report"
+                    data-id="${escapeHTML(player.id)}" data-name="${escapeHTML(player.username)}" data-tooltip="Report Player" aria-label="Report Player">
+                    <i data-lucide="flag"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+// 3. SEND REQUEST
+async function sendFriendRequest(friendId, btn) {
+    if (!window.currentUser) return;
+
+    btn.disabled = true; // block double-clicks while the insert is in flight
+
+    const { error } = await supabaseClient
+        .from("friendships")
+        .insert([{ user_id: window.currentUser.id, friend_id: friendId, status: "pending" }]);
+
+    if (error) {
+        btn.disabled = false;
+        window.showHubToast("Failed to send request.", false);
+        return;
+    }
+
+    window.showHubToast("Friend request sent!", true);
+
+    // Flip this one button in place instead of re-running the whole search
+    btn.outerHTML = addFriendButtonHTML(friendId, "pending");
+    if (window.lucide) window.lucide.createIcons();
+}
+
+// 4. REPORT PLAYER
+window.reportPlayer = function (playerId, playerName) {
+    const modal = document.getElementById("report-player-modal");
+    if (!modal) return;
+
+    // Set the target user
+    document.getElementById("report-target-name").textContent = playerName.toUpperCase();
+    document.getElementById("report-player-form").dataset.targetId = playerId;
+    
+    // Reset form
+    document.getElementById("report-player-form").reset();
+    
+    modal.classList.remove("hidden");
+};
+
+// Close Report Modal
+document.getElementById("close-report-player")?.addEventListener("click", () => {
+    document.getElementById("report-player-modal").classList.add("hidden");
+});
+
+// Handle Report Submission
+document.getElementById("report-player-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("report-submit");
+    const targetId = e.target.dataset.targetId;
+    const reason = document.getElementById("report-reason").value;
+    const description = document.getElementById("report-description").value;
+
+    btn.disabled = true;
+    btn.textContent = "SUBMITTING...";
+
+    const { error } = await supabaseClient
+        .from("player_reports")
+        .insert([{
+            reporter_id: window.currentUser.id,
+            reported_id: targetId,
+            reason: reason,
+            description: description
+        }]);
+
+    btn.disabled = false;
+    btn.textContent = "SUBMIT REPORT";
+
+    if (error) {
+        window.showHubToast("Failed to submit report.", false);
+    } else {
+        document.getElementById("report-player-modal").classList.add("hidden");
+        window.showHubToast("Report submitted to Admin.", true);
+    }
+});
+
+// 4. LOAD FRIENDS LIST
+async function loadFriendsList() {
+    const list = document.getElementById("friends-list");
+    if (!list) return;
+    if (list.innerHTML === "") list.innerHTML = '<div class="skeleton-card"><div class="skeleton-title"></div></div>';
+
+    const { data, error } = await supabaseClient
+        .from("friendships")
+        .select(`
+            id, user_id, friend_id, status,
+            user:profiles!friendships_user_id_fkey(username, last_seen, current_game),
+            friend:profiles!friendships_friend_id_fkey(username, last_seen, current_game)
+        `)
+        .eq("status", "accepted")
+        .or(`user_id.eq.${window.currentUser.id},friend_id.eq.${window.currentUser.id}`);
+
+    if (error || !data || data.length === 0) {
+        list.innerHTML = '<p class="admin-empty">You have no friends yet. Search above to add some!</p>';
+        return;
+    }
+
+        list.innerHTML = data.map(f => {
+        const isSender = f.user_id === window.currentUser.id;
+        const friendProfile = isSender ? f.friend : f.user;
+        const friendName = friendProfile.username;
+        
+        // Calculate Online Status (within the last 2 minutes)
+        const lastSeen = new Date(friendProfile.last_seen);
+        const now = new Date();
+        const isOnline = (now - lastSeen) < 120000; // 2 minutes in ms
+        
+        let statusText = isOnline ? "● Online" : "Offline";
+        if (isOnline && friendProfile.current_game) {
+            statusText = `● Playing: ${friendProfile.current_game}`;
+        }
+
+        const statusColor = isOnline ? "var(--success)" : "var(--text-muted)";
+        
+        return `
+            <div class="admin-card">
+                <div class="admin-card-info">
+                    <h4>${escapeHTML(friendName)}</h4>
+                    <p style="color: ${statusColor}; font-size: 10px; font-weight: bold; margin-top: 4px;">
+                        ${statusText}
+                    </p>
+                </div>
+                <button class="admin-action-btn btn-ban" onclick="removeFriend('${f.id}')">REMOVE</button>
+            </div>
+        `;
+    }).join("");
+}
+
+// 5. LOAD PENDING REQUESTS
+async function loadPendingRequests() {
+    const list = document.getElementById("pending-requests-list");
+    if (!list) return;
+
+    const { data, error } = await supabaseClient
+        .from("friendships")
+        .select(`
+            id, user_id,
+            sender:profiles!friendships_user_id_fkey(username)
+        `)
+        .eq("friend_id", window.currentUser.id)
+        .eq("status", "pending");
+
+    if (error || !data || data.length === 0) {
+        list.innerHTML = '<p class="admin-empty">No pending requests.</p>';
+        return;
+    }
+
+    list.innerHTML = data.map(req => `
+        <div class="admin-card">
+            <div class="admin-card-info">
+                <h4>${escapeHTML(req.sender.username)}</h4>
+            </div>
+            <div style="display:flex; gap:5px;">
+                <button class="admin-action-btn btn-unban" onclick="acceptFriendRequest('${req.id}')">ACCEPT</button>
+                <button class="admin-action-btn btn-ban" onclick="declineFriendRequest('${req.id}')">DECLINE</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+// 6. ACCEPT / DECLINE / REMOVE
+window.acceptFriendRequest = async function(requestId) {
+    await supabaseClient.from("friendships").update({ status: "accepted" }).eq("id", requestId);
+    window.showHubToast("Friend added!", true);
+    loadFriendsList();
+    loadPendingRequests();
+};
+
+window.declineFriendRequest = async function(requestId) {
+    await supabaseClient.from("friendships").delete().eq("id", requestId);
+    loadPendingRequests();
+};
+
+window.removeFriend = async function(friendshipId) {
+    if (!confirm("Remove this friend?")) return;
+    await supabaseClient.from("friendships").delete().eq("id", friendshipId);
+    loadFriendsList();
+};
+
+// =====================================
+// EDIT USERNAME LOGIC
+// =====================================
+const editUsernameBtn = document.getElementById("edit-username-btn");
+const dropdownUsername = document.getElementById("dropdown-username");
+
+if (editUsernameBtn) {
+    editUsernameBtn.addEventListener("click", () => {
+        const currentName = dropdownUsername.textContent;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = currentName;
+        input.maxLength = 20;
+        input.className = "username-edit-input";
+
+        // Replace the span with the input
+        dropdownUsername.replaceWith(input);
+        input.focus();
+        input.select();
+
+        let saving = false;
+
+        const saveName = async () => {
+            if (saving) return;
+            saving = true;
+            const newName = input.value.trim();
+            
+            // If it's empty or unchanged, just revert back
+            if (!newName || newName === currentName) {
+                input.replaceWith(dropdownUsername);
+                return;
+            }
+
+            // Save to Database
+            const { error } = await supabaseClient
+                .from("profiles")
+                .update({ username: newName })
+                .eq("id", window.currentUser.id);
+
+            if (error) {
+                // 23505 is the Postgres error code for Unique Violation
+                if (error.code === "23505") {
+                    window.showHubToast("That username is already taken!", false);
+                } else {
+                    window.showHubToast("Failed to update username.", false);
+                }
+                input.replaceWith(dropdownUsername);
+                return;
+            }
+
+            // Success! Update UI
+            window.currentUsername = newName;
+            dropdownUsername.textContent = newName;
+            input.replaceWith(dropdownUsername);
+            window.showHubToast("Username updated!", true);
+            
+            // Update the topbar button if it's not an Admin
+            if (authButton.textContent.trim() !== "LOG IN" && authButton.textContent.trim() !== "ADMIN") {
+                authButton.textContent = newName;
+            }
+        };
+
+        // Save on Enter, Cancel on Escape
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                input.blur(); // triggers blur event
+            }
+            if (e.key === "Escape") {
+                input.removeEventListener("blur", saveName);
+                input.replaceWith(dropdownUsername);
+            }
+        });
+
+        // Save when clicking away
+        input.addEventListener("blur", saveName);
+    });
+}
+
+// =====================================
+// ADMIN: LOAD PLAYER REPORTS
+// =====================================
+async function loadPlayerReports() {
+    const list = document.getElementById("admin-report-list");
+    if (!list) return;
+    list.innerHTML = '<div class="skeleton-card"><div class="skeleton-title"></div></div>';
+
+    // Fetch reports and join the usernames
+    const { data, error } = await supabaseClient
+        .from("player_reports")
+        .select(`
+            id, reason, description, status,
+            reporter:profiles!player_reports_reporter_id_fkey(username),
+            reported:profiles!player_reports_reported_id_fkey(id, username, is_banned)
+        `)
+        .order("created_at", { ascending: false });
+
+    if (error || !data || data.length === 0) {
+        list.innerHTML = '<p class="admin-empty">No player reports found.</p>';
+        return;
+    }
+
+    list.innerHTML = data.map(report => {
+        const reportedUser = report.reported;
+        const isBanned = reportedUser.is_banned;
+        const reporterName = report.reporter ? report.reporter.username : "Anonymous";
+
+        return `
+        <div class="admin-card" style="align-items: flex-start;">
+            <div class="admin-card-info" style="flex: 1;">
+                <h4>Reported: <span style="color: var(--danger)">${escapeHTML(reportedUser.username)}</span></h4>
+                <p style="margin-top: 4px;">By: ${escapeHTML(reporterName)}</p>
+                <div style="display: flex; gap: 8px; margin-top: 8px;">
+                    <span class="tag hub-tag" style="text-transform:uppercase">${report.reason}</span>
+                    ${isBanned ? '<span class="tag status-invalid">BANNED</span>' : ''}
+                </div>
+                <p style="margin-top:10px; line-height:1.5;">${escapeHTML(report.description)}</p>
+            </div>
+            <div style="display:flex; gap:5px;">
+                <button class="admin-action-btn ${isBanned ? 'btn-unban' : 'btn-ban'}" 
+                        onclick="window.toggleBan('${reportedUser.id}', ${isBanned}); setTimeout(loadPlayerReports, 500)">
+                    ${isBanned ? 'UNBAN' : 'BAN'}
+                </button>
+            </div>
+        </div>
+        `;
+    }).join("");
+}
+
+// =====================================
+// REALTIME PRESENCE LISTENER
+// =====================================
+let realtimeChannel = null;
+
+function startRealtimeFriendsListener() {
+    if (!window.currentUser || realtimeChannel) return;
+
+    realtimeChannel = supabaseClient.channel('public:profiles')
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, payload => {
+            // If a friend updates their status, reload the friends list
+            const friendsPage = document.getElementById("friends-page");
+            if (friendsPage && !friendsPage.classList.contains("hidden")) {
+                loadFriendsList();
+            }
+        })
+        .subscribe();
+}
+
+// Call this when the user logs in
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (session) startRealtimeFriendsListener();
+    else if (realtimeChannel) {
+        supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+    }
+});
