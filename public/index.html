@@ -95,6 +95,9 @@
                 </div>
 
                  <div class="topbar-actions">
+                    <button class="share-btn" id="share-btn" aria-label="Share this page">
+                        <i data-lucide="share-2"></i>
+                    </button>
                     <button class="theme-toggle" id="theme-toggle" aria-label="Toggle Theme">
                         <i data-lucide="moon"></i>
                     </button>
@@ -466,7 +469,7 @@
             <p class="eyebrow">SYSTEM LOG</p>
             <h2>ARCADE <span>CHANGELOG</span></h2>
             
-            <div class="changelog-list">
+                        <div class="changelog-list">
                 
                 <!-- v2.0a ACCORDION -->
                 <div class="changelog-entry accordion" id="alpha-accordion">
@@ -488,17 +491,15 @@
                                 <span class="changelog-date">Nov 13, 2026</span>
                             </div>
                             <div class="changelog-tags">
-                                <span class="tag hub-tag">Hub</span>
-                                <span class="tag" style="background: #a83243; color: white;">Network</span>
+                                <span class="tag tag-hub">Hub</span>
+                                <span class="tag tag-security">Security</span>
+                                <span class="tag tag-ui">UI/UX</span>
                             </div>
                             <ul>
-                                <li><strong>Next-Gen Anti-Cheat & Fair Play:</strong> Deployed a completely revamped server-authoritative infrastructure. Match data is now strictly verified at the network level, and unauthorized connections are instantly blocked.</li>
-                                <li><strong>Account Fortification:</strong> Upgraded our authentication servers to modern, enterprise-grade encryption. Your data remains strictly private and protected under our new Row-Level Security protocols.</li>
-                                <li><strong>Server Stability 2.0:</strong> Implemented advanced traffic management and rate-limiting to ensure smooth, lag-free gameplay, even under heavy load.</li>
-                                <li><strong>Enhanced Moderation:</strong> Our new moderation tools allow for instant enforcement of community guidelines. Banned accounts are now dropped at the handshake level before they can even enter a match.</li>
-                                <li><strong>Streamlined Support:</strong> Found a bug? You can now report it directly from the Hub. You'll receive an instant in-app notification the moment our team resolves your ticket.</li>
-                                <li><strong>Player Profiles:</strong> You can now create an account to save your game history, favourites, and progress across sessions. (Guest mode is still fully supported!)</li>
-                                <li><strong>UI & Polish:</strong> Refined the sidebar, introduced a new dynamic profile menu, and added the foundation for a future Light Theme.</li>
+                                <li><strong>Security & Stability:</strong> Deployed a massive under-the-hood infrastructure upgrade to ensure a fair, cheat-free environment. Match data is strictly verified, and unauthorized connections are instantly blocked.</li>
+                                <li><strong>UI & Experience:</strong> The entire ecosystem now supports dynamic Light and Dark themes. Your preference is synced directly to your account. We also added smooth Skeleton Loaders and elegant slide-in Toast notifications.</li>
+                                <li><strong>Account & Support:</strong> Found a bug? Our new admin interface allows us to send you detailed, multi-line resolution messages directly to your profile. You will receive a notification the moment it is fixed.</li>
+                                <li><strong>Gameplay & Balance:</strong> Implemented strict rate-limiting and server-authoritative validation to prevent memory editing, speed-hacking, and match abuse.</li>
                             </ul>
                         </div>
                         
@@ -512,15 +513,13 @@
                         <span class="changelog-date">Nov 11, 2026</span>
                     </div>
                     <div class="changelog-tags">
-                        <span class="tag hub-tag">Hub</span>
-                        <span class="tag game-tag">Numera</span>
+                        <span class="tag tag-hub">Hub</span>
+                        <span class="tag tag-game">Numera</span>
+                        <span class="tag tag-ui">UI/UX</span>
                     </div>
                     <ul>
-                        <li><strong>The Numera Release:</strong> Numera is officially out of Alpha! Experience the complete, polished version of the mathematical card game.</li>
-                        <li><strong>Advanced AI Opponents:</strong> Face off against three distinct personalities (ALPHA, BETA, GAMMA) across three difficulty levels.</li>
-                        <li><strong>Multiplayer & Quick Chat:</strong> Challenge friends with room codes and communicate using our new radial math-pun emote system.</li>
-                        <li><strong>Immersive Audio:</strong> A full soundtrack and dynamic sound effects bring the battlefield to life, from card swishes to victory fanfares.</li>
-                        <li><strong>Hub & UI Polish:</strong> Introduced Favourites, live ping monitoring, and dynamic AI HUD labels for a premium experience.</li>
+                        <li><strong>Gameplay & Balance:</strong> Numera is officially out of Alpha! Face off against three distinct AI personalities (ALPHA, BETA, GAMMA) across three difficulty levels, or challenge friends with room codes and communicate using the new radial emote system.</li>
+                        <li><strong>UI & Experience:</strong> Immerse yourself with a full soundtrack and dynamic sound effects that bring the battlefield to life. The Hub also receives major upgrades with Favourites, live ping monitoring, and dynamic AI HUD labels.</li>
                     </ul>
                 </div>
 
@@ -531,10 +530,10 @@
                         <span class="changelog-date">Nov 08, 2026</span>
                     </div>
                     <div class="changelog-tags">
-                        <span class="tag hub-tag">Hub</span>
+                        <span class="tag tag-hub">Hub</span>
                     </div>
                     <ul>
-                        <li><strong>Launch:</strong> Arcade goes live.</li>
+                        <li><strong>UI & Experience:</strong> Arcade officially goes live. Welcome to your personal game library.</li>
                     </ul>
                 </div>
 
@@ -649,6 +648,29 @@
                     <p class="admin-empty">Loading players...</p>
                 </div>
             </div>
+        </div>
+    </div>
+
+        <!-- =====================================
+         RESOLVE BUG MODAL (ADMIN)
+    ===================================== -->
+    <div class="modal-overlay hidden" id="resolve-bug-modal">
+        <div class="modal" style="max-width: 500px;">
+            <button class="close-modal" id="close-resolve-bug" aria-label="Close">×</button>
+            <p class="eyebrow" style="color: #5ac47a; text-align: center;">ADMIN ACTION</p>
+            <h2 style="text-align: center; margin-bottom: 25px;">RESOLVE <span>BUG</span></h2>
+
+            <div class="bug-context-box">
+                <p class="bug-context-label">Original Report (<span id="resolve-bug-user">User</span>)</p>
+                <p class="bug-context-text" id="resolve-bug-desc">Description...</p>
+            </div>
+
+            <form id="resolve-bug-form" class="auth-form">
+                <textarea id="resolve-bug-message" placeholder="Type your resolution message here... (Enter for new line)" rows="4" required style="resize: vertical; min-height: 100px;"></textarea>
+                <button type="submit" class="play-button" id="resolve-bug-submit" style="padding: 14px; margin-top: 10px; width: 100%;">
+                    SEND RESOLUTION
+                </button>
+            </form>
         </div>
     </div>
 

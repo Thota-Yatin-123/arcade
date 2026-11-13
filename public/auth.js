@@ -37,6 +37,37 @@ function escapeHTML(value) {
         .replace(/'/g, "&#39;");
 }
 
+// =====================================
+// TOAST NOTIFICATIONS
+// =====================================
+window.showHubToast = function(message, isSuccess = true) {
+    let container = document.getElementById("toast-container");
+    if (!container) {
+        container = document.createElement("div");
+        container.id = "toast-container";
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement("div");
+    toast.className = `hub-toast ${isSuccess ? "success" : "error"}`;
+    
+    // Use Lucide icon if available, otherwise fallback to dot
+    const iconName = isSuccess ? "check-circle" : "alert-circle";
+    toast.innerHTML = `<i data-lucide="${iconName}" style="width: 16px; height: 16px; color: ${isSuccess ? 'var(--success)' : 'var(--danger)'};"></i> <span>${message}</span>`;
+    
+    container.appendChild(toast);
+    if (window.lucide) window.lucide.createIcons();
+
+    // Trigger slide-in
+    requestAnimationFrame(() => toast.classList.add("show"));
+
+    // Remove after 3.5s
+    setTimeout(() => {
+        toast.classList.remove("show");
+        setTimeout(() => toast.remove(), 300);
+    }, 3500);
+};
+
 function setMode(signUp) {
     isSignUp = signUp;
     authTitle.textContent = isSignUp ? "SIGN UP" : "LOG IN";
@@ -113,7 +144,7 @@ dropdownProfile.addEventListener("click", () => {
     if (typeof showToast === "function") {
         showToast("Profile page coming soon.");
     } else {
-        alert("Profile page coming soon.");
+        window.showHubToast("Profile page coming soon.", true);
     }
 });
 
@@ -123,7 +154,7 @@ dropdownSettings.addEventListener("click", () => {
     if (typeof showToast === "function") {
         showToast("Settings menu coming soon.");
     } else {
-        alert("Settings menu coming soon.");
+        window.showHubToast("Settings menu coming soon.", true);
     }
 });
 
@@ -270,7 +301,7 @@ if (bugForm) {
         bugSubmit.textContent = "SUBMIT REPORT";
 
         if (error) {
-            alert("Failed to submit bug: " + error.message);
+            window.showHubToast("Failed to submit bug.", false);
         } else {
             // Show Success State
             bugForm.classList.add("hidden");
@@ -418,7 +449,11 @@ document.querySelectorAll(".admin-tab").forEach(tab => {
 async function loadBugReports() {
     const list = document.getElementById("admin-bug-list");
     if (!list) return;
-    list.innerHTML = '<p class="admin-empty">Loading reports...</p>';
+        list.innerHTML = `
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+    `;
     
     const { data, error } = await supabaseClient
         .from("bug_reports")
@@ -430,6 +465,7 @@ async function loadBugReports() {
         return;
     }
 
+    window.adminBugData = data; // Store data for the resolve modal
     const esc = escapeHTML;
 
     list.innerHTML = data.map(bug => {
@@ -494,33 +530,85 @@ window.triageBug = async function(bugId, isValid) {
         .update(updateData)
         .eq("id", bugId);
 
-    if (error) alert("Failed to update report: " + error.message);
+    if (error) window.showHubToast("Failed to update report.", false);
     else loadBugReports();
 };
 
-// Admin marks a valid bug as Resolved
-window.closeBugReport = async function(bugId) {
-    const reply = prompt("Enter a resolution message to send to the player:");
-    if (reply === null) return; // User cancelled
+// Admin marks a valid bug as Resolved (Opens Modal)
+window.closeBugReport = function(bugId) {
+    const bug = window.adminBugData ? window.adminBugData.find(b => b.id === bugId) : null;
+    if (!bug) return;
 
-    const { error } = await supabaseClient
-        .from("bug_reports")
-        .update({ 
-            status: "resolved", 
-            is_resolved: true,
-            admin_reply: reply
-        })
-        .eq("id", bugId);
+    // Populate the modal
+    document.getElementById("resolve-bug-user").textContent = bug.username || "Anonymous";
+    document.getElementById("resolve-bug-desc").textContent = bug.description;
+    document.getElementById("resolve-bug-message").value = ""; // Clear previous text
+    
+    // Set the bugId on the form so we know what to update
+    document.getElementById("resolve-bug-form").dataset.bugId = bugId;
 
-    if (error) alert("Failed to close bug: " + error.message);
-    else loadBugReports();
+    // Show modal and focus the textarea
+    document.getElementById("resolve-bug-modal").classList.remove("hidden");
+    document.getElementById("resolve-bug-message").focus();
 };
+
+// Handle the Resolve Bug Modal form submission
+const resolveBugForm = document.getElementById("resolve-bug-form");
+if (resolveBugForm) {
+    resolveBugForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        
+        const bugId = e.target.dataset.bugId;
+        const reply = document.getElementById("resolve-bug-message").value.trim();
+        const submitBtn = document.getElementById("resolve-bug-submit");
+
+        if (!reply) {
+            window.showHubToast("Please enter a message.", false);
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "SENDING...";
+
+        const { error } = await supabaseClient
+            .from("bug_reports")
+            .update({ 
+                status: "resolved", 
+                is_resolved: true,
+                admin_reply: reply
+            })
+            .eq("id", bugId);
+
+        submitBtn.disabled = false;
+        submitBtn.textContent = "SEND RESOLUTION";
+
+        if (error) {
+            window.showHubToast("Failed to close bug.", false);
+        } else {
+            document.getElementById("resolve-bug-modal").classList.add("hidden");
+            window.showHubToast("Bug marked as resolved!", true);
+            loadBugReports();
+        }
+    });
+}
+
+// Close the Resolve Bug Modal
+const closeResolveBugBtn = document.getElementById("close-resolve-bug");
+if (closeResolveBugBtn) {
+    closeResolveBugBtn.addEventListener("click", () => {
+        document.getElementById("resolve-bug-modal").classList.add("hidden");
+    });
+}
 
 // Load Players
 async function loadPlayers() {
     const list = document.getElementById("admin-player-list");
     if (!list) return;
-    list.innerHTML = '<p class="admin-empty">Loading players...</p>';
+        list.innerHTML = `
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+    `;
     
     const { data, error } = await supabaseClient
         .from("profiles")
@@ -556,7 +644,7 @@ window.toggleBan = async function(userId, isBanned) {
         .eq("id", userId);
 
     if (error) {
-        alert("Failed to update ban: " + error.message);
+        window.showHubToast("Failed to update ban.", false);
     } else {
         loadPlayers(); // Refresh the list
     }
@@ -664,7 +752,11 @@ async function loadMyReports() {
     const list = document.getElementById("my-reports-list");
     if (!list || !window.currentUser) return;
 
-    list.innerHTML = '<p class="admin-empty">Loading...</p>';
+        list.innerHTML = `
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div><div class="skeleton-text short"></div></div>
+    `;
 
     const { data, error } = await supabaseClient
         .from("bug_reports")

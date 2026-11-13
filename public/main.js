@@ -787,3 +787,22 @@ document.addEventListener("visibilitychange", () => {
 });
 
 startPingMonitor();
+
+// =====================================
+// SHARE BUTTON
+// =====================================
+const shareBtn = document.getElementById("share-btn");
+if (shareBtn) {
+    shareBtn.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.origin);
+            if (typeof window.showHubToast === "function") {
+                window.showHubToast("Link copied to clipboard!", true);
+            } else {
+                alert("Link copied to clipboard!");
+            }
+        } catch (err) {
+            console.error("Failed to copy link:", err);
+        }
+    });
+}
