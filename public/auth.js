@@ -381,6 +381,23 @@ closeAuth.addEventListener("click", () => {
 
 authBackToLogin.addEventListener("click", resetToLogin);
 
+// Handle Google OAuth Login
+const googleLoginBtn = document.getElementById("google-login-btn");
+if (googleLoginBtn) {
+    googleLoginBtn.addEventListener("click", async () => {
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+            provider: 'google',
+            options: {
+                redirectTo: window.location.origin
+            }
+        });
+        
+        if (error) {
+            setAuthMessage(error.message);
+        }
+    });
+}
+
 authForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     setAuthMessage("");
