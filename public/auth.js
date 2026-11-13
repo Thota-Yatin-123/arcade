@@ -385,10 +385,15 @@ authBackToLogin.addEventListener("click", resetToLogin);
 const googleLoginBtn = document.getElementById("google-login-btn");
 if (googleLoginBtn) {
     googleLoginBtn.addEventListener("click", async () => {
+        // Explicitly build the callback URL
+        const redirectUrl = window.location.hostname === "localhost" 
+            ? "http://localhost:3000" 
+            : "https://arcade-wqg2.onrender.com";
+        
         const { error } = await supabaseClient.auth.signInWithOAuth({
             provider: 'google',
             options: {
-                redirectTo: window.location.origin
+                redirectTo: redirectUrl
             }
         });
         
