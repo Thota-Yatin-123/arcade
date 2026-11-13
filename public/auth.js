@@ -1522,24 +1522,69 @@ async function loadPlayerReports() {
 let realtimeChannel = null;
 
 function startRealtimeFriendsListener() {
-    if (!window.currentUser || realtimeChannel) return;
+    if (realtimeChannel) return; // Already running
 
+    console.log("[Realtime] Connecting...");
+    
     realtimeChannel = supabaseClient.channel('public:profiles')
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, payload => {
-            // If a friend updates their status, reload the friends list
+            console.log("[Realtime] Update received:", payload);
+            // Only refresh if the user is actually on the friends page
             const friendsPage = document.getElementById("friends-page");
             if (friendsPage && !friendsPage.classList.contains("hidden")) {
                 loadFriendsList();
             }
         })
-        .subscribe();
+        .subscribe((status) => {
+            console.log("[Realtime] Status:", status);
+        });
 }
 
-// Call this when the user logs in
-supabaseClient.auth.onAuthStateChange((event, session) => {
-    if (session) startRealtimeFriendsListener();
-    else if (realtimeChannel) {
+function stopRealtimeFriendsListener() {
+    if (realtimeChannel) {
         supabaseClient.removeChannel(realtimeChannel);
         realtimeChannel = null;
+        console.log("[Realtime] Disconnected");
     }
+}
+
+// Start listener only after user logs in
+const originalOnAuthStateChange = supabaseClient.auth.onAuthStateChange;
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (session) {
+        startRealtimeFriendsListener();
+    } else {
+        stopRealtimeFriendsListener();
+    }
+});
+
+// =====================================
+// GLOBAL ONLINE HEARTBEAT
+// =====================================
+async function pingOnlineStatus() {
+    if (!window.currentUser || !window.supabaseClient) return;
+    
+    // If we are on the Hub (not in a game), clear current_game
+    const isGamePage = window.location.pathname.includes("/Numera/");
+    
+    const updateData = { last_seen: new Date().toISOString() };
+    if (!isGamePage) {
+        updateData.current_game = null; 
+    }
+
+    await window.supabaseClient
+        .from("profiles")
+        .update(updateData)
+        .eq("id", window.currentUser.id);
+}
+
+// 1. Ping immediately on load
+setTimeout(pingOnlineStatus, 1000);
+
+// 2. Ping every 30 seconds
+setInterval(pingOnlineStatus, 30000);
+
+// 3. Ping when user returns to tab
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) pingOnlineStatus();
 });
