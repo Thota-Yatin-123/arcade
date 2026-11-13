@@ -22,6 +22,7 @@
 // ── Client → server events ──────────────────────────────────
 //   create-room                 host a friend room
 //   join-room(code)             join a friend room
+//   reconnect-room(code)        take your seat back after a refresh / drop
 //   start-match                 host only, once the guest has joined
 //   create-ai-match             solo match against the server AI
 //                               { personality, difficulty }
@@ -33,13 +34,28 @@
 //   leave-room                  quit to the menu
 //
 // ── Server → client events ──────────────────────────────────
-//   room-created {code, mode}   room-joined {code}   peer-joined
-//   peer-disconnect             opponent-quit        rematch-requested
+//   room-created {code, mode}   room-joined {code, mode, …}
+//   peer-joined                 peer-disconnect       peer-reconnected
+//   opponent-quit               rematch-requested     reconnect-failed
 //   opponent-emote(text)
 //   error-message(text)         action-rejected {reason, action}
 //   game-update {seq, events, state}
 //        events = ordered things that just happened (for animation)
 //        state  = the full authoritative snapshot (for correctness)
+//
+//   room-joined after a successful "reconnect-room" also carries:
+//        resumed: true, hasGame, rematchVoted,
+//        and for AI rooms personality + difficulty.
+//   It is always followed (if a match exists) by a full game-update
+//   snapshot with no events.
+//
+// ── Reconnect / grace period ────────────────────────────────
+//   When a player's socket drops (a page refresh is a drop), their seat is
+//   kept for RECONNECT_GRACE_MS. Each seat has its own timer. If the player
+//   returns in time ("reconnect-room" with the same sessionId) the timer is
+//   cancelled; if not, the room is closed and whoever is left is told.
+//   The opponent is told "peer-disconnect" when the seat is vacated and
+//   "peer-reconnected" when it is filled again.
 //
 // ── Security model ──────────────────────────────────────────
 //   * Every incoming event passes through a rate limiter (socket.use below).
@@ -86,6 +102,9 @@ const MAX_AI_ROOMS = 300;                       // AI matches cost CPU
 const ROOM_IDLE_TTL_MS = 30 * 60 * 1000;        // no real activity for this long → closed
 const ROOM_SWEEP_MS = 60 * 1000;
 
+// How long a vacated seat is held for a refresh / reconnect.
+const RECONNECT_GRACE_MS = 15000;
+
 // Room-code guessing: this many unknown/invalid codes per IP per window,
 // then joins from that IP are refused until the window passes.
 const MAX_FAILED_JOINS = 20;
@@ -96,6 +115,7 @@ const FAILED_JOIN_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMITS = {
     "create-room":     { max: 3,  perMs: 10000 },
     "join-room":       { max: 5,  perMs: 10000 },
+    "reconnect-room":  { max: 5,  perMs: 10000 },
     "create-ai-match": { max: 3,  perMs: 10000 },
     "start-match":     { max: 5,  perMs: 10000 },
     "request-rematch": { max: 5,  perMs: 10000 },
@@ -139,15 +159,16 @@ const AI_SEAT = 1;
 class Room {
     constructor(code, hostSocketId, mode, options = {}) {
         this.code = code;
-        this.mode = mode;
-        this.sessionIds = [null, null];                       // "pvp" | "ai"
-        this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI)
+        this.mode = mode;                                   // "pvp" | "ai"
+        this.sessionIds = [null, null];                     // seat → client session id (for reconnects)
+        this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI / disconnected)
         this.userIds = [options.hostUserId || null, null];  // seat → account id (null = guest)
         this.game = null;
         this.timer = null;
         this.timerToken = 0;
+        this.graceTimers = [null, null];        // seat → pending "did they come back?" timer
         this.rematchVotes = new Set();
-        this.isSaved = false;                   // <--- NEW: Prevents double-saving
+        this.isSaved = false;                   // Prevents double-saving the same match
         this.seq = 0;
         this.lastActivity = Date.now();
         this.aiPersonality = options.aiPersonality || "aggressor";
@@ -170,6 +191,16 @@ class Room {
         this.timerToken++;
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
+    }
+
+    clearGrace(seat) {
+        if (this.graceTimers[seat]) clearTimeout(this.graceTimers[seat]);
+        this.graceTimers[seat] = null;
+    }
+
+    clearAllGrace() {
+        this.clearGrace(0);
+        this.clearGrace(1);
     }
 }
 
@@ -339,6 +370,7 @@ function init(gameIo) {
 
     function closeRoom(room) {
         room.clearTimer();
+        room.clearAllGrace();
         rooms.delete(room.code);
         console.log("[room]", room.code, "closed");
     }
@@ -369,8 +401,9 @@ function init(gameIo) {
         closeRoom(room);
     }
 
-    // Closes a room on the server's initiative (idle timeout). Everyone in it
-    // is told and returned to the menu using the existing events.
+    // Closes a room on the server's initiative (idle timeout, grace period
+    // over). Everyone still connected is told and returned to the menu using
+    // the existing events.
     function destroyRoom(room, message) {
         room.sockets.forEach(id => {
             if (!id) return;
@@ -385,6 +418,25 @@ function init(gameIo) {
         });
 
         closeRoom(room);
+    }
+
+    // ── Reconnect grace period ──────────────────────────────
+
+    // Holds a vacated seat for RECONNECT_GRACE_MS. One timer per seat, so a
+    // timer from an earlier disconnect can never close the room after the
+    // player has come back and dropped again.
+    function startGrace(room, seat) {
+        room.clearGrace(seat);
+
+        room.graceTimers[seat] = setTimeout(() => {
+            room.graceTimers[seat] = null;
+
+            if (rooms.get(room.code) !== room) return;   // already closed (or replaced)
+            if (room.sockets[seat] !== null) return;     // they came back
+
+            console.log("[room]", room.code, "seat", seat, "did not return, closing");
+            destroyRoom(room, "Opponent disconnected.");
+        }, RECONNECT_GRACE_MS);
     }
 
     // ── Failed-join tracking (room code brute force) ────────
@@ -456,6 +508,7 @@ function init(gameIo) {
     function startMatch(room) {
         room.clearTimer();
         room.rematchVotes.clear();
+        room.isSaved = false;                       // a rematch is a new match to record
         room.touch();
 
         room.game = new NumeraGame();
@@ -465,6 +518,14 @@ function init(gameIo) {
 
         broadcast(room);
         scheduleNext(room);
+    }
+
+    // Records the match once, the first time it is seen to be over.
+    function saveIfOver(room) {
+        if (room.game && room.game.phase === "over" && !room.isSaved) {
+            room.isSaved = true;
+            saveMatchToDatabase(room);
+        }
     }
 
     // Looks at the game's phase and, if the server should act next, schedules it.
@@ -511,6 +572,10 @@ function init(gameIo) {
         room.timer = setTimeout(() => {
             if (room.timerToken !== token || !rooms.has(room.code)) return;
 
+            // This timer has fired: it is no longer "pending". (A reconnect
+            // uses room.timer to tell whether the driver is still armed.)
+            room.timer = null;
+
             try {
                 run();
             } catch (err) {
@@ -519,13 +584,7 @@ function init(gameIo) {
             }
 
             broadcast(room);
-            
-            // Trigger save when the game is over
-            if (room.game.phase === "over" && !room.isSaved) {
-                room.isSaved = true;
-                saveMatchToDatabase(room);
-            }
-
+            saveIfOver(room);
             scheduleNext(room);
         }, delay);
     }
@@ -716,7 +775,16 @@ function init(gameIo) {
                 recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Room not found.");
             }
-            if (room.sockets[1]) return socket.emit("error-message", "Room is full.");
+
+            // A host whose connection just dropped is holding the room for a
+            // refresh: nobody is there to receive the guest yet.
+            if (!room.sockets[0]) return socket.emit("error-message", "Room not found.");
+
+            // A seat that is only EMPTY because its player is mid-refresh
+            // (sessionIds[1] is still set) is not free to take.
+            if (room.sockets[1] || room.sessionIds[1]) {
+                return socket.emit("error-message", "Room is full.");
+            }
             if (room.sockets[0] === socket.id) return socket.emit("error-message", "You are already in this room.");
 
             // One account cannot sit on both sides of a match (win trading).
@@ -745,34 +813,102 @@ function init(gameIo) {
         }));
 
         // ── reconnect-room (refresh grace period) ───────────
-        socket.on("reconnect-room", safe(socket, "reconnect-room", (code) => {
-            if (typeof code !== "string") return;
+        //
+        // The client sends this on every connect while it holds a room code.
+        // On success the player gets, in order:
+        //   1. room-joined {resumed: true, …}
+        //   2. a full game-update snapshot (no events) if a match exists
+        //   3. rematch-requested, if the opponent had already asked
+        // and the AI/step driver is re-armed if it had stopped.
+        // On any failure the client gets "reconnect-failed" so it can leave
+        // the (empty) battle screen instead of waiting forever.
+
+        socket.on("reconnect-room", safe(socket, "reconnect-room", (rawCode) => {
+            const fail = (reason) => socket.emit("reconnect-failed", { reason });
+
+            if (typeof rawCode !== "string" || rawCode.length > 32) return fail("invalid");
+            const code = rawCode.trim().toUpperCase();
+
             const room = rooms.get(code);
             if (!room) {
-                return socket.emit("error-message", "Room has ended.");
+                socket.emit("error-message", "Room has ended.");
+                return fail("ended");
             }
 
-            const sessionId = socket.handshake.auth.sessionId;
-            if (!sessionId) return;
+            const sessionId = socket.handshake.auth && socket.handshake.auth.sessionId;
+            if (typeof sessionId !== "string" || !sessionId) return fail("no-session");
 
             const seat = room.sessionIds.indexOf(sessionId);
-            if (seat === -1) return;                        // not our room
-            if (room.sockets[seat] !== null) return;        // seat still occupied
+            if (seat === -1) return fail("not-a-member");            // not our room
 
+            // A signed-in seat can only be reclaimed by the same account.
+            const seatUser = room.userIds[seat];
+            if (seatUser && socket.data.userId && seatUser !== socket.data.userId) {
+                return fail("not-a-member");
+            }
+
+            // This socket is joining THIS room; drop any other it was in.
+            if (socket.data.roomCode && socket.data.roomCode !== code) {
+                leaveRoom(socket, "opponent-quit");
+            }
+
+            // Take the seat FIRST, then retire the old socket. That way the
+            // old socket's "disconnect" handler finds it no longer owns a
+            // seat and does nothing (no false peer-disconnect, no new timer).
+            const oldSocketId = room.sockets[seat];
             room.sockets[seat] = socket.id;
+            room.clearGrace(seat);
+
+            if (oldSocketId && oldSocketId !== socket.id) {
+                const oldSocket = gameIo.sockets.get(oldSocketId);
+                if (oldSocket) {
+                    oldSocket.data.roomCode = null;
+                    oldSocket.leave(code);
+                    oldSocket.disconnect(true);
+                }
+            }
+
             socket.join(code);
             socket.data.roomCode = code;
             room.touch();
 
-            socket.emit("room-joined", { code, mode: room.mode });
+            const joined = {
+                code,
+                mode: room.mode,
+                resumed: true,
+                hasGame: Boolean(room.game),
+                rematchVoted: room.rematchVotes.has(seat)
+            };
 
-            if (room.game) {
-                socket.emit("game-update", {
-                    seq: ++room.seq,
-                    events: [],
-                    state: room.game.viewFor(seat)
-                });
+            if (room.mode === "ai") {
+                joined.personality = room.aiPersonality;
+                joined.difficulty = room.aiDifficulty;
             }
+
+            socket.emit("room-joined", joined);
+
+            const otherId = room.sockets[1 - seat];
+            if (otherId) gameIo.to(otherId).emit("peer-reconnected");
+
+            console.log("[room]", code, "seat", seat, "reconnected as", socket.id);
+
+            if (!room.game) return;
+
+            // A full snapshot, no events: the client paints it as a restore.
+            socket.emit("game-update", {
+                seq: ++room.seq,
+                events: [],
+                state: room.game.viewFor(seat)
+            });
+
+            // The opponent may already have asked for a rematch.
+            if (room.mode === "pvp" && room.rematchVotes.has(1 - seat)) {
+                socket.emit("rematch-requested");
+            }
+
+            // Make sure the match keeps moving: if no step is pending (the
+            // driver stopped, or a step threw), arm the next one now.
+            if (!room.timer) scheduleNext(room);
         }));
 
         // ── create-ai-match ──────────────────────────────────
@@ -852,6 +988,7 @@ function init(gameIo) {
 
             room.touch();
             broadcast(room);
+            saveIfOver(room);
             scheduleNext(room);
         }));
 
@@ -908,13 +1045,16 @@ function init(gameIo) {
             leaveRoom(socket, "opponent-quit");
         }));
 
+        // ── disconnect (starts the refresh grace period) ────
+
         socket.on("disconnect", () => {
             console.log("[-]", socket.id);
 
             const room = roomOf(socket);
             if (!room) return;
 
-            // All rooms: give the player 15s to refresh/reconnect
+            // A socket that was already replaced by a reconnect (or removed
+            // by leaveRoom) no longer owns a seat: nothing to do.
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
 
@@ -926,12 +1066,15 @@ function init(gameIo) {
                 gameIo.to(otherId).emit("peer-disconnect");
             }
 
-            setTimeout(() => {
-                const live = rooms.get(room.code);
-                if (!live) return;                     // already closed
-                if (live.sockets[seat] !== null) return; // they reconnected
-                destroyRoom(live, "Opponent disconnected.");
-            }, 15000);
+            // No session id means this player could never reconnect, so
+            // there is nothing to wait for.
+            if (!room.sessionIds[seat]) {
+                destroyRoom(room, "Opponent disconnected.");
+                return;
+            }
+
+            // Give the player RECONNECT_GRACE_MS to refresh / reconnect.
+            startGrace(room, seat);
         });
     });
 }

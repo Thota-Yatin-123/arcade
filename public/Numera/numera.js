@@ -16,6 +16,16 @@
 //
 // The opponent's hand is never sent, so none is drawn.
 //
+// ── Refresh recovery ────────────────────────────────────────────────
+//   The room code, mode and AI options live in sessionStorage. On load (and
+//   on every socket "connect") the client sends "reconnect-room". The server
+//   answers with "room-joined" {resumed: true, …} followed by a full
+//   "game-update" snapshot with no events. reconcile() rebuilds the board
+//   if needed and paints everything from that snapshot, silently (no sounds
+//   or break animations for things that already happened).
+//   If the room is gone ("reconnect-failed", or no answer in 8 s) the
+//   client goes back to the menu instead of sitting on an empty board.
+//
 // ── Contract with numera-multiplayer.js (lobby only) ────────────────
 //   Provided here:  socket, connectSocket(), gameMode, aiScreen,
 //                   hideAllNumeraScreens(), showNumeraModeSelect(),
@@ -186,7 +196,8 @@ let activeHandCardIndex = -1;   // UI hover
 
 let endScreenVisible = false;
 let endScreenTimer = null;
-let rematchOffered = false;
+let rematchOffered = false;         // the opponent asked for a rematch
+let rematchRequestedByMe = false;   // we asked (online only)
 
 // Quick emotes: true while your own bubble is on screen (see EMOTES below).
 let isEmoteCooldown = false;
@@ -194,8 +205,22 @@ let emoteCooldownTimer = null;
 let emoteMenuOpen = false;
 let emoteMenuCloseTimer = null;
 
+// Refresh recovery.
+//   resumePending   — we reloaded and are waiting for the server to hand the
+//                     match back (cleared by the first snapshot / a failure)
+//   restoreSilently — the next snapshot is a RESTORE: paint it without
+//                     sounds or break animations for things already done
+let resumePending = false;
+let resumeTimer = null;
+const RESUME_TIMEOUT_MS = 8000;
+let restoreSilently = false;
+
+let bgmRetryArmed = false;
+
 // If this many updates are waiting, animations are skipped to catch up.
 const MAX_ANIMATED_BACKLOG = 2;
+
+const HAND_SIZE = 6;
 
 
 // =====================================
@@ -394,14 +419,23 @@ function createDefenceShieldContainers() {
     }
 }
 
-function renderDefenceShields(state) {
+// `silent` = paint the final state directly, with no sound and no break
+// animation. Used when RESTORING a snapshot (refresh / reconnect), where the
+// shields broke a long time ago and must not "break" again on screen.
+function renderDefenceShields(state, silent) {
     const total = state.maxDiscards || DEFAULT_SHIELD_COUNT;
 
-    renderDefenceShieldContainer("player-defence-shields", state.you.defence, total);
-    renderDefenceShieldContainer("ai-defence-shields", state.opponent.defence, total);
+    renderDefenceShieldContainer("player-defence-shields", state.you.defence, total, silent);
+    renderDefenceShieldContainer("ai-defence-shields", state.opponent.defence, total, silent);
 }
 
-function renderDefenceShieldContainer(containerId, defence, totalShields) {
+function setShieldState(shield, stateName) {
+    shield.classList.remove("active", "breaking", "broken");
+    shield.classList.add(stateName);
+    shield.dataset.state = stateName;
+}
+
+function renderDefenceShieldContainer(containerId, defence, totalShields, silent) {
     const container = byId(containerId);
     if (!container) return;
 
@@ -410,7 +444,10 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
         Math.min(totalShields, Math.round(defence / SHIELD_DEFENCE_STEP))
     );
 
-    if (container.children.length === 0) {
+    // A container that was just (re)filled has no history to animate from.
+    const justBuilt = container.children.length === 0;
+
+    if (justBuilt) {
         for (let i = 0; i < totalShields; i++) {
             const shield = document.createElement("div");
             shield.className = "defence-shield";
@@ -420,11 +457,17 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
         }
     }
 
+    const instant = Boolean(silent) || justBuilt;
     const shields = container.querySelectorAll(".defence-shield");
 
     shields.forEach((shield, i) => {
         const shouldBeActive = i >= (totalShields - activeShields);
         const current = shield.dataset.state || "active";
+
+        if (instant) {
+            setShieldState(shield, shouldBeActive ? "active" : "broken");
+            return;
+        }
 
         if (shouldBeActive) {
             shield.classList.remove("breaking", "broken");
@@ -442,6 +485,9 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
 
             // 3. Delay the actual visual shake/shatter by 200ms
             setTimeout(() => {
+                // The shield may have been restored in the meantime.
+                if (shield.dataset.state !== "breaking") return;
+
                 shield.classList.remove("active");
                 shield.classList.add("breaking");
             }, 200);
@@ -451,7 +497,7 @@ function renderDefenceShieldContainer(containerId, defence, totalShields) {
                 if (finished) return;
                 if (shield.dataset.state !== "breaking") return;
                 finished = true;
-                
+
                 shield.classList.remove("breaking");
                 shield.classList.add("broken");
                 shield.dataset.state = "broken";
@@ -538,7 +584,7 @@ function renderStatusChips(containerId, chips) {
             const element = document.createElement("span");
             element.className = `numera-status ${chip.kind}`;
             element.textContent = chip.text;
-            // NEW: Attach the tooltip
+            // Attach the tooltip
             if (chip.desc) {
                 element.setAttribute("data-tooltip", chip.desc);
             }
@@ -562,10 +608,10 @@ function renderStatuses(state) {
     const opponentShields = byId("ai-defence-shields");
 
     if (playerShields) {
-        playerShields.classList.toggle("infinity-active", state.you.status.infinityActive);
+        playerShields.classList.toggle("infinity-active", Boolean(state.you.status.infinityActive));
     }
     if (opponentShields) {
-        opponentShields.classList.toggle("infinity-active", state.opponent.status.infinityActive);
+        opponentShields.classList.toggle("infinity-active", Boolean(state.opponent.status.infinityActive));
     }
 }
 
@@ -650,8 +696,9 @@ function isBlockedSquare(card) {
     );
 }
 
-function renderPlayerCard(index, card) {
-    const slot = handSlot(index);
+// `slotOverride` lets a caller that already holds the slot skip the lookup.
+function renderPlayerCard(index, card, slotOverride) {
+    const slot = slotOverride || handSlot(index);
     if (!slot) return;
 
     slot.className = "hand-card dealt";
@@ -671,8 +718,8 @@ function renderPlayerCard(index, card) {
     slot.setAttribute("aria-label", `${card.type}: ${card.name}, ${card.symbol}`);
 }
 
-function clearPlayerCard(index) {
-    const slot = handSlot(index);
+function clearPlayerCard(index, slotOverride) {
+    const slot = slotOverride || handSlot(index);
     if (!slot) return;
 
     slot.className = "hand-card empty-card";
@@ -697,23 +744,42 @@ function showCardBackInSlot(slot) {
     `;
 }
 
+// True only if the slot REALLY shows this card: right id, marked as dealt,
+// and the front face has actual content. The id alone is not trusted, so a
+// slot whose markup was reset (rebuilt board, back-of-card placeholder,
+// half-finished animation) is repaired instead of being skipped.
+function slotShowsCard(slot, card) {
+    return (
+        slot.classList.contains("dealt") &&
+        slot.dataset.cardId === String(card.id) &&
+        Boolean(slot.querySelector(".card-face-front .card-main-symbol"))
+    );
+}
+
 // Makes every slot show exactly what the server says is in the hand.
 // Slots that already match are left alone, so nothing flickers.
+// Walks the REAL slots (not the hand array), so a short or sparse hand can
+// never leave a stale card behind.
 function renderHand(state) {
-    state.you.hand.forEach((card, index) => {
-        const slot = handSlot(index);
-        if (!slot) return;
+    const hand = Array.isArray(state.you.hand) ? state.you.hand : [];
 
-        const wantId = card ? String(card.id) : "";
-        const haveId = slot.dataset.cardId || "";
+    handSlots().forEach((slot, index) => {
+        const card = hand[index] || null;
 
         if (card) {
-            if (wantId !== haveId) {
-                renderPlayerCard(index, card);
+            if (!slotShowsCard(slot, card)) {
+                renderPlayerCard(index, card, slot);
+
+                // Same order as a live deal: the card is in the DOM face-down,
+                // the browser has laid it out, THEN it is flipped.
+                void slot.offsetWidth;
+            }
+
+            if (!slot.classList.contains("flipped")) {
                 slot.classList.add("flipped");
             }
         } else if (!slot.classList.contains("empty-card")) {
-            clearPlayerCard(index);
+            clearPlayerCard(index, slot);
         }
     });
 }
@@ -761,7 +827,7 @@ function renderPlayedPiles(state) {
             const container = byId(`${pilePrefix(seat)}-played-pile-${pile}`);
             if (!container) continue;
 
-            const cards = (state.playedCards[seat] && state.playedCards[seat][pile]) || [];
+            const cards = (state.playedCards && state.playedCards[seat] && state.playedCards[seat][pile]) || [];
 
             const haveIds = Array.from(container.querySelectorAll(".played-card"))
                 .map(element => element.dataset.cardId)
@@ -786,10 +852,34 @@ function renderPlayedPiles(state) {
 // RENDERING — EVERYTHING
 // =====================================
 
+// True while the battle board in the DOM is complete. If anything replaced
+// or emptied it (a screen reset by another script, a resume that raced the
+// first snapshot) reconcile() rebuilds it instead of painting into nothing.
+function boardIsIntact() {
+    const hand = byId("player-hand");
+
+    return Boolean(
+        hand &&
+        hand.querySelectorAll(".hand-card").length === HAND_SIZE &&
+        byId("arena-card-row") &&
+        byId("card-deck-source") &&
+        byId("discard-pile") &&
+        byId("player-played-pile-1") &&
+        byId("player-played-pile-2") &&
+        byId("ai-played-pile-1") &&
+        byId("ai-played-pile-2")
+    );
+}
+
 // Everything except the hand and the played piles.
-function renderMeta(state) {
+function renderMeta(state, silent) {
+    // Both are idempotent; calling them here means a restored board always
+    // has somewhere to put its pills and shields.
+    createStatusContainers();
+    createDefenceShieldContainers();
+
     renderHealth(state);
-    renderDefenceShields(state);
+    renderDefenceShields(state, silent);
     renderStatuses(state);
     renderRound(state.roundNumber);
     renderTurn(state);
@@ -800,12 +890,26 @@ function renderMeta(state) {
 function reconcile(state) {
     renderedState = state;
 
-    renderMeta(state);
+    // A restore paints silently; a live update animates as usual.
+    const silent = restoreSilently;
+    restoreSilently = false;
+
+    if (!boardIsIntact()) {
+        buildCardDealInterface();
+    }
+
+    renderMeta(state, silent);
     renderHand(state);
     renderPlayedPiles(state);
     applySquareBlock();
 
-    if (state.phase === "over") scheduleEndScreen();
+    if (state.phase === "over") {
+        scheduleEndScreen();
+    } else if (endScreenVisible) {
+        // The snapshot says the match is running again (a rematch whose
+        // "match-start" this client never saw): the old end screen is stale.
+        hideEndScreen();
+    }
 }
 
 
@@ -1076,7 +1180,7 @@ function buildCardDealInterface() {
 
     const handElement = byId("player-hand");
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < HAND_SIZE; i++) {
         const slot = document.createElement("div");
 
         slot.dataset.index = i;
@@ -1166,48 +1270,72 @@ function applyModeLabels(mode) {
             ? "LIVE <span>DUEL</span>"
             : "AI <span>CHALLENGE</span>";
     }
-            if (opponentName) {
-            opponentName.textContent = online ? "OPPONENT" : name;
-        }
-        if (endLabel) {
-            endLabel.textContent = online ? "OPPONENT" : name;
-        }
 
-        // Change the opponent's avatar icon based on the mode (keeps the red styling).
-        const opponentAvatar = document.querySelector(".opponent-player .player-avatar");
-        if (opponentAvatar) {
-            const iconName = online ? "user-round" : "bot";
-            
-            // Only update the inner HTML if it actually changed to prevent flashing
-            if (opponentAvatar.dataset.iconType !== iconName) {
-                opponentAvatar.innerHTML = `<i data-lucide="${iconName}"></i>`;
-                opponentAvatar.dataset.iconType = iconName;
-                
-                if (window.lucide && typeof window.lucide.createIcons === "function") {
-                    window.lucide.createIcons();
-                }
+    if (opponentName) {
+        opponentName.textContent = online ? "OPPONENT" : name;
+    }
+
+    if (endLabel) {
+        endLabel.textContent = online ? "OPPONENT" : name;
+    }
+
+    // Change the opponent's avatar icon based on the mode (keeps the red styling).
+    const opponentAvatar = document.querySelector(".opponent-player .player-avatar");
+    if (opponentAvatar) {
+        const iconName = online ? "user-round" : "bot";
+
+        // Only update the inner HTML if it actually changed to prevent flashing
+        if (opponentAvatar.dataset.iconType !== iconName) {
+            opponentAvatar.innerHTML = `<i data-lucide="${iconName}"></i>`;
+            opponentAvatar.dataset.iconType = iconName;
+
+            if (window.lucide && typeof window.lucide.createIcons === "function") {
+                window.lucide.createIcons();
             }
         }
     }
+}
+
+// Background music. Browsers refuse autoplay until the page has had a
+// gesture — which is exactly the situation after a refresh — so a refused
+// start is retried once on the next click or key press.
+function startBgm() {
+    const bgm = byId("bgm");
+    if (!bgm || !bgm.paused) return;
+
+    bgm.volume = 0.15; // Keeps it quiet in the background
+    bgm.play().catch(() => armBgmRetry());
+}
+
+function armBgmRetry() {
+    if (bgmRetryArmed) return;
+    bgmRetryArmed = true;
+
+    const retry = () => {
+        document.removeEventListener("pointerdown", retry, true);
+        document.removeEventListener("keydown", retry, true);
+        bgmRetryArmed = false;
+
+        // Only if the player is still in a match.
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+        startBgm();
+    };
+
+    document.addEventListener("pointerdown", retry, true);
+    document.addEventListener("keydown", retry, true);
+}
 
 // Shows the battle screen with an empty board, waiting for the server.
 function enterBattleScreen(mode) {
-    gameMode = mode;
+    // Only "ai" and "online" are real client modes (the server says "pvp").
+    gameMode = mode === "ai" ? "ai" : "online";
 
     hideAllNumeraScreens();
     aiScreen.classList.remove("hidden");
 
-    // Start BGM
-    const bgm = byId("bgm");
-    if (bgm && bgm.paused) {
-        bgm.volume = 0.15; // Keeps it quiet in the background
-        bgm.play().catch(() => {
-            // Browsers block autoplay until the user clicks something. 
-            // Because they had to click "Play" to get here, it should work.
-        });
-    }
+    startBgm();
 
-    applyModeLabels(mode);
+    applyModeLabels(gameMode);
     buildCardDealInterface();
 
     // Nothing is known yet: neutral placeholders until the first snapshot.
@@ -1520,7 +1648,7 @@ async function animateCardsPlayed(event, ctx) {
     });
 
     // The flying copies now stand in for the hand cards.
-    if (seat === "you") indices.forEach(clearPlayerCard);
+    if (seat === "you") indices.forEach(index => clearPlayerCard(index));
 
     flyingCards.forEach(card => card.getBoundingClientRect());
 
@@ -1580,7 +1708,7 @@ async function handleMatchStart(event, ctx) {
 // Simple helper to play a quick sound effect
 function playSFX(filename) {
     const audio = new Audio(`audio/${filename}`);
-    audio.volume = 0.4; 
+    audio.volume = 0.4;
     audio.play().catch(() => {});
 }
 
@@ -1625,7 +1753,7 @@ async function handleRoundEnd(event, ctx) {
 
 async function handleFunctionResolved(event, ctx) {
     if (event.symbol === "∞") {
-        playSFX("infinity.mp3"); // <--- Your new sound
+        playSFX("infinity.mp3");
     } else {
         playSFX("calc.wav");
     }
@@ -1642,13 +1770,13 @@ async function handleOperatorResolved(event, ctx) {
     } else if (event.symbol === "÷") {
         playSFX("debuff.mp3");
     }
-    
+
     floatText(event.seat, `${event.symbol} ${event.value}`, "info");
     await wait(300, ctx);
 }
 
 async function handleDivideByZero(event, ctx) {
-    playSFX("infinity.mp3"); // <--- Your new sound
+    playSFX("infinity.mp3");
     floatText(event.seat, "÷0 → ∞", "block");
     await wait(350, ctx);
 }
@@ -1668,7 +1796,7 @@ async function handleDamage(event, ctx) {
         pulseShields(event.target);
         // Optional: You could add a "block.wav" here later!
     } else {
-        playSFX("hit.wav"); // <--- Play hit sound here
+        playSFX("hit.wav");
         floatText(event.target, `−${event.amount}`, "damage");
         hitShake(event.target);
     }
@@ -1730,6 +1858,9 @@ function onGameUpdate(update) {
     if (update.seq <= lastSeq) return;
     lastSeq = update.seq;
 
+    // The server handed the match back: the resume has worked.
+    finishResume();
+
     // The server answered, so the lock for our last action can go.
     clearTimeout(awaitingTimer);
     awaitingTimer = null;
@@ -1740,7 +1871,8 @@ function onGameUpdate(update) {
         enterBattleScreen(gameMode);
     }
 
-    numeraLog("update", update.seq, update.events.map(e => e.type));
+    const events = Array.isArray(update.events) ? update.events : [];
+    numeraLog("update", update.seq, events.map(e => e.type));
 
     updateQueue.push(update);
     drainQueue();
@@ -1814,6 +1946,100 @@ function applyUpdateInstantly(update) {
 
 
 // =====================================
+// REFRESH RECOVERY
+// =====================================
+
+// The server calls friend rooms "pvp"; the client calls them "online".
+function modeFromServer(serverMode) {
+    return serverMode === "ai" ? "ai" : "online";
+}
+
+function rememberAiOptions() {
+    sessionStorage.setItem("numera_ai_personality", String(currentAIPersonality));
+    sessionStorage.setItem("numera_ai_difficulty", String(currentAIDifficulty));
+}
+
+function restoreAiOptions() {
+    const personality = sessionStorage.getItem("numera_ai_personality");
+    const level = Number(sessionStorage.getItem("numera_ai_difficulty"));
+
+    if (personality) currentAIPersonality = personality;
+    if ([1, 2, 3].includes(level)) currentAIDifficulty = level;
+}
+
+function finishResume() {
+    resumePending = false;
+    clearTimeout(resumeTimer);
+    resumeTimer = null;
+}
+
+function startResumeTimer() {
+    clearTimeout(resumeTimer);
+
+    resumeTimer = setTimeout(() => {
+        resumeTimer = null;
+        if (!resumePending) return;
+
+        abandonResume("Could not rejoin the match.");
+    }, RESUME_TIMEOUT_MS);
+}
+
+// The server cannot give the match back: leave the empty board for the menu
+// and forget the stale room, so the next refresh is clean too.
+function abandonResume(message) {
+    finishResume();
+
+    sessionStorage.removeItem("numera_room_code");
+    sessionStorage.removeItem("numera_room_mode");
+
+    showNumeraModeSelect();
+    if (message) showToast(message);
+}
+
+function attemptResumeOnLoad() {
+    const savedRoom = sessionStorage.getItem("numera_room_code");
+    if (!savedRoom) return;
+
+    // Something already started a session (for example the server's
+    // "room-joined" beat this function): never wipe a live screen.
+    if (sessionActive || renderedState) return;
+
+    const savedMode = modeFromServer(sessionStorage.getItem("numera_room_mode"));
+
+    console.log("[numera] Resuming room:", savedRoom, "mode:", savedMode);
+
+    restoreAiOptions();
+
+    endLocalSession();
+    sessionActive = true;
+    resumePending = true;
+    restoreSilently = true;
+
+    // Jump straight into the battle screen; the snapshot fills it in.
+    enterBattleScreen(savedMode);
+    startResumeTimer();
+
+    // connectSocket() emits "reconnect-room" automatically on connect.
+    if (!connectSocket()) {
+        finishResume();
+        showNumeraModeSelect();
+    }
+}
+
+// Runs after every script on the page has had its turn, so another script
+// resetting screens on load cannot undo the resume (or the other way round).
+function scheduleResumeOnLoad() {
+    const run = () => setTimeout(attemptResumeOnLoad, 0);
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", run, { once: true });
+    } else {
+        run();
+    }
+}
+
+
+// =====================================
 // SOCKET
 // =====================================
 
@@ -1829,7 +2055,7 @@ function connectSocket() {
         return null;
     }
 
-        // Persistent session ID (survives refresh in the same tab)
+    // Persistent session ID (survives refresh in the same tab)
     let sessionId = sessionStorage.getItem("numera_session_id");
     if (!sessionId) {
         sessionId = (crypto.randomUUID && crypto.randomUUID()) || Math.random().toString(36).slice(2);
@@ -1837,9 +2063,9 @@ function connectSocket() {
     }
 
     const savedToken = sessionStorage.getItem("arcadeAuthToken");
-    
+
     socket = io("/numera", {
-        auth: { 
+        auth: {
             token: window.authToken || savedToken || null,
             sessionId: sessionId
         },
@@ -1850,7 +2076,8 @@ function connectSocket() {
     socket.on("connect", () => {
         numeraLog("socket connected", socket.id);
 
-        // If we were mid-game before a refresh, try to rejoin the room
+        // If we were mid-game before a refresh (or a dropped connection),
+        // try to rejoin the room.
         const savedRoom = sessionStorage.getItem("numera_room_code");
         if (savedRoom) {
             socket.emit("reconnect-room", savedRoom);
@@ -1866,7 +2093,8 @@ function connectSocket() {
     socket.on("disconnect", reason => {
         numeraLog("socket disconnected", reason);
 
-        // The server drops a room as soon as a player disconnects.
+        // The server keeps the room for a short grace period, so a
+        // reconnect can still bring the match back (see "room-joined").
         if (reason === "io client disconnect") return;
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
@@ -1889,7 +2117,8 @@ function connectSocket() {
 
     socket.on("room-created", ({ code, mode, personality, difficulty } = {}) => {
         if (code) sessionStorage.setItem("numera_room_code", code);
-        gameMode = mode === "ai" ? "ai" : "online";
+        if (mode) sessionStorage.setItem("numera_room_mode", mode);
+        gameMode = modeFromServer(mode);
         sessionActive = true;
         lastSeq = 0;
 
@@ -1901,14 +2130,65 @@ function connectSocket() {
 
             const level = Number(difficulty);
             if ([1, 2, 3].includes(level)) currentAIDifficulty = level;
+
+            // Kept so a refresh can show the right opponent name and level.
+            rememberAiOptions();
         }
     });
 
-    socket.on("room-joined", ({ code, mode } = {}) => {
+    socket.on("room-joined", (payload = {}) => {
+        const { code, mode, resumed, hasGame, rematchVoted, personality, difficulty } = payload;
+
         if (code) sessionStorage.setItem("numera_room_code", code);
-        gameMode = mode === "ai" ? "ai" : "online";
+        if (mode) sessionStorage.setItem("numera_room_mode", mode);
+        gameMode = modeFromServer(mode);
         sessionActive = true;
         lastSeq = 0;
+
+        if (!resumed) return;
+
+        // ── The server accepted a reconnect (refresh or dropped link) ──
+
+        // The next snapshot is a restore: paint it silently.
+        restoreSilently = true;
+
+        // The "connection lost" dialog would otherwise stay open and keep
+        // the hand locked (canAct() refuses to act under an open dialog).
+        hideDisconnectOverlay();
+
+        if (mode === "ai") {
+            if (typeof personality === "string" && personality) {
+                currentAIPersonality = personality;
+            }
+
+            const level = Number(difficulty);
+            if ([1, 2, 3].includes(level)) currentAIDifficulty = level;
+
+            rememberAiOptions();
+        }
+
+        // We had already asked for a rematch before the refresh.
+        rematchRequestedByMe = Boolean(rematchVoted) && gameMode === "online";
+
+        // Names and levels may only be known now.
+        if (!aiScreen.classList.contains("hidden")) applyModeLabels(gameMode);
+
+        // A room that never started a match (a lobby) has nothing to restore.
+        if (hasGame === false && resumePending) {
+            abandonResume("That match has not started.");
+        }
+    });
+
+    // The server could not give the room back (ended, swept, not ours).
+    socket.on("reconnect-failed", () => {
+        sessionStorage.removeItem("numera_room_code");
+        sessionStorage.removeItem("numera_room_mode");
+
+        if (resumePending) {
+            abandonResume("Room has ended.");
+        }
+        // Otherwise a "connection lost" dialog is already on screen and its
+        // button returns to the menu; the stale room code is gone now.
     });
 
     socket.on("action-rejected", ({ reason } = {}) => {
@@ -1920,8 +2200,13 @@ function connectSocket() {
         refreshInteractivity();
     });
 
+    // The room is gone for good (the other player quit, or the server closed
+    // it after the grace period / idle timeout).
     socket.on("opponent-quit", () => {
         sessionStorage.removeItem("numera_room_code");
+        sessionStorage.removeItem("numera_room_mode");
+        finishResume();
+
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
         cancelAnimations();
@@ -1929,13 +2214,20 @@ function connectSocket() {
         showDisconnectOverlay("opponent");
     });
 
+    // The opponent's connection dropped — most likely a page refresh. The
+    // server holds their seat for a short grace period, so the match is NOT
+    // over yet: keep the session. If they never come back the server sends
+    // "opponent-quit" and the dialog appears then.
     socket.on("peer-disconnect", () => {
-        sessionStorage.removeItem("numera_room_code");
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
-        cancelAnimations();
-        sessionActive = false;
-        showDisconnectOverlay("opponent");
+        showToast("Opponent disconnected. Waiting for them to rejoin…");
+    });
+
+    socket.on("peer-reconnected", () => {
+        if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+
+        showToast("Opponent reconnected.");
     });
 
     socket.on("rematch-requested", () => {
@@ -2439,6 +2731,12 @@ function showEndScreen(state) {
 
     endScreenRematchButton.focus();
 
+    // We already voted for a rematch (before a refresh, say): show it.
+    if (rematchRequestedByMe && gameMode === "online") {
+        endScreenRematchButton.disabled = true;
+        endScreenRematchButton.textContent = "WAITING FOR OPPONENT…";
+    }
+
     if (rematchOffered) showRematchOffer();
 }
 
@@ -2447,6 +2745,7 @@ function hideEndScreen() {
     endScreenTimer = null;
 
     rematchOffered = false;
+    rematchRequestedByMe = false;
     resetRematchButton();
 
     // Hidden again every time, so a later friend match never shows it.
@@ -2473,10 +2772,14 @@ function hideAllNumeraScreens() {
 // Forgets the current match entirely (screen, queue, selection).
 function endLocalSession() {
     cancelAnimations();
+    finishResume();
 
     sessionActive = false;
     renderedState = null;
     lastSeq = 0;
+
+    restoreSilently = false;
+    rematchRequestedByMe = false;
 
     selectedOperatorIndex = -1;
     activeHandCardIndex = -1;
@@ -2484,6 +2787,7 @@ function endLocalSession() {
 
 function showNumeraModeSelect() {
     sessionStorage.removeItem("numera_room_code");
+    sessionStorage.removeItem("numera_room_mode");
     endLocalSession();
 
     // Pause and reset BGM when returning to menu
@@ -2568,6 +2872,8 @@ function startRandomAIMatch() {
 }
 
 function startAIGame() {
+    sessionStorage.removeItem("numera_room_code");
+    sessionStorage.removeItem("numera_room_mode");
     endLocalSession();
 
     hideEndScreen();
@@ -2589,6 +2895,8 @@ function startAIGame() {
 }
 
 function startFriendsGame() {
+    sessionStorage.removeItem("numera_room_code");
+    sessionStorage.removeItem("numera_room_mode");
     endLocalSession();
 
     hideEndScreen();
@@ -2823,7 +3131,7 @@ function getOpenDialog() {
 document.addEventListener("keydown", event => {
     const dialog = getOpenDialog();
 
-        if (event.key === "Escape") {
+    if (event.key === "Escape") {
         if (dialog === quitConfirmationModal) {
             cancelQuit();
         } else if (dialog === rulesModal) {
@@ -2854,10 +3162,10 @@ document.addEventListener("keydown", event => {
         return;
     }
 
-    // --- NEW: KEYBOARD SHORTCUTS ---
+    // --- KEYBOARD SHORTCUTS ---
     // Only allow shortcuts if the board is active and no dialogs are open
     if (!dialog && sessionActive && !aiScreen.classList.contains("hidden")) {
-        
+
         // 1-6 keys to select cards
         if (event.key >= "1" && event.key <= "6") {
             const index = parseInt(event.key, 10) - 1;
@@ -2866,7 +3174,7 @@ document.addEventListener("keydown", event => {
                 event.preventDefault(); // Prevent browser scrolling
             }
         }
-        
+
         // 'D' key to discard
         if (event.key.toLowerCase() === "d") {
             if (canDiscardNow()) {
@@ -2932,6 +3240,8 @@ numeraOn(endScreenRematchButton, "click", () => {
 
     socket.emit("request-rematch");
 
+    if (gameMode === "online") rematchRequestedByMe = true;
+
     endScreenRematchButton.disabled = true;
     endScreenRematchButton.textContent =
         gameMode === "online" ? "WAITING FOR OPPONENT…" : "STARTING…";
@@ -2980,3 +3290,8 @@ if (numeraThemeToggle) {
         updateThemeButton(isLight);
     });
 }
+
+// =====================================
+// AUTO-RESUME ON PAGE LOAD (REFRESH RECOVERY)
+// =====================================
+scheduleResumeOnLoad();
