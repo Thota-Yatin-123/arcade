@@ -1100,7 +1100,9 @@ if (friendSearchInput && friendSearchResults) {
         clearTimeout(friendSearchTimer);
 
         const query = friendSearchInput.value.trim();
-        if (!window.currentUser || !query) {
+        
+        // FIX 1: Minimum 2 characters to prevent full-table scans
+        if (!window.currentUser || query.length < 2) {
             clearFriendSearchResults();
             return;
         }
@@ -1132,8 +1134,10 @@ async function executeFriendSearch(query) {
     const userId = window.currentUser.id;
     friendSearchResults.innerHTML = FRIEND_SKELETONS;
 
-    // Escape LIKE wildcards so "_" and "%" in a query are matched literally
-    const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+    // FIX 2: Prefix search (index-friendly) instead of leading-wildcard substring search
+    // Escape LIKE wildcards so "_" and "%" are matched literally
+    const escapedQuery = query.replace(/[\\%_]/g, "\\$&");
+    const pattern = `${escapedQuery}%`; 
 
     const [profilesRes, friendshipsRes] = await Promise.all([
         supabaseClient
@@ -1424,8 +1428,11 @@ if (editUsernameBtn) {
             saving = true;
             const newName = input.value.trim();
             
-            // If it's empty or unchanged, just revert back
-            if (!newName || newName === currentName) {
+            // If it's empty, unchanged, or too short, just revert back
+            if (!newName || newName === currentName || newName.length < 3) {
+                if (newName.length > 0 && newName.length < 3) {
+                    window.showHubToast("Username must be at least 3 characters.", false);
+                }
                 input.replaceWith(dropdownUsername);
                 return;
             }
@@ -1594,10 +1601,21 @@ async function pingOnlineStatus() {
 // 1. Ping every 30 seconds
 setInterval(pingOnlineStatus, 30000);
 
-// 2. Ping when user returns to tab
+// 3. Ping when user returns to tab
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) pingOnlineStatus();
 });
+
+// FIX 3: Client-side Presence Ticker
+// If a friend closes their browser, no DB update fires to tell us. 
+// We must periodically re-evaluate the UI to drop them to Offline.
+setInterval(() => {
+    const friendsPage = document.getElementById("friends-page");
+    // Only refresh if the user is currently looking at the Friends tab
+    if (friendsPage && !friendsPage.classList.contains("hidden")) {
+        loadFriendsList();
+    }
+}, 30000); // Every 30 seconds
 
 // 3. Force a ping immediately when the user logs in
 supabaseClient.auth.onAuthStateChange((event, session) => {
