@@ -237,6 +237,11 @@
 
         addToRecentlyPlayed(gameId);
 
+        // Save the token to sessionStorage so the game page can use it
+        if (window.authToken) {
+            sessionStorage.setItem("arcadeAuthToken", window.authToken);
+        }
+
         window.location.href = games[gameId].href;
     }
 

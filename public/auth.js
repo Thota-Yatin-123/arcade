@@ -140,13 +140,224 @@ document.addEventListener("click", (e) => {
 // Handle Profile Button
 dropdownProfile.addEventListener("click", () => {
     profileDropdown.classList.add("hidden");
-    // For now, just show an alert. We will build the profile modal next.
-    if (typeof showToast === "function") {
-        showToast("Profile page coming soon.");
-    } else {
-        window.showHubToast("Profile page coming soon.", true);
-    }
+    openProfileModal();
 });
+
+// Close Profile Modal
+const closeProfileBtn = document.getElementById("close-profile");
+if (closeProfileBtn) {
+    closeProfileBtn.addEventListener("click", () => {
+        document.getElementById("profile-modal").classList.add("hidden");
+    });
+}
+
+// Global state
+window.allProfileMatches = [];
+
+// =====================================
+// THE ADAPTER: Scalable Game Configs
+// =====================================
+const GAME_CONFIGS = {
+    "numera": {
+        name: "NUMERA",
+        summary: [
+            { label: "Total Matches", key: "total", color: "main" },
+            { label: "Wins", key: "wins", color: "success" },
+            { label: "Losses", key: "losses", color: "danger" },
+            { label: "Win Rate", key: "winrate", color: "accent", suffix: "%" }
+        ],
+        formatMatchStats: (stats) => `${stats.damageDealt || 0} DMG · ${stats.cardsPlayed || 0} Cards`
+    },
+    "axiom": {
+        name: "AXIOM",
+        summary: [
+            { label: "Total Runs", key: "total", color: "main" },
+            { label: "Best Score", key: "bestScore", color: "accent" },
+            { label: "Levels Beaten", key: "levels", color: "success" },
+            { label: "Deaths", key: "deaths", color: "danger" }
+        ],
+        formatMatchStats: (stats) => `${stats.score || 0} PTS · ${stats.timeTaken || 0}s`
+    }
+};
+
+async function openProfileModal() {
+    if (!window.currentUser) return;
+    
+    const modal = document.getElementById("profile-modal");
+    const list = document.getElementById("profile-match-list");
+    const filterDropdown = document.getElementById("profile-game-filter");
+    
+    modal.classList.remove("hidden");
+    
+    document.getElementById("profile-modal-username").textContent = window.currentUsername;
+    document.getElementById("profile-modal-avatar").textContent = window.currentUsername.charAt(0);
+    document.getElementById("profile-modal-joined").textContent = `Joined: ${new Date(window.currentUser.created_at).toLocaleDateString()}`;
+    
+    list.innerHTML = `
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div></div>
+    `;
+
+    try {
+        const { data: participations, error: pError } = await supabaseClient
+            .from("match_participants")
+            .select("match_id, outcome, stats, created_at")
+            .eq("user_id", window.currentUser.id)
+            .order("created_at", { ascending: false })
+            .limit(100);
+
+        if (pError) throw pError;
+
+        const matchIds = participations.map(p => p.match_id);
+        let matchesData = [];
+        
+        if (matchIds.length > 0) {
+            const { data: mData, error: mError } = await supabaseClient
+                .from("matches")
+                .select("id, game_id, match_type, created_at")
+                .in("id", matchIds);
+            if (mError) throw mError;
+            matchesData = mData;
+        }
+
+        window.allProfileMatches = participations.map(p => {
+            const match = matchesData.find(m => m.id === p.match_id);
+            return {
+                outcome: p.outcome,
+                stats: p.stats || {},
+                matches: match || { game_id: "numera", match_type: "ai", created_at: p.created_at }
+            };
+        });
+
+        const uniqueGames = [...new Set(window.allProfileMatches.map(m => m.matches.game_id))];
+        let dropdownHTML = `<option value="all">ALL GAMES</option>`;
+        
+        uniqueGames.forEach(gameId => {
+            const config = GAME_CONFIGS[gameId];
+            const displayName = config ? config.name : gameId.toUpperCase();
+            dropdownHTML += `<option value="${gameId}">${displayName}</option>`;
+        });
+        
+        filterDropdown.innerHTML = dropdownHTML;
+        
+        filterDropdown.onchange = (e) => {
+            const selectedGame = e.target.value;
+            updateProfileStats(selectedGame);
+            renderProfileMatchList(selectedGame);
+        };
+
+        updateProfileStats("all");
+        renderProfileMatchList("all");
+
+    } catch (err) {
+        console.error("Failed to load profile:", err);
+        list.innerHTML = '<p class="admin-empty">Failed to load match history.</p>';
+    }
+}
+
+function updateProfileStats(gameId) {
+    const grid = document.getElementById("profile-stats-grid");
+    
+    const matches = gameId === "all" 
+        ? window.allProfileMatches 
+        : window.allProfileMatches.filter(m => m.matches.game_id === gameId);
+
+    if (gameId === "all") {
+        const total = matches.length;
+        const wins = matches.filter(m => m.outcome === "win").length;
+        const winrate = total > 0 ? Math.round((wins / total) * 100) : 0;
+        
+        grid.innerHTML = `
+            <div class="profile-stat-box">
+                <p class="profile-stat-label">Total Games</p>
+                <p class="profile-stat-value">${total}</p>
+            </div>
+            <div class="profile-stat-box">
+                <p class="profile-stat-label">Games Won</p>
+                <p class="profile-stat-value text-success">${wins}</p>
+            </div>
+            <div class="profile-stat-box">
+                <p class="profile-stat-label">Win Rate</p>
+                <p class="profile-stat-value text-accent">${winrate}%</p>
+            </div>
+            <div class="profile-stat-box">
+                <p class="profile-stat-label">Games Played</p>
+                <p class="profile-stat-value">${new Set(matches.map(m => m.matches.game_id)).size}</p>
+            </div>
+        `;
+        return;
+    }
+
+    const config = GAME_CONFIGS[gameId];
+    if (!config) return;
+
+    const calculatedStats = {};
+    
+    const total = matches.length;
+    const wins = matches.filter(m => m.outcome === "win").length;
+    const losses = matches.filter(m => m.outcome === "loss").length;
+
+    calculatedStats.total = total;
+    calculatedStats.wins = wins;
+    calculatedStats.losses = losses;
+    calculatedStats.winrate = total > 0 ? Math.round((wins / total) * 100) : 0;
+
+    if (gameId === "axiom") {
+        calculatedStats.bestScore = Math.max(0, ...matches.map(m => m.stats.score || 0));
+        calculatedStats.levels = matches.reduce((sum, m) => sum + (m.stats.levelsBeaten || 0), 0);
+        calculatedStats.deaths = matches.reduce((sum, m) => sum + (m.stats.deaths || 0), 0);
+    }
+
+    grid.innerHTML = config.summary.map(stat => {
+        const value = calculatedStats[stat.key] !== undefined ? calculatedStats[stat.key] : 0;
+        const suffix = stat.suffix || "";
+        const colorClass = `text-${stat.color}`;
+        
+        return `
+            <div class="profile-stat-box">
+                <p class="profile-stat-label">${stat.label}</p>
+                <p class="profile-stat-value ${colorClass}">${value}${suffix}</p>
+            </div>
+        `;
+    }).join("");
+}
+
+function renderProfileMatchList(gameId) {
+    const list = document.getElementById("profile-match-list");
+    
+    const filteredMatches = gameId === "all" 
+        ? window.allProfileMatches 
+        : window.allProfileMatches.filter(m => m.matches.game_id === gameId);
+
+    if (filteredMatches.length === 0) {
+        list.innerHTML = '<p class="admin-empty">No matches played yet.</p>';
+        return;
+    }
+
+    list.innerHTML = filteredMatches.map(match => {
+        const m = match.matches;
+        const date = new Date(m.created_at).toLocaleDateString();
+        const type = m.match_type === 'ai' ? 'vs AI' : 'vs Player';
+        
+        const config = GAME_CONFIGS[m.game_id] || {
+            name: m.game_id.toUpperCase(),
+            formatMatchStats: () => "Stats unavailable"
+        };
+
+        const outcomeClass = match.outcome === 'win' ? 'win' : (match.outcome === 'loss' ? 'loss' : 'draw');
+        const outcomeText = match.outcome === 'draw' ? 'DRAW' : match.outcome.toUpperCase();
+
+        return `
+            <div class="match-card ${outcomeClass}">
+                <div class="match-info">
+                    <h4>${config.name} <span style="color:var(--text-faint); font-size:10px; margin-left:5px;">(${type})</span></h4>
+                    <p>${date} · ${config.formatMatchStats(match.stats)}</p>
+                </div>
+                <div class="match-outcome">${outcomeText}</div>
+            </div>
+        `;
+    }).join("");
+}
 
 // Handle Settings Button
 dropdownSettings.addEventListener("click", () => {

@@ -689,6 +689,39 @@
         </div>
     </div>
 
+            <!-- =====================================
+             PROFILE MODAL
+        ===================================== -->
+        <div class="modal-overlay hidden" id="profile-modal">
+            <div class="modal" style="max-width: 600px; width: 90%;">
+                <button class="close-modal" id="close-profile" aria-label="Close">×</button>
+                
+                <div class="profile-header">
+                    <div class="profile-avatar-large" id="profile-modal-avatar">U</div>
+                    <h2 id="profile-modal-username">USERNAME</h2>
+                    <p class="profile-joined" id="profile-modal-joined">Joined: Loading...</p>
+                </div>
+
+                                <!-- DYNAMIC STATS SUMMARY -->
+                <div class="profile-stats-grid" id="profile-stats-grid">
+                    <!-- Populated by JavaScript based on the selected game -->
+                </div>
+
+                <!-- MATCH HISTORY -->
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 25px; margin-bottom: 10px;">
+                    <p class="eyebrow" style="margin: 0;">RECENT MATCHES</p>
+                    <!-- Scalable Dropdown for 100+ games -->
+                    <select id="profile-game-filter" class="game-filter-dropdown">
+                        <option value="all">ALL GAMES</option>
+                    </select>
+                </div>
+                
+                <div class="profile-match-list" id="profile-match-list">
+                    <p class="admin-empty">Loading matches...</p>
+                </div>
+            </div>
+        </div>
+
 
     <script src="https://unpkg.com/lucide@latest"></script>
     

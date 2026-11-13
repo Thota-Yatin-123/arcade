@@ -146,6 +146,7 @@ class Room {
         this.timer = null;
         this.timerToken = 0;
         this.rematchVotes = new Set();
+        this.isSaved = false;                   // <--- NEW: Prevents double-saving
         this.seq = 0;
         this.lastActivity = Date.now();
         this.aiPersonality = options.aiPersonality || "aggressor";
@@ -517,6 +518,13 @@ function init(gameIo) {
             }
 
             broadcast(room);
+            
+            // Trigger save when the game is over
+            if (room.game.phase === "over" && !room.isSaved) {
+                room.isSaved = true;
+                saveMatchToDatabase(room);
+            }
+
             scheduleNext(room);
         }, delay);
     }
@@ -548,6 +556,62 @@ function init(gameIo) {
         }
 
         game.forceEndTurn(seat);
+    }
+
+    // Save the match to Supabase when it ends
+    async function saveMatchToDatabase(room) {
+        if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+            console.log("[db] Missing Supabase env vars, skipping save.");
+            return;
+        }
+
+        const game = room.game;
+        const p1Id = room.userIds[0]; // Host
+        const p2Id = room.userIds[1]; // Guest (null if AI)
+
+        // Determine outcomes
+        let p1Outcome = "draw", p2Outcome = "draw";
+        let winnerId = null;
+
+        if (game.winner === 0) {
+            p1Outcome = "win"; p2Outcome = "loss"; winnerId = p1Id;
+        } else if (game.winner === 1) {
+            p1Outcome = "loss"; p2Outcome = "win"; winnerId = p2Id;
+        }
+
+        // Extract stats from the engine
+        const p1Stats = game.viewFor(0).you.stats;
+        const p2Stats = game.viewFor(1).you.stats;
+
+        try {
+            const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/record_match`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "apikey": process.env.SUPABASE_SERVICE_ROLE_KEY,
+                    "Authorization": `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`
+                },
+                body: JSON.stringify({
+                    p_game_id: "numera",
+                    p_match_type: room.mode,
+                    p_winner_id: winnerId,
+                    p_p1_id: p1Id,
+                    p_p1_outcome: p1Outcome,
+                    p_p1_stats: p1Stats,
+                    p_p2_id: p2Id,
+                    p_p2_outcome: p2Outcome,
+                    p_p2_stats: p2Stats
+                })
+            });
+
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(errText);
+            }
+            console.log(`[db] Match saved successfully for room ${room.code}`);
+        } catch (err) {
+            console.error("[db] Failed to save match:", err.message);
+        }
     }
 
 

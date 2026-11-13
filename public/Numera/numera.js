@@ -1829,8 +1829,11 @@ function connectSocket() {
         return null;
     }
 
+        // Grab the token from sessionStorage if window.authToken is missing
+    const savedToken = sessionStorage.getItem("arcadeAuthToken");
+    
     socket = io("/numera", {
-        auth: (cb) => cb({ token: window.authToken || null }),
+        auth: { token: window.authToken || savedToken || null },
         reconnectionAttempts: 5,
         reconnectionDelay: 1500
     });
