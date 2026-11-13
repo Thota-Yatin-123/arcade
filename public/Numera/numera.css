@@ -3198,3 +3198,118 @@ body.numera-paused .mp-disconnect-overlay *::after {
     .emote-card, .emote-card-trans { transition: none !important; }
     .emote-bubble { animation: none !important; }
 }
+
+/* =====================================
+   NUMERA LIGHT THEME OVERRIDES
+===================================== */
+
+html.light-theme body {
+    background: #f8fafc; /* Soft off-white */
+    color: #0f172a; /* Deep slate */
+}
+
+/* Main Arena Background */
+html.light-theme .battle-arena {
+    background: linear-gradient(135deg, #f8fafc, #e2e8f0, #f8fafc);
+}
+
+/* Top Bar & HUD */
+html.light-theme .match-title h1 { color: #0f172a; }
+html.light-theme .match-title h1 span { color: #3b82f6; } /* Blue accent */
+html.light-theme .player-details h2 { color: #0f172a; }
+html.light-theme .health-bar-bg { background: #cbd5e1; }
+html.light-theme .health-text { color: #475569; }
+
+/* Cards in Hand */
+html.light-theme .hand-card .card-face-front {
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+html.light-theme .card-type-label { color: #64748b; }
+html.light-theme .card-main-symbol { color: #0f172a; }
+html.light-theme .card-name-label { color: #475569; }
+
+/* Specific Card Colors in Light Mode */
+html.light-theme .numeral-card { border-color: #93c5fd; }
+html.light-theme .numeral-card .card-main-symbol { color: #2563eb; }
+
+html.light-theme .operator-card { border-color: #fca5a5; }
+html.light-theme .operator-card .card-main-symbol { color: #dc2626; }
+
+html.light-theme .function-card { border-color: #86efac; }
+html.light-theme .function-card .card-main-symbol { color: #16a34a; }
+
+/* Card Backs (The Deck) */
+html.light-theme .card-face-back {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: #1e40af;
+}
+
+/* Played Cards */
+html.light-theme .played-card .card-face-front {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+
+/* Discard Pile */
+html.light-theme .discard-stack-layer {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+
+/* The Emote Menu */
+html.light-theme .emote-card {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+}
+html.light-theme .emote-card-top { color: #64748b; }
+html.light-theme .emote-card-pun { color: #2563eb; }
+
+/* Status Pills */
+html.light-theme .numera-status {
+    border-color: #cbd5e1;
+    background: #ffffff;
+}
+
+/* Modals & Screens */
+html.light-theme .modal {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+html.light-theme .modal h2 { color: #0f172a; }
+html.light-theme .modal h2 span { color: #3b82f6; }
+html.light-theme .rules-tab { background: #f8fafc; border-color: #cbd5e1; color: #475569; }
+html.light-theme .rules-tab.active { background: #e0f2fe; color: #2563eb; border-color: #3b82f6; }
+html.light-theme .rules-tab-panel p,
+html.light-theme .rules-tab-panel li { color: #475569; }
+html.light-theme .rules-tab-panel strong { color: #0f172a; }
+
+/* End Screen */
+html.light-theme #end-screen-box {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+html.light-theme #end-screen-title { color: #0f172a; }
+html.light-theme .end-stat-row { border-color: #cbd5e1; }
+html.light-theme .end-stat-value { color: #0f172a; }
+
+/* AI Select Screen */
+html.light-theme .ai-card {
+    background: #ffffff;
+    border-color: #cbd5e1;
+}
+html.light-theme .ai-card h3 { color: #0f172a; }
+html.light-theme .ai-card p { color: #64748b; }
+html.light-theme .difficulty-option {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+html.light-theme .difficulty-option.selected {
+    background: #e0f2fe;
+    border-color: #3b82f6;
+    color: #2563eb;
+}

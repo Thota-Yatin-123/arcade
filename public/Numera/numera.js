@@ -2932,3 +2932,28 @@ numeraOn(endScreenRandomAiButton, "click", () => {
 // Marks the default level (2) as selected before the player ever opens
 // the AI select screen.
 selectDifficulty(currentAIDifficulty);
+
+// =====================================
+// THEME TOGGLE
+// =====================================
+const numeraThemeToggle = document.getElementById("numera-theme-toggle");
+if (numeraThemeToggle) {
+    // Set initial icon & style
+    const updateThemeButton = (isLight) => {
+        numeraThemeToggle.innerHTML = isLight ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
+        numeraThemeToggle.style.background = isLight ? "#ffffff" : "rgba(0,0,0,0.5)";
+        numeraThemeToggle.style.borderColor = isLight ? "#cbd5e1" : "#ffffff33";
+        numeraThemeToggle.style.color = isLight ? "#0f172a" : "white";
+        if (window.lucide) window.lucide.createIcons();
+    };
+
+    const isLightMode = document.documentElement.classList.contains("light-theme");
+    updateThemeButton(isLightMode);
+
+    numeraThemeToggle.addEventListener("click", () => {
+        document.documentElement.classList.toggle("light-theme");
+        const isLight = document.documentElement.classList.contains("light-theme");
+        localStorage.setItem("arcadeTheme", isLight ? "light" : "dark");
+        updateThemeButton(isLight);
+    });
+}

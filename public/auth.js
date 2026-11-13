@@ -176,14 +176,47 @@ authForm.addEventListener("submit", async (e) => {
 // UI TOGGLES: THEME & FEEDBACK
 // ----------------------------------------------------
 
-// Theme Toggle Logic
+// =====================================
+// UNIVERSAL THEME TOGGLE (DB + LOCAL)
+// =====================================
 const themeToggle = document.getElementById("theme-toggle");
-themeToggle.addEventListener("click", () => {
-    document.body.classList.toggle("light-theme");
-    const isLight = document.body.classList.contains("light-theme");
-    themeToggle.innerHTML = isLight ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
+
+function applyTheme(isLight) {
+    if (isLight) {
+        document.documentElement.classList.add("light-theme");
+        if (themeToggle) themeToggle.innerHTML = '<i data-lucide="sun"></i>';
+    } else {
+        document.documentElement.classList.remove("light-theme");
+        if (themeToggle) themeToggle.innerHTML = '<i data-lucide="moon"></i>';
+    }
     if (window.lucide) window.lucide.createIcons();
-});
+}
+
+// 1. Initial load (from LocalStorage, to prevent flash)
+applyTheme(localStorage.getItem("arcadeTheme") === "light");
+
+// 2. Handle the click
+if (themeToggle) {
+    themeToggle.addEventListener("click", async () => {
+        const isLight = !document.documentElement.classList.contains("light-theme");
+        const newTheme = isLight ? "light" : "dark";
+        
+        // Update UI immediately
+        applyTheme(isLight);
+        
+        // Save locally (for guests and fast loading)
+        localStorage.setItem("arcadeTheme", newTheme);
+
+        // Save to Database if logged in
+        if (window.currentUser) {
+            await supabaseClient
+                .from("profiles")
+                .update({ theme: newTheme })
+                .eq("id", window.currentUser.id);
+        }
+    });
+}
+
 
 // ----------------------------------------------------
 // BUG REPORT LOGIC
@@ -265,11 +298,18 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
         // 1. Fetch their profile from the database to check if they are an admin
         const { data: profile, error } = await supabaseClient
             .from("profiles")
-            .select("is_admin")
+            .select("is_admin, theme")
             .eq("id", session.user.id)
             .single();
 
         const isAdmin = profile ? profile.is_admin : false;
+
+        // Sync Theme from Database
+        if (profile && profile.theme) {
+            const isLight = profile.theme === "light";
+            applyTheme(isLight);
+            localStorage.setItem("arcadeTheme", profile.theme);
+        }
         
         // 2. Set the display name
         let displayName = session.user.email.split("@")[0].toUpperCase();
