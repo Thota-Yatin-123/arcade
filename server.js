@@ -31,48 +31,334 @@
 // To add a game: create <Game>/server/<game>-sockets.js like that, then add
 // one require() line to `gameModules` below.
 //
+// ENVIRONMENT VARIABLES (set these on your host, never in source code)
+//
+//   SUPABASE_URL          https://<project-ref>.supabase.co
+//                         Enables verification of tokens signed with Supabase
+//                         JWT Signing Keys (asymmetric, via the JWKS endpoint)
+//                         and checks the token issuer.
+//   SUPABASE_JWT_SECRET   Legacy shared JWT secret (HS256). Only needed while
+//                         your project still signs with the legacy secret, or
+//                         while old tokens are still alive during a migration.
+//                         At least one of SUPABASE_URL / SUPABASE_JWT_SECRET
+//                         is required.
+//   SUPABASE_JWKS_URL     Optional override of the JWKS URL.
+//   ALLOWED_ORIGINS       Optional, comma separated, e.g.
+//                         https://arcade.example.com,https://www.arcade.example.com
+//                         When set, browser WebSocket connections from other
+//                         origins are refused.
+//   TRUST_PROXY_HOPS      How many reverse proxies sit in front of this server
+//                         (default 1). Used to find the real client IP for
+//                         per-IP limits. Use 0 if there is no proxy.
+//   MAX_CONNECTIONS_PER_IP  Default 20.
+//   NODE_ENV=production   Enables HSTS.
+//
 // =====================================
 
 "use strict";
 
+require("dotenv").config();
+
+const crypto = require("crypto");
 const express = require("express");
 const fs = require("fs");
 const http = require("http");
+const jwt = require("jsonwebtoken");
 const path = require("path");
 const { Server } = require("socket.io");
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
-const jwt = require("jsonwebtoken");
 
-// PASTE YOUR LEGACY JWT SECRET HERE
-const SUPABASE_JWT_SECRET = "HTI9ZZHYn9bdGc2hyiU8TQtWY4kmcWouI9eBHZv3rlWAPWQdmOewiS7guHwrBS2l63BEFCNZbSTC0u7pXrXJ0w==";
-
-// SECURE SOCKET CONNECTION
-io.use((socket, next) => {
-    const token = socket.handshake.auth.token;
-    
-    // Allow connection if no token (for guests playing AI)
-    if (!token) {
-        return next(); 
-    }
-
-    // Verify the Supabase token
-    jwt.verify(token, SUPABASE_JWT_SECRET, (err, decoded) => {
-        if (err) {
-            console.log("Invalid token:", err.message);
-            return next(new Error("Invalid token."));
-        }
-        
-        // Attach the user's ID to the socket
-        socket.data.userId = decoded.sub; 
-        next();
-    });
-});
+// =====================================
+// CONFIG
+// =====================================
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const IS_PROD = process.env.NODE_ENV === "production";
+
+const SUPABASE_JWT_SECRET = process.env.SUPABASE_JWT_SECRET || "";
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_JWKS_URL =
+    process.env.SUPABASE_JWKS_URL ||
+    (SUPABASE_URL ? `${SUPABASE_URL}/auth/v1/.well-known/jwks.json` : "");
+const JWT_ISSUER = SUPABASE_URL ? `${SUPABASE_URL}/auth/v1` : null;
+
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map(o => o.trim().replace(/\/+$/, "").toLowerCase())
+    .filter(Boolean);
+
+const parsedHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10);
+const TRUST_PROXY_HOPS = Number.isFinite(parsedHops) && parsedHops >= 0 ? parsedHops : 1;
+
+const parsedMaxConn = Number.parseInt(process.env.MAX_CONNECTIONS_PER_IP ?? "20", 10);
+const MAX_CONNECTIONS_PER_IP = Number.isFinite(parsedMaxConn) && parsedMaxConn > 0 ? parsedMaxConn : 20;
+
+const MAX_TOKEN_LENGTH = 4096;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+if (SUPABASE_URL && !SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn("[arcade] SUPABASE_SERVICE_ROLE_KEY is not set: the ban check is disabled.");
+}
+
+// Refuse to start without any way to verify tokens: silently accepting
+// everyone as a guest would hide a broken deployment.
+if (!SUPABASE_JWT_SECRET && !SUPABASE_JWKS_URL) {
+    throw new Error(
+        "[arcade] No way to verify Supabase tokens. Set SUPABASE_URL (signing keys) " +
+        "and/or SUPABASE_JWT_SECRET (legacy secret) in the environment."
+    );
+}
+
+if (ALLOWED_ORIGINS.length === 0) {
+    console.warn("[arcade] ALLOWED_ORIGINS is not set: WebSocket connections are accepted from any website.");
+}
+
+const app = express();
+const server = http.createServer(app);
+
+app.disable("x-powered-by");
+
+
+// =====================================
+// SOCKET.IO SERVER
+// =====================================
+
+const io = new Server(server, {
+    // Every payload in this game is tiny. The default is 1 MB per message.
+    maxHttpBufferSize: 16 * 1024,
+    // Drop half-open connections quickly.
+    connectTimeout: 10000,
+    // Optional origin allow-list. Non-browser clients send no Origin header;
+    // they are not a CSRF-style risk (auth is a token, not a cookie) and are
+    // limited by the per-IP and per-socket limits instead.
+    allowRequest: (req, callback) => {
+        if (ALLOWED_ORIGINS.length === 0) return callback(null, true);
+
+        const origin = req.headers.origin;
+        if (!origin) return callback(null, true);
+
+        const ok = ALLOWED_ORIGINS.includes(String(origin).replace(/\/+$/, "").toLowerCase());
+        callback(ok ? null : "Origin not allowed", ok);
+    }
+});
+
+
+// =====================================
+// AUTHENTICATION (Supabase JWT)
+// =====================================
+//
+// IMPORTANT: Socket.IO middleware registered with io.use() only runs for the
+// default "/" namespace. It is NOT inherited by namespaces such as "/numera".
+// So the middleware below is attached to every game namespace explicitly
+// (see "GAMES" further down).
+
+// Which algorithms we accept. The token header never gets to choose a key
+// type we did not configure.
+const ALLOWED_ALGS = [];
+if (SUPABASE_JWT_SECRET) ALLOWED_ALGS.push("HS256");
+if (SUPABASE_JWKS_URL) ALLOWED_ALGS.push("ES256", "RS256");
+
+// JWKS cache (public keys of Supabase JWT Signing Keys), by key id.
+let jwksKeys = new Map();
+let jwksLastAttempt = 0;
+let jwksInflight = null;
+const JWKS_MIN_REFETCH_MS = 60 * 1000;
+
+function refreshJwks() {
+    if (jwksInflight) return jwksInflight;
+
+    jwksLastAttempt = Date.now();
+
+    jwksInflight = (async () => {
+        if (typeof fetch !== "function") {
+            throw new Error("Node 18+ is required to fetch the Supabase JWKS.");
+        }
+
+        const res = await fetch(SUPABASE_JWKS_URL, { signal: AbortSignal.timeout(5000) });
+        if (!res.ok) throw new Error(`JWKS fetch failed with status ${res.status}`);
+
+        const body = await res.json();
+        const next = new Map();
+
+        for (const jwk of Array.isArray(body.keys) ? body.keys : []) {
+            if (!jwk || typeof jwk.kid !== "string") continue;
+            try {
+                next.set(jwk.kid, crypto.createPublicKey({ key: jwk, format: "jwk" }));
+            } catch {
+                // skip keys we cannot parse
+            }
+        }
+
+        jwksKeys = next;
+    })().finally(() => {
+        jwksInflight = null;
+    });
+
+    return jwksInflight;
+}
+
+// jsonwebtoken calls this to get the key for a token, based on its header.
+function getVerificationKey(header, callback) {
+    if (header.alg === "HS256") {
+        if (!SUPABASE_JWT_SECRET) return callback(new Error("HS256 tokens are not accepted."));
+        return callback(null, SUPABASE_JWT_SECRET);
+    }
+
+    if ((header.alg === "ES256" || header.alg === "RS256") && SUPABASE_JWKS_URL && typeof header.kid === "string") {
+        const cached = jwksKeys.get(header.kid);
+        if (cached) return callback(null, cached);
+
+        // Unknown key id: maybe Supabase rotated keys. Refetch, but never more
+        // than once a minute, so garbage tokens cannot make us hammer Supabase.
+        if (Date.now() - jwksLastAttempt < JWKS_MIN_REFETCH_MS) {
+            return callback(new Error("Unknown signing key."));
+        }
+
+        return refreshJwks()
+            .then(() => {
+                const key = jwksKeys.get(header.kid);
+                callback(key ? null : new Error("Unknown signing key."), key);
+            })
+            .catch(err => callback(err));
+    }
+
+    callback(new Error("Unsupported token algorithm."));
+}
+
+function verifyAccessToken(token) {
+    return new Promise((resolve, reject) => {
+        const options = { algorithms: ALLOWED_ALGS, audience: "authenticated" };
+        if (JWT_ISSUER) options.issuer = JWT_ISSUER;
+
+        jwt.verify(token, getVerificationKey, options, (err, decoded) => {
+            if (err) return reject(err);
+
+            // The public anon key is also a validly signed JWT (role "anon",
+            // no subject). Only real signed-in users get through.
+            if (!decoded || decoded.role !== "authenticated" || typeof decoded.sub !== "string" || !decoded.sub) {
+                return reject(new Error("Token is not a user session."));
+            }
+
+            resolve(decoded);
+        });
+    });
+}
+
+if (SUPABASE_JWKS_URL) {
+    // Warm the cache; failures are fine, it retries when a token needs a key.
+    refreshJwks().catch(err => console.warn("[arcade] Could not prefetch JWKS:", err.message));
+}
+
+
+// =====================================
+// BAN CHECK (Supabase profiles.is_banned)
+// =====================================
+
+const banCache = new Map(); // userId -> { banned, at }
+const BAN_CACHE_MS = 60 * 1000;
+
+async function isUserBanned(userId) {
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return false;
+
+    const now = Date.now();
+    const cached = banCache.get(userId);
+    if (cached && now - cached.at < BAN_CACHE_MS) return cached.banned;
+
+    try {
+        const res = await fetch(
+            `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=is_banned`,
+            {
+                headers: {
+                    apikey: SUPABASE_SERVICE_ROLE_KEY,
+                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+                },
+                signal: AbortSignal.timeout(3000)
+            }
+        );
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const rows = await res.json();
+        const banned = Array.isArray(rows) && rows[0] && rows[0].is_banned === true;
+        banCache.set(userId, { banned, at: now });
+        return banned;
+    } catch (err) {
+        console.warn("[auth] ban check failed, allowing (fail-open):", err.message);
+        return false;
+    }
+}
+
+
+// =====================================
+// CLIENT IP + PER-IP CONNECTION CAP
+// =====================================
+
+function getClientIp(socket) {
+    const direct = socket.handshake.address || "unknown";
+    if (TRUST_PROXY_HOPS === 0) return direct;
+
+    const header = socket.handshake.headers["x-forwarded-for"];
+    if (typeof header !== "string") return direct;
+
+    // Entries are appended by each proxy, so only the right-hand entries are
+    // trustworthy. Count TRUST_PROXY_HOPS from the right.
+    const parts = header.split(",").map(s => s.trim()).filter(Boolean);
+    const index = parts.length - TRUST_PROXY_HOPS;
+    return index >= 0 ? parts[index] : (parts[0] || direct);
+}
+
+const connectionsByIp = new Map();
+
+// Namespace middleware: IP cap + token verification.
+async function authenticateSocket(socket, next) {
+    const ip = getClientIp(socket);
+    socket.data.ip = ip;
+
+    if ((connectionsByIp.get(ip) || 0) >= MAX_CONNECTIONS_PER_IP) {
+        return next(new Error("Too many connections."));
+    }
+
+    const token = socket.handshake.auth ? socket.handshake.auth.token : undefined;
+
+    // No token: a guest. Guests may only do what the game modules allow them to.
+    if (!token) {
+        socket.data.userId = null;
+        socket.data.isAnonymous = true;
+        return next();
+    }
+
+    if (typeof token !== "string" || token.length > MAX_TOKEN_LENGTH) {
+        return next(new Error("Invalid token."));
+    }
+
+    try {
+        const decoded = await verifyAccessToken(token);
+        socket.data.userId = decoded.sub;
+        socket.data.isAnonymous = decoded.is_anonymous === true;
+
+        if (await isUserBanned(decoded.sub)) {
+            console.log("[auth] rejected banned user:", decoded.sub);
+            return next(new Error("Account suspended."));
+        }
+
+        return next();
+    } catch (err) {
+        console.log("[auth] rejected token:", err.name, "-", err.message);
+        return next(new Error(err.name === "TokenExpiredError" ? "Token expired." : "Invalid token."));
+    }
+}
+
+
+// =====================================
+// SECURITY HEADERS
+// =====================================
+
+app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (IS_PROD) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+    next();
+});
 
 
 // =====================================
@@ -82,16 +368,15 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 // Only the `public` folder is served, but server code must never be
 // downloadable even if it ends up in there by mistake:
 //   /server.js, /package.json, /package-lock.json, /node_modules/...
-//   /<Game>/server/...   (engine, AI personalities, sockets)
+//   any "server" directory at any depth (engine, AI personalities, sockets)
+//   any dotfile or dot-directory at any depth (.env, .git, ...)
 const PRIVATE_PATHS = [
     /^\/server\.js$/i,
     /^\/package(-lock)?\.json$/i,
-    /^\/node_modules(\/|$)/i,
-    /^\/[^/]+\/server(\/|$)/i,
-    // Block any file inside a "server" directory at any depth
-    /\/server\//i,
-    // Block dotfiles (like .env, .git)
-    /^\/\./
+    /(^|\/)node_modules(\/|$)/i,
+    /(^|\/)server(\/|$)/i,
+    /(^|\/)\./,
+    /\.(env|pem|key)$/i
 ];
 
 // 1. SECURITY MIDDLEWARE: This runs FIRST for every request.
@@ -102,6 +387,10 @@ app.use((req, res, next) => {
         // are judged as what they really point at.
         requested = path.posix.normalize(decodeURIComponent(req.path));
     } catch {
+        return res.status(400).end();
+    }
+
+    if (requested.includes("\0") || requested.includes("\\")) {
         return res.status(400).end();
     }
 
@@ -120,10 +409,16 @@ if (!fs.existsSync(PUBLIC_DIR)) {
     console.warn(`[arcade] WARNING: ${PUBLIC_DIR} does not exist, so no pages can be served.`);
     console.warn("[arcade] Put index.html, style.css, main.js and each game's client files in it.");
 }
-app.use(express.static(PUBLIC_DIR));
+app.use(express.static(PUBLIC_DIR, { dotfiles: "ignore" }));
 
 // 3. API ROUTES
 app.get("/health", (_req, res) => res.send("ok"));
+
+// 4. ERROR HANDLER: never leak stack traces to visitors.
+app.use((err, _req, res, _next) => {
+    console.error("[http] error:", err);
+    res.status(500).end();
+});
 
 console.log("Serving static files from:", PUBLIC_DIR);
 
@@ -172,15 +467,45 @@ gameModules.forEach((game, index) => {
 gameModules.forEach((game) => {
     const gameIo = io.of(game.namespace);
 
+    // Authentication + per-IP cap for THIS namespace. Without this line the
+    // game namespace accepts anyone and socket.data.userId is never set.
+    gameIo.use(authenticateSocket);
+
     // Global connection logging (can be expanded for cross-game features later)
     gameIo.on("connection", (socket) => {
-        console.log(`[${game.id}] Player connected:`, socket.id);
+        const ip = socket.data.ip;
+        connectionsByIp.set(ip, (connectionsByIp.get(ip) || 0) + 1);
+
+        socket.on("disconnect", () => {
+            const left = (connectionsByIp.get(ip) || 1) - 1;
+            if (left <= 0) connectionsByIp.delete(ip);
+            else connectionsByIp.set(ip, left);
+        });
+
+        // The IP is logged so you can confirm TRUST_PROXY_HOPS is right: real
+        // players should show DIFFERENT addresses here, not your proxy's.
+        console.log(
+            `[${game.id}] Player connected:`, socket.id,
+            socket.data.userId ? "(signed in)" : "(guest)",
+            "ip:", ip
+        );
     });
 
     // Initialize the game's specific logic
     game.init(gameIo);
 
     console.log(`[arcade] Mounted game: ${game.name} on namespace ${game.namespace}`);
+});
+
+process.on("unhandledRejection", (reason) => {
+    console.error("[arcade] Unhandled promise rejection:", reason);
+});
+
+process.on("SIGTERM", () => {
+    console.log("[arcade] SIGTERM received, closing server");
+    io.close();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
 });
 
 
@@ -190,6 +515,4 @@ gameModules.forEach((game) => {
 
 server.listen(PORT, () => {
     console.log(`Arcade server running on port ${PORT}`);
-    // Tell the loading screen handler that the game is ready
-    server.ready = true;
 });

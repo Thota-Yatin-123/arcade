@@ -41,6 +41,17 @@
 //        events = ordered things that just happened (for animation)
 //        state  = the full authoritative snapshot (for correctness)
 //
+// ── Security model ──────────────────────────────────────────
+//   * Every incoming event passes through a rate limiter (socket.use below).
+//     Events that are not in RATE_LIMITS are dropped.
+//   * Every handler is wrapped so a bad payload can never throw out of the
+//     handler and crash the Node process.
+//   * Client input is validated by shape before it touches the engine.
+//   * Rooms are capped (total, AI) and closed after sitting idle.
+//   * Room-code guessing is limited per IP.
+//   * socket.data.userId / ip / isAnonymous are set by the auth middleware in
+//     server.js and can never be influenced by client payloads.
+//
 // =====================================
 
 "use strict";
@@ -58,6 +69,49 @@ const NAMESPACE = "/numera";
 
 // Emotes closer together than this are dropped (clients wait 2.5 s).
 const EMOTE_MIN_GAP_MS = 2000;
+
+// If true, only signed-in (non-anonymous) accounts can create or join friend
+// rooms; guests can still play the AI. Flip this once you start recording
+// ranked results or stats against accounts.
+const REQUIRE_LOGIN_FOR_PVP = false;
+
+// Optional strict emote list. Set to e.g. new Set(["👍", "😂", "GG"]) and ONLY
+// those exact strings will be relayed. null = free text, filtered for
+// characters that are dangerous in HTML (see EMOTE_FORBIDDEN).
+const ALLOWED_EMOTES = null;
+
+// Capacity limits (protect memory and CPU).
+const MAX_ROOMS = 2000;
+const MAX_AI_ROOMS = 300;                       // AI matches cost CPU
+const ROOM_IDLE_TTL_MS = 30 * 60 * 1000;        // no real activity for this long → closed
+const ROOM_SWEEP_MS = 60 * 1000;
+
+// Room-code guessing: this many unknown/invalid codes per IP per window,
+// then joins from that IP are refused until the window passes.
+const MAX_FAILED_JOINS = 20;
+const FAILED_JOIN_WINDOW_MS = 5 * 60 * 1000;
+
+// Per-socket rate limits: { max events per perMs }. Anything not listed is
+// dropped. A normal player is far below all of these.
+const RATE_LIMITS = {
+    "create-room":     { max: 3,  perMs: 10000 },
+    "join-room":       { max: 5,  perMs: 10000 },
+    "create-ai-match": { max: 3,  perMs: 10000 },
+    "start-match":     { max: 5,  perMs: 10000 },
+    "request-rematch": { max: 5,  perMs: 10000 },
+    "leave-room":      { max: 5,  perMs: 10000 },
+    "action":          { max: 20, perMs: 5000 },
+    "emote":           { max: 5,  perMs: 10000 }
+};
+const GLOBAL_LIMIT = { max: 60, perMs: 10000 };
+// More than this many violations in a minute → the socket is disconnected.
+const STRIKE_LIMIT = { max: 10, perMs: 60000 };
+
+// Characters never allowed in an emote: HTML-significant characters, quotes,
+// backslash, control characters, zero-width / bidi-override characters.
+// (U+200D, the zero-width joiner used by compound emoji, is allowed.)
+const EMOTE_FORBIDDEN =
+    /[<>&"'`\\\u0000-\u001F\u007F-\u009F\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/;
 
 
 // =====================================
@@ -87,11 +141,13 @@ class Room {
         this.code = code;
         this.mode = mode;                       // "pvp" | "ai"
         this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI)
+        this.userIds = [options.hostUserId || null, null];  // seat → account id (null = guest)
         this.game = null;
         this.timer = null;
         this.timerToken = 0;
         this.rematchVotes = new Set();
         this.seq = 0;
+        this.lastActivity = Date.now();
         this.aiPersonality = options.aiPersonality || "aggressor";
         this.aiDifficulty = aiEngine.normaliseDifficulty(options.aiDifficulty);
     }
@@ -102,6 +158,10 @@ class Room {
 
     isAiSeat(seat) {
         return this.mode === "ai" && seat === AI_SEAT;
+    }
+
+    touch() {
+        this.lastActivity = Date.now();
     }
 
     clearTimer() {
@@ -161,15 +221,89 @@ function applyAction(game, seat, action) {
     }
 }
 
+// ── Input validation (client-supplied data only) ────────────
+
+function isIndex(value) {
+    return Number.isInteger(value) && value >= 0 && value < 100;
+}
+
+// Returns a clean copy containing only the known fields, or null if the shape
+// is wrong. The engine still decides whether the move is LEGAL (phase, turn,
+// bounds against the real hand); this only guarantees the types are sane.
+function sanitiseClientAction(action) {
+    if (!action || typeof action !== "object" || Array.isArray(action)) return null;
+
+    switch (action.type) {
+        case "play-op":
+            if (!isIndex(action.operatorIndex) || !isIndex(action.numeralIndex)) return null;
+            return {
+                type: "play-op",
+                operatorIndex: action.operatorIndex,
+                numeralIndex: action.numeralIndex
+            };
+        case "play-fn":
+            if (!isIndex(action.index)) return null;
+            return { type: "play-fn", index: action.index };
+        case "discard":
+            return { type: "discard" };
+        default:
+            return null;
+    }
+}
+
+const AI_PERSONALITY_PATTERN = /^[A-Za-z0-9_-]{1,24}$/;
+
+// Never trust the shape of the payload: null, arrays, huge strings, etc.
+function parseAiOptions(payload) {
+    const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+
+    const personality =
+        typeof p.personality === "string" && AI_PERSONALITY_PATTERN.test(p.personality)
+            ? p.personality
+            : undefined;
+
+    const difficulty =
+        typeof p.difficulty === "number" ||
+        (typeof p.difficulty === "string" && p.difficulty.length <= 8)
+            ? p.difficulty
+            : undefined;
+
+    return { aiPersonality: personality, aiDifficulty: difficulty };
+}
+
+function cleanEmote(value) {
+    if (typeof value !== "string") return null;
+    if (value.length === 0 || value.length > 24) return null;
+
+    if (ALLOWED_EMOTES) return ALLOWED_EMOTES.has(value) ? value : null;
+
+    return EMOTE_FORBIDDEN.test(value) ? null : value;
+}
+
+// ── Rate limiting ───────────────────────────────────────────
+
+// Fixed-window counter. Returns true while the caller is within the limit.
+function allow(counters, key, limit, now) {
+    let bucket = counters.get(key);
+    if (!bucket || now - bucket.start >= limit.perMs) {
+        bucket = { start: now, count: 0 };
+        counters.set(key, bucket);
+    }
+    bucket.count++;
+    return bucket.count <= limit.max;
+}
+
 
 // =====================================
 // INIT (called once by the root server)
 // =====================================
 //
-// `gameIo` is this game's namespace, already created by the root server.
+// `gameIo` is this game's namespace, already created by the root server
+// (which also attached the authentication middleware to it).
 
 function init(gameIo) {
-    const rooms = new Map(); // code → Room
+    const rooms = new Map();            // code → Room
+    const failedJoins = new Map();      // ip → { start, count }
 
 
     function newRoomCode() {
@@ -181,6 +315,24 @@ function init(gameIo) {
     function roomOf(socket) {
         const code = socket.data.roomCode;
         return code ? rooms.get(code) || null : null;
+    }
+
+    function countAiRooms() {
+        let n = 0;
+        for (const room of rooms.values()) if (room.mode === "ai") n++;
+        return n;
+    }
+
+    // Returns an error string if a new room must be refused, else null.
+    function roomCapacityError(wantsAi) {
+        if (rooms.size >= MAX_ROOMS) return "The server is busy. Please try again in a few minutes.";
+        if (wantsAi && countAiRooms() >= MAX_AI_ROOMS) return "Too many AI matches are running. Please try again shortly.";
+        return null;
+    }
+
+    function pvpAllowed(socket) {
+        if (!REQUIRE_LOGIN_FOR_PVP) return true;
+        return Boolean(socket.data.userId) && !socket.data.isAnonymous;
     }
 
     function closeRoom(room) {
@@ -215,6 +367,62 @@ function init(gameIo) {
         closeRoom(room);
     }
 
+    // Closes a room on the server's initiative (idle timeout). Everyone in it
+    // is told and returned to the menu using the existing events.
+    function destroyRoom(room, message) {
+        room.sockets.forEach(id => {
+            if (!id) return;
+
+            const member = gameIo.sockets.get(id);
+            if (member) {
+                member.data.roomCode = null;
+                member.leave(room.code);
+            }
+            gameIo.to(id).emit("error-message", message);
+            gameIo.to(id).emit("opponent-quit");
+        });
+
+        closeRoom(room);
+    }
+
+    // ── Failed-join tracking (room code brute force) ────────
+
+    function joinBlocked(ip, now) {
+        const record = failedJoins.get(ip);
+        if (!record) return false;
+        if (now - record.start >= FAILED_JOIN_WINDOW_MS) {
+            failedJoins.delete(ip);
+            return false;
+        }
+        return record.count >= MAX_FAILED_JOINS;
+    }
+
+    function recordFailedJoin(ip, now) {
+        let record = failedJoins.get(ip);
+        if (!record || now - record.start >= FAILED_JOIN_WINDOW_MS) {
+            record = { start: now, count: 0 };
+            failedJoins.set(ip, record);
+        }
+        record.count++;
+    }
+
+    // Housekeeping: close abandoned rooms, forget old failed-join records.
+    const sweeper = setInterval(() => {
+        const now = Date.now();
+
+        for (const room of [...rooms.values()]) {
+            if (now - room.lastActivity > ROOM_IDLE_TTL_MS) {
+                console.log("[room]", room.code, "closing: idle");
+                destroyRoom(room, "Room closed due to inactivity.");
+            }
+        }
+
+        for (const [ip, record] of failedJoins) {
+            if (now - record.start >= FAILED_JOIN_WINDOW_MS) failedJoins.delete(ip);
+        }
+    }, ROOM_SWEEP_MS);
+    sweeper.unref();
+
 
     // =====================================
     // BROADCASTING
@@ -246,6 +454,7 @@ function init(gameIo) {
     function startMatch(room) {
         room.clearTimer();
         room.rematchVotes.clear();
+        room.touch();
 
         room.game = new NumeraGame();
         room.game.start();
@@ -346,14 +555,63 @@ function init(gameIo) {
     // SOCKET.IO
     // =====================================
 
+    // Wraps a handler so an exception (bad payload, engine bug) is logged and
+    // reported to that one player instead of crashing the whole server.
+    function safe(socket, name, handler) {
+        return (...args) => {
+            try {
+                handler(...args);
+            } catch (err) {
+                console.error(`[numera] "${name}" handler failed:`, err);
+                socket.emit("error-message", "Something went wrong.");
+            }
+        };
+    }
+
     gameIo.on("connection", (socket) => {
         console.log("[+]", socket.id);
 
-        socket.on("create-room", () => {
+        // ── Rate limiting + event allow-list (runs before every handler) ──
+        const counters = new Map();
+
+        socket.use((packet, next) => {
+            const event = packet[0];
+            const limit = typeof event === "string" && Object.hasOwn(RATE_LIMITS, event)
+                ? RATE_LIMITS[event]
+                : null;
+
+            if (!limit) return;                     // unknown event: dropped
+
+            const now = Date.now();
+            if (allow(counters, "*", GLOBAL_LIMIT, now) && allow(counters, event, limit, now)) {
+                return next();
+            }
+
+            // Over the limit: drop the event. Tell the player (at most once
+            // every few seconds) and cut off sockets that keep doing it.
+            if (allow(counters, "__notice", { max: 1, perMs: 3000 }, now)) {
+                socket.emit("error-message", "You're doing that too fast.");
+            }
+            if (!allow(counters, "__strikes", STRIKE_LIMIT, now)) {
+                console.warn("[abuse] disconnecting", socket.id, "ip:", socket.data.ip);
+                socket.disconnect(true);
+            }
+        });
+
+        // ── create-room ──────────────────────────────────────
+
+        socket.on("create-room", safe(socket, "create-room", () => {
+            if (!pvpAllowed(socket)) {
+                return socket.emit("error-message", "Please log in to play against other players.");
+            }
+
             leaveRoom(socket, "opponent-quit");
 
+            const capacityError = roomCapacityError(false);
+            if (capacityError) return socket.emit("error-message", capacityError);
+
             const code = newRoomCode();
-            const room = new Room(code, socket.id, "pvp");
+            const room = new Room(code, socket.id, "pvp", { hostUserId: socket.data.userId });
 
             rooms.set(code, room);
             socket.join(code);
@@ -361,41 +619,79 @@ function init(gameIo) {
 
             socket.emit("room-created", { code, mode: "pvp" });
             console.log("[room]", code, "created by", socket.id);
-        });
+        }));
 
-        socket.on("join-room", (rawCode) => {
-            const code = typeof rawCode === "string"
+        // ── join-room ────────────────────────────────────────
+
+        socket.on("join-room", safe(socket, "join-room", (rawCode) => {
+            if (!pvpAllowed(socket)) {
+                return socket.emit("error-message", "Please log in to play against other players.");
+            }
+
+            const ip = socket.data.ip || socket.handshake.address;
+            const now = Date.now();
+
+            if (joinBlocked(ip, now)) {
+                return socket.emit("error-message", "Too many attempts. Please wait a few minutes.");
+            }
+
+            const code = typeof rawCode === "string" && rawCode.length <= 32
                 ? rawCode.trim().toUpperCase()
                 : "";
 
             if (!ROOM_CODE_PATTERN.test(code)) {
+                recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Invalid room code.");
             }
 
             const room = rooms.get(code);
 
-            if (!room || room.mode !== "pvp") return socket.emit("error-message", "Room not found.");
+            if (!room || room.mode !== "pvp") {
+                recordFailedJoin(ip, now);
+                return socket.emit("error-message", "Room not found.");
+            }
             if (room.sockets[1]) return socket.emit("error-message", "Room is full.");
             if (room.sockets[0] === socket.id) return socket.emit("error-message", "You are already in this room.");
 
+            // One account cannot sit on both sides of a match (win trading).
+            if (socket.data.userId && room.userIds[0] === socket.data.userId) {
+                return socket.emit("error-message", "You can't play against yourself.");
+            }
+
             leaveRoom(socket, "opponent-quit");
 
+            // leaveRoom can only close the player's OWN previous room, but be
+            // defensive: the target must still be open and still have a free seat.
+            if (rooms.get(code) !== room || room.sockets[1]) {
+                return socket.emit("error-message", "Room not found.");
+            }
+
             room.sockets[1] = socket.id;
+            room.userIds[1] = socket.data.userId || null;
+            room.touch();
             socket.join(code);
             socket.data.roomCode = code;
 
             socket.emit("room-joined", { code });
             gameIo.to(room.sockets[0]).emit("peer-joined");
             console.log("[room]", code, "joined by", socket.id);
-        });
+        }));
 
-        socket.on("create-ai-match", (payload = {}) => {
+        // ── create-ai-match ──────────────────────────────────
+
+        socket.on("create-ai-match", safe(socket, "create-ai-match", (payload) => {
             leaveRoom(socket, "opponent-quit");
+
+            const capacityError = roomCapacityError(true);
+            if (capacityError) return socket.emit("error-message", capacityError);
+
+            const options = parseAiOptions(payload);
 
             const code = newRoomCode();
             const room = new Room(code, socket.id, "ai", {
-                aiPersonality: payload.personality,
-                aiDifficulty: payload.difficulty
+                hostUserId: socket.data.userId,
+                aiPersonality: options.aiPersonality,
+                aiDifficulty: options.aiDifficulty
             });
 
             rooms.set(code, room);
@@ -415,9 +711,11 @@ function init(gameIo) {
             );
 
             startMatch(room);
-        });
+        }));
 
-        socket.on("start-match", () => {
+        // ── start-match ──────────────────────────────────────
+
+        socket.on("start-match", safe(socket, "start-match", () => {
             const room = roomOf(socket);
             if (!room) return;
 
@@ -430,14 +728,22 @@ function init(gameIo) {
             if (room.game) return;                  // already started — use request-rematch
 
             startMatch(room);
-        });
+        }));
 
-        socket.on("action", (action) => {
+        // ── action ───────────────────────────────────────────
+
+        socket.on("action", safe(socket, "action", (rawAction) => {
             const room = roomOf(socket);
             if (!room || !room.game) return;
 
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
+
+            // Shape check first: only known fields, only sane numbers.
+            const action = sanitiseClientAction(rawAction);
+            if (!action) {
+                return socket.emit("action-rejected", { reason: "Malformed action.", action: null });
+            }
 
             const result = applyAction(room.game, seat, action);
 
@@ -445,11 +751,14 @@ function init(gameIo) {
                 return socket.emit("action-rejected", { reason: result.error, action });
             }
 
+            room.touch();
             broadcast(room);
             scheduleNext(room);
-        });
+        }));
 
-        socket.on("request-rematch", () => {
+        // ── request-rematch ──────────────────────────────────
+
+        socket.on("request-rematch", safe(socket, "request-rematch", () => {
             const room = roomOf(socket);
             if (!room || !room.game || room.game.phase !== "over") return;
 
@@ -460,6 +769,7 @@ function init(gameIo) {
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
 
+            room.touch();
             room.rematchVotes.add(seat);
 
             if (room.rematchVotes.size === 2) {
@@ -468,34 +778,44 @@ function init(gameIo) {
 
             const other = room.sockets[1 - seat];
             if (other) gameIo.to(other).emit("rematch-requested");
-        });
+        }));
 
+        // ── emote ────────────────────────────────────────────
+        //
         // Quick emotes: relayed to the other player in the room, nothing more.
-        // The server only checks the shape (a short string, not spammed), since
-        // the client's cooldown can be bypassed by anyone with a console.
-        socket.on("emote", (emoteData) => {
+        // The server checks the shape (a short string, no HTML-significant or
+        // invisible control characters) and the cooldown, since the client's
+        // cooldown can be bypassed by anyone with a console. Emotes do NOT keep
+        // a room alive (no touch()).
+
+        socket.on("emote", safe(socket, "emote", (emoteData) => {
             const room = roomOf(socket);
             if (!room) return;
 
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
 
-            if (typeof emoteData !== "string" || emoteData.length === 0 || emoteData.length > 24) return;
+            const emote = cleanEmote(emoteData);
+            if (emote === null) return;
 
             const now = Date.now();
             if (now - (socket.data.lastEmoteAt || 0) < EMOTE_MIN_GAP_MS) return;
             socket.data.lastEmoteAt = now;
 
-            socket.to(room.code).emit("opponent-emote", emoteData);
-        });
+            socket.to(room.code).emit("opponent-emote", emote);
+        }));
 
-        socket.on("leave-room", () => {
+        socket.on("leave-room", safe(socket, "leave-room", () => {
             leaveRoom(socket, "opponent-quit");
-        });
+        }));
 
         socket.on("disconnect", () => {
             console.log("[-]", socket.id);
-            leaveRoom(socket, "peer-disconnect");
+            try {
+                leaveRoom(socket, "peer-disconnect");
+            } catch (err) {
+                console.error("[numera] disconnect cleanup failed:", err);
+            }
         });
     });
 }
