@@ -1577,7 +1577,7 @@ async function pingOnlineStatus() {
         .eq("id", window.currentUser.id);
         
     if (error) {
-        console.error("[Heartbeat] Failed to update status:", error);
+        console.error("[Heartbeat] Failed:", error.message, "| Code:", error.code, "| Details:", error.details);
     }
 }
 
