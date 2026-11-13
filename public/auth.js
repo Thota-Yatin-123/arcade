@@ -1138,7 +1138,7 @@ async function executeFriendSearch(query) {
     const [profilesRes, friendshipsRes] = await Promise.all([
         supabaseClient
             .from("profiles")
-            .select("id, username")
+            .select("id, username, is_admin")
             .ilike("username", pattern)
             .neq("id", userId)
             .limit(FRIEND_SEARCH_LIMIT),
@@ -1194,6 +1194,19 @@ function addFriendButtonHTML(playerId, status) {
 }
 
 function friendResultCardHTML(player, status) {
+    // If the player is an Admin, hide the report button (and show a crown instead?)
+    const reportButton = player.is_admin ? `
+        <button type="button" class="friend-action-btn" disabled
+            data-tooltip="Cannot report Admin" aria-label="Admin">
+            <i data-lucide="shield-check" style="color: var(--accent-text);"></i>
+        </button>
+    ` : `
+        <button type="button" class="friend-action-btn report" data-action="report"
+            data-id="${escapeHTML(player.id)}" data-name="${escapeHTML(player.username)}" data-tooltip="Report Player" aria-label="Report Player">
+            <i data-lucide="flag"></i>
+        </button>
+    `;
+
     return `
         <div class="admin-card">
             <div class="admin-card-info">
@@ -1201,10 +1214,7 @@ function friendResultCardHTML(player, status) {
             </div>
             <div class="friend-actions">
                 ${addFriendButtonHTML(player.id, status)}
-                <button type="button" class="friend-action-btn report" data-action="report"
-                    data-id="${escapeHTML(player.id)}" data-name="${escapeHTML(player.username)}" data-tooltip="Report Player" aria-label="Report Player">
-                    <i data-lucide="flag"></i>
-                </button>
+                ${reportButton}
             </div>
         </div>
     `;
