@@ -357,6 +357,23 @@ app.use((_req, res, next) => {
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     if (IS_PROD) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+
+    // The Content Security Policy
+    // We allow 'unsafe-inline' for scripts ONLY because of the theme loader in the <head>.
+    // We allow unpkg and jsdelivr for Lucide and Supabase.
+    // We allow wss: and ws: for Socket.IO.
+    const csp = [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net",
+        "connect-src 'self' https://*.supabase.co https://unpkg.com https://cdn.jsdelivr.net wss://arcade-wqg2.onrender.com ws://localhost:3000",
+        "img-src 'self' data:",
+        "style-src 'self' 'unsafe-inline'",
+        "media-src 'self'",
+        "font-src 'self'",
+        "frame-ancestors 'none'"
+    ].join("; ");
+
+    res.setHeader("Content-Security-Policy", csp);
     next();
 });
 
