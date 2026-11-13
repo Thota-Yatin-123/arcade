@@ -365,7 +365,7 @@ app.use((_req, res, next) => {
     const csp = [
         "default-src 'self'",
         "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net",
-        "connect-src 'self' https://*.supabase.co https://unpkg.com https://cdn.jsdelivr.net wss://arcade-wqg2.onrender.com ws://localhost:3000",
+        "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://unpkg.com https://cdn.jsdelivr.net wss://arcade-wqg2.onrender.com ws://localhost:3000",
         "img-src 'self' data:",
         "style-src 'self' 'unsafe-inline'",
         "media-src 'self'",

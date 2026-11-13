@@ -1310,8 +1310,8 @@ async function loadFriendsList() {
         const friendProfile = isSender ? f.friend : f.user;
         const friendName = friendProfile.username;
         
-        // Calculate Online Status (within the last 2 minutes)
-        const lastSeen = new Date(friendProfile.last_seen);
+        // Calculate Online Status (handle null last_seen for older accounts)
+        const lastSeen = friendProfile.last_seen ? new Date(friendProfile.last_seen) : new Date(0);
         const now = new Date();
         const isOnline = (now - lastSeen) < 120000; // 2 minutes in ms
         
@@ -1564,7 +1564,6 @@ supabaseClient.auth.onAuthStateChange((event, session) => {
 async function pingOnlineStatus() {
     if (!window.currentUser || !window.supabaseClient) return;
     
-    // If we are on the Hub (not in a game), clear current_game
     const isGamePage = window.location.pathname.includes("/Numera/");
     
     const updateData = { last_seen: new Date().toISOString() };
@@ -1572,19 +1571,27 @@ async function pingOnlineStatus() {
         updateData.current_game = null; 
     }
 
-    await window.supabaseClient
+    const { error } = await window.supabaseClient
         .from("profiles")
         .update(updateData)
         .eq("id", window.currentUser.id);
+        
+    if (error) {
+        console.error("[Heartbeat] Failed to update status:", error);
+    }
 }
 
-// 1. Ping immediately on load
-setTimeout(pingOnlineStatus, 1000);
-
-// 2. Ping every 30 seconds
+// 1. Ping every 30 seconds
 setInterval(pingOnlineStatus, 30000);
 
-// 3. Ping when user returns to tab
+// 2. Ping when user returns to tab
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) pingOnlineStatus();
+});
+
+// 3. Force a ping immediately when the user logs in
+supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+        setTimeout(pingOnlineStatus, 500); // Small delay to ensure window.currentUser is set
+    }
 });
