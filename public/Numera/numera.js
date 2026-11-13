@@ -1904,9 +1904,9 @@ function connectSocket() {
         }
     });
 
-    socket.on("room-joined", ({ code } = {}) => {
+    socket.on("room-joined", ({ code, mode } = {}) => {
         if (code) sessionStorage.setItem("numera_room_code", code);
-        gameMode = "online";
+        gameMode = mode === "ai" ? "ai" : "online";
         sessionActive = true;
         lastSeq = 0;
     });
