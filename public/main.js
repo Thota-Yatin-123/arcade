@@ -241,7 +241,7 @@
     // GAME LAUNCHING
     // =====================================
 
-    function launchGame(gameId) {
+        async function launchGame(gameId) {
         if (!games[gameId]) return;
 
         addToRecentlyPlayed(gameId);
@@ -249,6 +249,22 @@
         // Save the token to sessionStorage so the game page can use it
         if (window.authToken) {
             sessionStorage.setItem("arcadeAuthToken", window.authToken);
+        }
+
+        // Update "Currently Playing" status in DB
+        if (window.currentUser && window.supabaseClient) {
+            console.log("Attempting to update status to:", games[gameId].name);
+            const { error } = await window.supabaseClient.from("profiles").update({ 
+                current_game: games[gameId].name 
+            }).eq("id", window.currentUser.id);
+            
+            if (error) {
+                console.error("Failed to update game status:", error);
+            } else {
+                console.log("Successfully updated game status!");
+            }
+        } else {
+            console.warn("Missing window.currentUser or window.supabaseClient");
         }
 
         window.location.href = games[gameId].href;
