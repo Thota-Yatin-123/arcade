@@ -2987,3 +2987,105 @@ html.light-theme .skeleton-card::before {
 .tag.status-invalid {
     margin-left: 5px;
 }
+
+/* =====================================
+   AXIOM BANNER ART
+===================================== */
+
+.game-art[data-game="axiom"],
+.recent-art[data-game="axiom"] {
+    background: radial-gradient(
+        ellipse at center,
+        var(--friends-grad-center), /* Teal/Cyan gradient */
+        var(--friends-grad-mid) 65%,
+        var(--bg-main)
+    );
+}
+
+.axiom-grid {
+    position: absolute;
+    inset: 0;
+    background-image: 
+        linear-gradient(var(--art-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--art-grid) 1px, transparent 1px);
+    background-size: 15px 15px;
+    opacity: 0.5;
+}
+
+.axiom-logo {
+    z-index: 1;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    color: var(--text-main); /* White — AXIOM text stays white */
+    text-shadow: 0 0 15px var(--info);
+    font-family: monospace;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.axiom-prompt {
+    color: var(--success); /* Green — only the > */
+    font-weight: bold;
+    margin-right: 2px;
+    text-shadow: 0 0 10px var(--success);
+}
+
+.axiom-cursor {
+    color: var(--success); /* Green — only the _ */
+    animation: axiom-blink 1s step-end infinite;
+    font-weight: bold;
+    text-shadow: 0 0 10px var(--success);
+}
+
+html.light-theme .axiom-prompt,
+html.light-theme .axiom-cursor {
+    color: #15803d; /* Dark forest green for light mode */
+    text-shadow: 0 0 6px rgba(21, 128, 61, 0.35);
+}
+
+@keyframes axiom-blink {
+    50% { opacity: 0; }
+}
+
+.axiom-subtitle {
+    z-index: 1;
+    margin-top: 10px;
+    font-size: 8px;
+    letter-spacing: 3px;
+    color: var(--friends-accent);
+    font-family: monospace;
+}
+
+/* Floating geometry to represent broken physics */
+.axiom-polygon {
+    position: absolute;
+    border: 2px solid var(--info);
+    opacity: 0.3;
+    transition: 0.4s ease;
+}
+
+.poly-1 {
+    width: 40px;
+    height: 40px;
+    top: 20px;
+    right: 30px;
+    transform: rotate(15deg);
+}
+
+.poly-2 {
+    width: 30px;
+    height: 30px;
+    bottom: 15px;
+    left: 25px;
+    border-radius: 50%;
+    transform: rotate(-20deg);
+}
+
+.game-card:hover .axiom-polygon,
+.recent-card:hover .axiom-polygon {
+    opacity: 0.8;
+    transform: rotate(0deg) scale(1.1);
+    background: rgba(117, 197, 223, 0.1);
+}

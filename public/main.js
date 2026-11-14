@@ -5,16 +5,60 @@
 
     // GAME INFORMATION
 
-    const games = {
+        const games = {
         numera: {
             name: "NUMERA",
             description: "Strategy · Card game",
+            longDescription: "Turn mathematics into your greatest weapon.",
             symbol: "∑",
             category: "STRATEGY · CARD GAME",
             href: "Numera/numera.html"
+        },
+        axiom: {
+            name: "AXIOM",
+            description: "Alpha build · Broken rules",
+            longDescription: "Rewrite the rules to escape the broken build.",
+            symbol: "Δ",
+            category: "GLITCH · PLATFORMER",
+            href: "Axiom/axiom.html"
         }
     };
 
+
+    // =====================================
+    // DYNAMIC GAME ART
+    // =====================================
+    function getGameArtHTML(gameId) {
+        if (gameId === "axiom") {
+            return `
+                <div class="axiom-grid"></div>
+                <div class="axiom-logo">
+                    <span class="axiom-prompt">&gt;</span>AXIOM<span class="axiom-cursor">_</span>
+                </div>
+                <p class="axiom-subtitle">
+                    BREAK THE RULES
+                </p>
+                <div class="axiom-polygon poly-1"></div>
+                <div class="axiom-polygon poly-2"></div>
+            `;
+        }
+        
+        // Default to Numera art
+        return `
+            <div class="math-symbol symbol-one">+</div>
+            <div class="math-symbol symbol-two">×</div>
+            <div class="math-symbol symbol-three">÷</div>
+            <div class="math-symbol symbol-four">−</div>
+
+            <div class="numera-logo">
+                NUM<span>∑</span>RA
+            </div>
+
+            <p class="art-subtitle">
+                THE ART OF MATHEMATICAL WARFARE
+            </p>
+        `;
+    }
 
     // =====================================
     // PAGE ELEMENTS
@@ -295,27 +339,16 @@
             }
 
             card.innerHTML = `
-                <div class="game-art">
+                <div class="game-art" data-game="${gameId}">
                     ${favouriteButtonHTML(gameId)}
-                    <div class="math-symbol symbol-one">+</div>
-                    <div class="math-symbol symbol-two">×</div>
-                    <div class="math-symbol symbol-three">÷</div>
-                    <div class="math-symbol symbol-four">−</div>
-
-                    <div class="numera-logo">
-                        NUM<span>∑</span>RA
-                    </div>
-
-                    <p class="art-subtitle">
-                        THE ART OF MATHEMATICAL WARFARE
-                    </p>
+                    ${getGameArtHTML(gameId)}
                 </div>
 
                 <div class="game-info">
                     <p class="game-category">${game.category}</p>
                     <h3>${game.name}</h3>
                     <p class="game-description">
-                        Turn mathematics into your greatest weapon.
+                        ${game.longDescription}
                     </p>
 
                     <div class="game-actions">
@@ -395,19 +428,9 @@ window.refreshHubData = function() {
         card.setAttribute("aria-label", `Play ${game.name}`);
 
         card.innerHTML = `
-            <div class="recent-art">
+            <div class="recent-art" data-game="${gameId}">
                 ${favouriteButtonHTML(gameId)}
-                <div class="math-symbol symbol-one">+</div>
-                <div class="math-symbol symbol-two">×</div>
-                <div class="math-symbol symbol-three">÷</div>
-                <div class="math-symbol symbol-four">−</div>
-
-                <div class="numera-logo">
-                    NUM<span>∑</span>RA
-                </div>
-                <p class="art-subtitle">
-                    THE ART OF MATHEMATICAL WARFARE
-                </p>
+                ${getGameArtHTML(gameId)}
             </div>
 
             <div class="recent-details">
