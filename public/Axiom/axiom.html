@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>AXIOM // INIT</title>
     <link rel="stylesheet" href="axiom.css">
+    <script>
+        // If they've already watched the intro, skip straight to the game
+        try {
+            if (localStorage.getItem("axiom_intro_watched") === "true") {
+                window.location.href = "axiom-game.html";
+            }
+        } catch (e) { /* storage unavailable: just play the intro */ }
+    </script>
 </head>
 <body>
 
@@ -15,7 +23,7 @@
                 <span class="dot red"></span>
                 <span class="dot yellow"></span>
                 <span class="dot green"></span>
-                <span class="terminal-title">axiom@build: ~/workspace</span>
+                <span class="terminal-title">Terminal</span>
             </div>
             <div class="terminal-body" id="terminal-body"></div>
             <div class="terminal-input-row">
@@ -56,7 +64,8 @@
         </div>
     </div>
 
-    <!-- MATRIX RAIN CANVAS (Behind the desktop, appears on tear) -->
+    <!-- MATRIX RAIN CANVAS (Behind the desktop, appears on tear).
+         Sized by JS every frame to the real viewport; see createMatrixRain() in axiom.js -->
     <canvas id="matrix-canvas" class="hidden"></canvas>
 
     <script src="axiom.js"></script>
