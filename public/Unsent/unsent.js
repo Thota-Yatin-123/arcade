@@ -107,7 +107,8 @@ function loadGame() {
                         <span>NOTE ${stickyCount}</span>
                         <span class="sticky-close" title="Discard note" onclick="closeSticky('${note.id}')">×</span>
                     </div>
-                    <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="120" oninput="saveGame()"></textarea>
+                    <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="120" oninput="updateCharCount(this); saveGame()"></textarea>
+                    <div class="sticky-char-count">0/120</div>
                 `;
                 note.querySelector('textarea').value = noteData.text;
                 document.getElementById('sticky-notes-container').appendChild(note);
@@ -1305,7 +1306,8 @@ function spawnStickyNote() {
             <span>NOTE ${stickyCount}</span>
             <span class="sticky-close" title="Discard note" onclick="closeSticky('${id}')">×</span>
         </div>
-        <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="140" oninput="saveGame()"></textarea>
+        <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="120" oninput="updateCharCount(this); saveGame();"></textarea>
+        <div class="sticky-char-count">0/120</div>
     `;
 
     document.getElementById('sticky-notes-container').appendChild(note);
@@ -1392,6 +1394,7 @@ function openContainerPrompt() {
             <input type="text" class="password-input" id="container-pass" maxlength="8" placeholder="••••••••" autocomplete="off" onkeydown="if(event.key==='Enter')attemptUnlock()">
             <button class="properties-btn" onclick="attemptUnlock()">UNLOCK</button>
             <p id="pass-error" class="pass-error">ACCESS DENIED</p>
+            <p id="pass-hint" style="display:none; font-size: 11px; color: var(--accent); margin-top: 15px; max-width: 250px; line-height: 1.4;"></p>
         </div>
     `;
 
@@ -1402,10 +1405,13 @@ function openContainerPrompt() {
     }, 300);
 }
 
+let failedUnlockAttempts = 0;
+
 function attemptUnlock() {
     const inputEl = document.getElementById('container-pass');
     const error = document.getElementById('pass-error');
-    if (!inputEl) return;
+    const hintEl = document.getElementById('pass-hint');
+    if (!inputEl || !error || !hintEl) return;
     const input = inputEl.value;
 
     // The answer: Room 1207 + Sept 21 = 12070921
@@ -1414,11 +1420,23 @@ function attemptUnlock() {
         openCassandraFolder();
         logEvidence('ThumbsCache_old.db', 'Decrypted hidden volume using Lisbon password.');
     } else {
+        failedUnlockAttempts++;
         error.classList.add('show');
         inputEl.value = '';
         inputEl.classList.remove('shake');
         void inputEl.offsetWidth;
         inputEl.classList.add('shake');
+        
+        // GPT's Graduated Hints
+        if (failedUnlockAttempts === 2) {
+            hintEl.innerHTML = "Hint: These records all refer to the same trip.";
+            hintEl.style.display = 'block';
+        } else if (failedUnlockAttempts === 4) {
+            hintEl.innerHTML = "Hint: Check what happened on the date mentioned in the chat.";
+        } else if (failedUnlockAttempts === 6) {
+            hintEl.innerHTML = "Hint: The folio contains the numbers you need. The calendar tells you which entry matters.";
+        }
+
         setTimeout(() => {
             error.classList.remove('show');
             inputEl.classList.remove('shake');
@@ -1840,4 +1858,12 @@ function rebootGame() {
 function exitToHub() {
     saveGame();
     window.location.href = '../index.html';
+}
+
+function updateCharCount(textarea) {
+    const counter = textarea.parentElement.querySelector('.sticky-char-count');
+    if (counter) {
+        // This reads the maxlength directly from the HTML tag (120)
+        counter.textContent = `${textarea.value.length}/${textarea.maxLength}`;
+    }
 }

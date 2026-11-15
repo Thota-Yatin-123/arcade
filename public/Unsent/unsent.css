@@ -1754,3 +1754,13 @@ body {
     --ic2: #ef4444;
     --glow: rgba(239, 68, 68, 0.4);
 }
+
+.sticky-char-count {
+    position: absolute;
+    bottom: 8px;
+    right: 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: rgba(60, 40, 10, 0.4);
+    pointer-events: none;
+}
