@@ -5,16 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2310121a'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%23a786ff' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%23a786ff'/></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2310121a'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%23a786ff' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%23a786ff'/></svg>">
 
-        <title>Arcade</title>
+    <title>Arcade</title>
 
-        <script>
-        if (localStorage.getItem("arcadeTheme") === "light") {
-            document.documentElement.classList.add("light-theme");
-        }
-        </script>
-        <!-- Open Graph / Social Media -->
+    <script>
+    if (localStorage.getItem("arcadeTheme") === "light") {
+        document.documentElement.classList.add("light-theme");
+    }
+    </script>
+    <!-- Open Graph / Social Media -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Arcade">
     <meta property="og:title" content="Arcade — Your Personal Game Library">
@@ -25,7 +25,7 @@
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Arcade — Your Personal Game Library">
-    <meta property="og:description" content="Original browser games, built from scratch. Featuring Numera and UNSENT.">
+    <meta name="twitter:description" content="Original browser games, built from scratch. Featuring Numera and UNSENT.">
     <meta name="twitter:image" content="https://arcade-wqg2.onrender.com/arcade-preview.png">
 
     <link rel="stylesheet" href="style.css">
@@ -68,25 +68,24 @@
                 </button>
             </nav>
 
-                <div class="sidebar-bottom">
-                    <button class="nav-item" id="feedback-button">
-                        <span class="nav-icon"><i data-lucide="bug"></i></span>
-                        <span>Report a Bug</span>
-                    </button>
+            <div class="sidebar-bottom">
+                <button class="nav-item" id="feedback-button">
+                    <span class="nav-icon"><i data-lucide="bug"></i></span>
+                    <span>Report a Bug</span>
+                </button>
 
-                    <!-- NEW VERSION BADGE -->
-                    <button class="version-badge" id="version-badge">
-                        <div class="version-info">
-                            <span class="version-number" id="version-number">v2.3a</span>
-                            <span class="version-status">2 Games · Alpha</span>
-                        </div>
-                        <div class="ping-badge" id="ping-dot" data-quality="unknown">
-                            <span class="ping-badge-dot"></span>
-                            <span class="ping-badge-value" id="ping-value">— ms</span>
-                        </div>
-                    </button>
-
-                </div>
+                <!-- NEW VERSION BADGE -->
+                <button class="version-badge" id="version-badge">
+                    <div class="version-info">
+                        <span class="version-number" id="version-number">v2.0r</span>
+                        <span class="version-status">2 Games · Release</span>
+                    </div>
+                    <div class="ping-badge" id="ping-dot" data-quality="unknown">
+                        <span class="ping-badge-dot"></span>
+                        <span class="ping-badge-value" id="ping-value">— ms</span>
+                    </div>
+                </button>
+            </div>
 
         </aside>
 
@@ -99,7 +98,7 @@
                     <h1 id="page-title">Home</h1>
                 </div>
 
-                 <div class="topbar-actions">
+                <div class="topbar-actions">
                     <button class="share-btn" id="share-btn" aria-label="Share this page">
                         <i data-lucide="share-2"></i>
                     </button>
@@ -119,15 +118,15 @@
                     <div class="profile-dropdown hidden" id="profile-dropdown">
                         <div class="dropdown-user-header">
                             <div class="dropdown-avatar" id="dropdown-avatar">U</div>
-                                                    <div class="dropdown-user-info">
-                            <div class="dropdown-username-row">
-                                <span class="dropdown-username" id="dropdown-username">User</span>
-                                <button class="edit-username-btn" id="edit-username-btn" aria-label="Edit username">
-                                    <i data-lucide="pencil" style="width: 12px; height: 12px;"></i>
-                                </button>
+                            <div class="dropdown-user-info">
+                                <div class="dropdown-username-row">
+                                    <span class="dropdown-username" id="dropdown-username">User</span>
+                                    <button class="edit-username-btn" id="edit-username-btn" aria-label="Edit username">
+                                        <i data-lucide="pencil" style="width: 12px; height: 12px;"></i>
+                                    </button>
+                                </div>
+                                <span class="dropdown-email" id="dropdown-email">user@example.com</span>
                             </div>
-                            <span class="dropdown-email" id="dropdown-email">user@example.com</span>
-                        </div>
                         </div>
 
                         <button class="dropdown-profile-btn" id="dropdown-profile">
@@ -222,7 +221,7 @@
 
             </section>
 
-                        <!-- FRIENDS PAGE -->
+            <!-- FRIENDS PAGE -->
             <section id="friends-page" class="hidden">
                 
                 <!-- LIVE FRIEND SEARCH -->
@@ -506,7 +505,7 @@
 
     </div>
 
-        <!-- =====================================
+    <!-- =====================================
          CHANGELOG MODAL
     ===================================== -->
     <div class="modal-overlay hidden" id="changelog-modal">
@@ -515,78 +514,27 @@
             <p class="eyebrow">SYSTEM LOG</p>
             <h2>ARCADE <span>CHANGELOG</span></h2>
             
-                        <div class="changelog-list">
+            <div class="changelog-list">
                 
-                <!-- v2.3a (NEW GAME RELEASE) -->
+                <!-- v2.0r MEGA RELEASE -->
                 <div class="changelog-entry">
                     <div class="changelog-header">
-                        <span class="changelog-version">v2.3a</span>
+                        <span class="changelog-version">v2.0r</span>
                         <span class="changelog-date">Nov 15, 2026</span>
                     </div>
                     <div class="changelog-tags">
+                        <span class="tag tag-hub">HUB</span>
                         <span class="tag tag-game">UNSENT</span>
-                        <span class="tag tag-hub">Hub</span>
+                        <span class="tag tag-game">NUMERA</span>
+                        <span class="tag tag-security">SECURITY</span>
                         <span class="tag tag-ui">UI/UX</span>
                     </div>
                     <ul>
-                        <li><strong>NEW GAME: UNSENT:</strong> A complete forensic detective thriller is now live. Investigate a cloned hard drive, crack encrypted puzzles, and interrogate suspects.</li>
-                        <li><strong>Gameplay:</strong> Features a fully simulated desktop OS with a functional Mail client, EXIF metadata viewer, System Logs, and the CaseLine messenger app.</li>
-                        <li><strong>Mechanics:</strong> Manage your working memory with the Sticky Note system, which forces you to prioritize clues under a strict 5-note limit.</li>
+                        <li><strong>Hub & Social:</strong> The Friends System is officially live! Search for players, send friend requests, and see exactly which game your friends are currently playing with real-time Live Presence indicators. Added a new Player Reporting tool to flag toxic behavior.</li>
+                        <li><strong>UI & Experience:</strong> The entire ecosystem now supports dynamic Light and Dark themes synced to your account. Added Player Profiles to track your Win Rate and match history. Deployed smooth Skeleton Loaders, elegant slide-in Toast notifications, and a new interface for bug resolutions.</li>
+                        <li><strong>Gameplay & Balance:</strong> <em>UNSENT</em> is now live. A complete forensic detective thriller played entirely through a simulated desktop OS.</li>
+                        <li><strong>Security & System:</strong> Implemented a major under-the-hood upgrade to ensure a fair and secure environment. Enjoy a safer, cheat-free experience with verified match data and instant protection against unauthorized connections.</li>
                     </ul>
-                </div>
-
-                <!-- v2.0a ACCORDION -->
-                <div class="changelog-entry accordion" id="alpha-accordion">
-                    <div class="changelog-header clickable" id="toggle-alpha">
-                        <div class="version-group">
-                            <span class="changelog-version">v2.0a</span>
-                            <span class="changelog-date">Nov 12, 2026</span>
-                        </div>
-                        <i data-lucide="chevron-down" class="accordion-icon"></i>
-                    </div>
-                    
-                    <!-- The Dropdown Content -->
-                    <div class="changelog-dropdown hidden" id="alpha-dropdown">
-                        
-                        <!-- v2.2a (Latest) -->
-                        <div class="inner-changelog-entry">
-                            <div class="changelog-header">
-                                <span class="changelog-version">v2.2a</span>
-                                <span class="changelog-date">Nov 13, 2026</span>
-                            </div>
-                            <div class="changelog-tags">
-                                <span class="tag tag-hub">Hub</span>
-                                <span class="tag tag-ui">UI/UX</span>
-                                <span class="tag tag-security">Security</span>
-                            </div>
-                            <ul>
-                                <li><strong>Social & Multiplayer:</strong> The Friends System is officially live! Search for players, send friend requests, and build your squad.</li>
-                                <li><strong>Live Presence:</strong> See who is online with real-time status indicators. You can now see exactly which game your friends are currently playing right from the Hub.</li>
-                                <li><strong>Account & Progression:</strong> Player Profiles are live! Track your Win Rate and match history, and click the pencil icon to customize your unique username.</li>
-                                <li><strong>Security & Moderation:</strong> Deployed a new Player Reporting tool. Flag toxic behavior directly from the Friends search.</li>
-                            </ul>
-                        </div>
-
-                        <!-- v2.1a (First Drop) -->
-                        <div class="inner-changelog-entry">
-                            <div class="changelog-header">
-                                <span class="changelog-version">v2.1a</span>
-                                <span class="changelog-date">Nov 13, 2026</span>
-                            </div>
-                            <div class="changelog-tags">
-                                <span class="tag tag-hub">Hub</span>
-                                <span class="tag tag-security">Security</span>
-                                <span class="tag tag-ui">UI/UX</span>
-                            </div>
-                            <ul>
-                                <li><strong>Security & Stability:</strong> Deployed a massive under-the-hood infrastructure upgrade to ensure a fair, cheat-free environment. Match data is strictly verified, and unauthorized connections are instantly blocked.</li>
-                                <li><strong>UI & Experience:</strong> The entire ecosystem now supports dynamic Light and Dark themes. Your preference is synced directly to your account. We also added smooth Skeleton Loaders and elegant slide-in Toast notifications.</li>
-                                <li><strong>Account & Support:</strong> Found a bug? Our new admin interface allows us to send you detailed, multi-line resolution messages directly to your profile. You will receive a notification the moment it is fixed.</li>
-                                <li><strong>Gameplay & Balance:</strong> Implemented strict rate-limiting and server-authoritative validation to prevent memory editing, speed-hacking, and match abuse.</li>
-                            </ul>
-                        </div>
-                        
-                    </div>
                 </div>
 
                 <!-- v1.0r RELEASE -->
@@ -596,13 +544,12 @@
                         <span class="changelog-date">Nov 11, 2026</span>
                     </div>
                     <div class="changelog-tags">
-                        <span class="tag tag-hub">Hub</span>
-                        <span class="tag tag-game">Numera</span>
-                        <span class="tag tag-ui">UI/UX</span>
+                        <span class="tag tag-hub">HUB</span>
+                        <span class="tag tag-game">NUMERA</span>
                     </div>
                     <ul>
-                        <li><strong>Gameplay & Balance:</strong> Numera is officially out of Alpha! Face off against three distinct AI personalities (ALPHA, BETA, GAMMA) across three difficulty levels, or challenge friends with room codes and communicate using the new radial emote system.</li>
-                        <li><strong>UI & Experience:</strong> Immerse yourself with a full soundtrack and dynamic sound effects that bring the battlefield to life. The Hub also receives major upgrades with Favourites, live ping monitoring, and dynamic AI HUD labels.</li>
+                        <li><strong>Gameplay & Balance:</strong> Numera enters early access. Face off against a single AI opponent in the initial card battle prototype.</li>
+                        <li><strong>UI & Experience:</strong> Arcade receives major upgrades with Favourites, live ping monitoring, and dynamic AI HUD labels.</li>
                     </ul>
                 </div>
 
@@ -613,7 +560,7 @@
                         <span class="changelog-date">Nov 08, 2026</span>
                     </div>
                     <div class="changelog-tags">
-                        <span class="tag tag-hub">Hub</span>
+                        <span class="tag tag-hub">HUB</span>
                     </div>
                     <ul>
                         <li><strong>UI & Experience:</strong> Arcade officially goes live. Welcome to your personal game library.</li>
@@ -627,7 +574,6 @@
     <!-- =====================================
          AUTH MODAL
     ===================================== -->
-        <!-- AUTH MODAL -->
     <div class="modal-overlay hidden" id="auth-modal">
         <div class="modal" style="max-width: 400px;">
             <button class="close-modal" id="close-auth" aria-label="Close">×</button>
@@ -719,7 +665,7 @@
         </div>
     </div>
 
-        <!-- =====================================
+    <!-- =====================================
          ADMIN PANEL MODAL
     ===================================== -->
     <div class="modal-overlay hidden" id="admin-modal">
@@ -751,34 +697,34 @@
         </div>
     </div>
 
-            <!-- =====================================
-             REPORT PLAYER MODAL
-        ===================================== -->
-        <div class="modal-overlay hidden" id="report-player-modal">
-            <div class="modal" style="max-width: 450px;">
-                <button class="close-modal" id="close-report-player" aria-label="Close">×</button>
-                <p class="eyebrow" style="color: var(--danger); text-align: center;">REPORT PLAYER</p>
-                <h2 style="text-align: center; margin-bottom: 25px;">REPORT <span id="report-target-name">PLAYER</span></h2>
+    <!-- =====================================
+         REPORT PLAYER MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="report-player-modal">
+        <div class="modal" style="max-width: 450px;">
+            <button class="close-modal" id="close-report-player" aria-label="Close">×</button>
+            <p class="eyebrow" style="color: var(--danger); text-align: center;">REPORT PLAYER</p>
+            <h2 style="text-align: center; margin-bottom: 25px;">REPORT <span id="report-target-name">PLAYER</span></h2>
 
-                <form id="report-player-form" class="auth-form">
-                    <select id="report-reason" required>
-                        <option value="" disabled selected>Select a reason...</option>
-                        <option value="harassment">Harassment / Bullying</option>
-                        <option value="cheating">Cheating / Exploiting</option>
-                        <option value="offensive">Offensive Username</option>
-                        <option value="other">Other</option>
-                    </select>
-                    
-                    <textarea id="report-description" placeholder="Provide any additional details..." rows="4" required style="resize: none;"></textarea>
-                    
-                    <button type="submit" class="play-button" id="report-submit" style="padding: 14px; margin-top: 10px; width: 100%; background: var(--danger);">
-                        SUBMIT REPORT
-                    </button>
-                </form>
-            </div>
+            <form id="report-player-form" class="auth-form">
+                <select id="report-reason" required>
+                    <option value="" disabled selected>Select a reason...</option>
+                    <option value="harassment">Harassment / Bullying</option>
+                    <option value="cheating">Cheating / Exploiting</option>
+                    <option value="offensive">Offensive Username</option>
+                    <option value="other">Other</option>
+                </select>
+                
+                <textarea id="report-description" placeholder="Provide any additional details..." rows="4" required style="resize: none;"></textarea>
+                
+                <button type="submit" class="play-button" id="report-submit" style="padding: 14px; margin-top: 10px; width: 100%; background: var(--danger);">
+                    SUBMIT REPORT
+                </button>
+            </form>
         </div>
+    </div>
 
-        <!-- =====================================
+    <!-- =====================================
          RESOLVE BUG MODAL (ADMIN)
     ===================================== -->
     <div class="modal-overlay hidden" id="resolve-bug-modal">
@@ -801,7 +747,7 @@
         </div>
     </div>
 
-        <!-- =====================================
+    <!-- =====================================
          USER BUG REPORTS MODAL
     ===================================== -->
     <div class="modal-overlay hidden" id="my-reports-modal">
@@ -816,39 +762,38 @@
         </div>
     </div>
 
-            <!-- =====================================
-             PROFILE MODAL
-        ===================================== -->
-        <div class="modal-overlay hidden" id="profile-modal">
-            <div class="modal" style="max-width: 600px; width: 90%;">
-                <button class="close-modal" id="close-profile" aria-label="Close">×</button>
-                
-                <div class="profile-header">
-                    <div class="profile-avatar-large" id="profile-modal-avatar">U</div>
-                    <h2 id="profile-modal-username">USERNAME</h2>
-                    <p class="profile-joined" id="profile-modal-joined">Joined: Loading...</p>
-                </div>
+    <!-- =====================================
+         PROFILE MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="profile-modal">
+        <div class="modal" style="max-width: 600px; width: 90%;">
+            <button class="close-modal" id="close-profile" aria-label="Close">×</button>
+            
+            <div class="profile-header">
+                <div class="profile-avatar-large" id="profile-modal-avatar">U</div>
+                <h2 id="profile-modal-username">USERNAME</h2>
+                <p class="profile-joined" id="profile-modal-joined">Joined: Loading...</p>
+            </div>
 
-                                <!-- DYNAMIC STATS SUMMARY -->
-                <div class="profile-stats-grid" id="profile-stats-grid">
-                    <!-- Populated by JavaScript based on the selected game -->
-                </div>
+            <!-- DYNAMIC STATS SUMMARY -->
+            <div class="profile-stats-grid" id="profile-stats-grid">
+                <!-- Populated by JavaScript based on the selected game -->
+            </div>
 
-                <!-- MATCH HISTORY -->
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 25px; margin-bottom: 10px;">
-                    <p class="eyebrow" style="margin: 0;">RECENT MATCHES</p>
-                    <!-- Scalable Dropdown for 100+ games -->
-                    <select id="profile-game-filter" class="game-filter-dropdown">
-                        <option value="all">ALL GAMES</option>
-                    </select>
-                </div>
-                
-                <div class="profile-match-list" id="profile-match-list">
-                    <p class="admin-empty">Loading matches...</p>
-                </div>
+            <!-- MATCH HISTORY -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 25px; margin-bottom: 10px;">
+                <p class="eyebrow" style="margin: 0;">RECENT MATCHES</p>
+                <!-- Scalable Dropdown for 100+ games -->
+                <select id="profile-game-filter" class="game-filter-dropdown">
+                    <option value="all">ALL GAMES</option>
+                </select>
+            </div>
+            
+            <div class="profile-match-list" id="profile-match-list">
+                <p class="admin-empty">Loading matches...</p>
             </div>
         </div>
-
+    </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
     

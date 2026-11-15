@@ -30,81 +30,145 @@
     // =====================================
     function getGameArtHTML(gameId) {
         if (gameId === "unsent") {
-            return `
-                <div style="position: absolute; inset: 0; background: #09090b; display: flex; justify-content: center; align-items: center; overflow: hidden;">
-                    
-                    <!-- Ambient Background Glow -->
-                    <div style="position: absolute; width: 200%; height: 200%; background: radial-gradient(circle at center, rgba(59,130,246,0.1) 0%, transparent 60%); pointer-events: none;"></div>
+  return `
+<style>
+  @keyframes unsent-scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+  @keyframes unsent-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes unsent-flicker { 0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .82; } 94% { opacity: 1; } 97% { opacity: .9; } }
+  @keyframes unsent-glitch { 0%, 90%, 100% { transform: translate(0); } 92% { transform: translate(-2px, 1px); } 94% { transform: translate(2px, -1px); } 96% { transform: translate(-1px, 0); } }
+  @keyframes unsent-type { from { width: 0; } to { width: 100%; } }
+  @keyframes unsent-bar { 0% { width: 8%; } 60% { width: 87%; } 100% { width: 87%; } }
+</style>
 
-                    <!-- Sleek Dark Monitor Bezel -->
-                    <div style="position: relative; width: 80%; height: 75%; background: #18181b; border: 1px solid #27272a; border-radius: 8px; box-shadow: 0 20px 40px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.05); display: flex; justify-content: center; align-items: center; padding: 8px; transform: scale(0.95);">
-                        
-                        <!-- Monitor Stand (fake, just to give it weight) -->
-                        <div style="position: absolute; bottom: -20px; width: 60px; height: 20px; background: #18181b; border: 1px solid #27272a; border-bottom: none; border-radius: 0 0 8px 8px; box-shadow: inset 0 -2px 5px rgba(0,0,0,0.5);"></div>
-                        <div style="position: absolute; bottom: -30px; width: 120px; height: 10px; background: #18181b; border: 1px solid #27272a; border-radius: 4px;"></div>
+<div style="position:relative;width:100%;height:100%;min-height:200px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%, #0d2a2b 0%, #071416 55%, #03090a 100%);font-family:'JetBrains Mono','Inter',monospace;color:#7ff5d8;container-type:size;animation:unsent-flicker 6s infinite;">
 
-                        <!-- The Screen -->
-                        <div style="position: relative; width: 100%; height: 100%; background: #000000; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; padding: 20px;">
-                            
-                            <!-- Screen Scanlines -->
-                            <div style="position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.3), rgba(0,0,0,0.3) 1px, transparent 1px, transparent 3px); pointer-events: none; z-index: 2;"></div>
-                            
-                            <!-- Screen Glow -->
-                            <div style="position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(59,130,246,0.15) 0%, transparent 80%); pointer-events: none; z-index: 3;"></div>
+  <!-- grid -->
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(127,245,216,.05) 1px, transparent 1px),linear-gradient(90deg, rgba(127,245,216,.05) 1px, transparent 1px);background-size:6% 4.5%;"></div>
 
-                            <!-- Terminal Header -->
-                            <div style="z-index: 4; font-family: monospace; color: #3b82f6; font-size: 9px; opacity: 0.7; display: flex; justify-content: space-between; margin-bottom: 20px;">
-                                <span>SYS.OVERRIDE // ACTIVE</span>
-                                <span>OCT 24, 2026</span>
-                            </div>
-                            
-                            <!-- Main Title -->
-                            <div style="z-index: 4; font-family: 'Courier New', monospace; color: #ffffff; font-size: 28px; font-weight: 900; letter-spacing: 4px; margin: auto; text-shadow: 0 0 15px rgba(59,130,246,0.6);">
-                                UNSENT
-                            </div>
-                            
-                            <!-- Subtitle / Status -->
-                            <div style="z-index: 4; font-family: monospace; color: #ef4444; font-size: 10px; letter-spacing: 1px; text-align: center; margin-top: 5px; margin-bottom: auto; opacity: 0.8;">
-                                [ UNAUTHORIZED ACCESS DETECTED ]
-                            </div>
-                        </div>
-                    </div>
+  <!-- top bar -->
+  <div style="position:absolute;top:0;left:0;right:0;height:7%;min-height:18px;background:linear-gradient(180deg,#123638,#0b2224);border-bottom:1px solid rgba(127,245,216,.35);display:flex;align-items:center;padding:0 3%;gap:6px;font-size:clamp(7px,2.4cqw,10px);letter-spacing:.08em;">
+    <span style="width:7px;height:7px;border-radius:50%;background:#ff5f57;display:inline-block;"></span>
+    <span style="width:7px;height:7px;border-radius:50%;background:#febc2e;display:inline-block;"></span>
+    <span style="width:7px;height:7px;border-radius:50%;background:#28c840;display:inline-block;"></span>
+    <span style="margin-left:6px;opacity:.75;">forensics@case-0417 ~ /mail/drafts</span>
+    <span style="margin-left:auto;color:#ff5d6c;">● REC</span>
+  </div>
 
-                    <!-- Realistic Yellow Sticky Note -->
-                    <!-- Placed on the top right, overlapping the bezel -->
-                    <div style="position: absolute; top: 10%; right: 8%; width: 95px; height: 95px; background: #fef08a; padding: 10px; transform: rotate(4deg); box-shadow: 2px 4px 10px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.05); z-index: 10; display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 1px;">
-                        
-                        <!-- Tape piece -->
-                        <div style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%) rotate(-2deg); width: 40px; height: 16px; background: rgba(255,255,255,0.4); box-shadow: 0 1px 2px rgba(0,0,0,0.1);"></div>
+  <!-- background log wall -->
+  <div style="position:absolute;top:9%;left:4%;right:4%;font-size:clamp(6px,2.1cqw,9px);line-height:1.55;color:rgba(127,245,216,.38);white-space:nowrap;overflow:hidden;">
+    <div>$ recover --deleted --user=m.hale</div>
+    <div>[ok] 214 drafts located / 0 delivered</div>
+    <div>[..] decrypting 0x4F2A…9C1E</div>
+    <div>[warn] timestamp mismatch 03:12 → 03:47</div>
+    <div>[ok] recipient: <span style="color:#ff5d6c;">REDACTED</span></div>
+  </div>
 
-                        <div style="font-family: 'Courier New', monospace; color: #422006; font-size: 10px; font-weight: bold; letter-spacing: 0.5px; text-align: center; line-height: 1.2;">
-                            EVIDENCE<br>
-                            <span style="font-size: 8px; opacity: 0.7;">CLASSIFIED</span>
-                        </div>
-                        
-                        <!-- A little red circle stamp -->
-                        <div style="position: absolute; bottom: 8px; right: 8px; width: 18px; height: 18px; border: 2px solid #ef4444; border-radius: 50%; transform: rotate(-15deg); opacity: 0.6;"></div>
-                    </div>
+  <!-- draft email window (lower) -->
+  <div style="position:absolute;left:6%;right:6%;bottom:8%;height:30%;background:rgba(5,20,22,.92);border:1px solid rgba(127,245,216,.5);box-shadow:0 0 18px rgba(127,245,216,.18), inset 0 0 20px rgba(127,245,216,.05);border-radius:4px;padding:3.5% 4%;box-sizing:border-box;overflow:hidden;">
+    <div style="font-size:clamp(6px,2cqw,9px);display:flex;justify-content:space-between;opacity:.7;border-bottom:1px dashed rgba(127,245,216,.3);padding-bottom:3%;margin-bottom:4%;">
+      <span>DRAFT — NEVER SENT</span><span>03:47:12</span>
+    </div>
+    <div style="font-size:clamp(7px,2.5cqw,11px);line-height:1.5;color:#c9fff3;">
+      <div style="overflow:hidden;white-space:nowrap;width:100%;animation:unsent-type 4s steps(32) infinite alternate;">I should have told you before</div>
+      <div style="color:#7ff5d8;">the fire. I<span style="animation:unsent-blink 1s infinite;background:#7ff5d8;color:#7ff5d8;margin-left:2px;">_</span></div>
+    </div>
+    <div style="position:absolute;left:4%;right:4%;bottom:6%;height:4px;background:rgba(127,245,216,.15);border-radius:2px;">
+      <div style="height:100%;background:linear-gradient(90deg,#7ff5d8,#ff5d6c);border-radius:2px;animation:unsent-bar 5s ease-in-out infinite alternate;"></div>
+    </div>
+  </div>
 
-                </div>
-            `;
-        }
+  <!-- TITLE -->
+  <div style="position:absolute;left:0;right:0;top:27%;text-align:center;">
+    <div style="font-family:'JetBrains Mono',monospace;font-weight:800;font-size:clamp(30px,17cqw,72px);letter-spacing:.14em;padding-left:.14em;color:#eafffa;text-shadow:0 0 6px rgba(127,245,216,.9),0 0 22px rgba(127,245,216,.55),2px 0 0 rgba(255,93,108,.7),-2px 0 0 rgba(80,160,255,.6);animation:unsent-glitch 5s infinite;">UNSENT</div>
+    <div style="margin-top:2%;font-family:'Inter',sans-serif;font-size:clamp(6px,2.1cqw,9px);letter-spacing:.42em;padding-left:.42em;color:rgba(127,245,216,.7);text-transform:uppercase;">every draft hides a truth</div>
+  </div>
+
+  <!-- CRT overlays -->
+  <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0, rgba(0,0,0,.22) 1px, transparent 1px, transparent 3px);pointer-events:none;mix-blend-mode:multiply;"></div>
+  <div style="position:absolute;left:0;right:0;height:30%;background:linear-gradient(180deg,transparent,rgba(127,245,216,.09),transparent);animation:unsent-scan 4.5s linear infinite;pointer-events:none;"></div>
+  <div style="position:absolute;inset:0;box-shadow:inset 0 0 70px rgba(0,0,0,.85);pointer-events:none;"></div>
+</div>`;
+}
         
-        // Default to Numera art
-        return `
-            <div class="math-symbol symbol-one">+</div>
-            <div class="math-symbol symbol-two">×</div>
-            <div class="math-symbol symbol-three">÷</div>
-            <div class="math-symbol symbol-four">−</div>
+        if (gameId === "numera") {
+            return `
+<style>
+  @keyframes numera-float-a { 0%, 100% { transform: translateY(0) rotate(-14deg); } 50% { transform: translateY(-6%) rotate(-10deg); } }
+  @keyframes numera-float-b { 0%, 100% { transform: translateY(0) rotate(11deg); } 50% { transform: translateY(5%) rotate(15deg); } }
+  @keyframes numera-float-c { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-4%) rotate(2deg); } }
+  @keyframes numera-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes numera-spin { from { transform: translate(-50%,-50%) rotate(0deg); } to { transform: translate(-50%,-50%) rotate(360deg); } }
+  @keyframes numera-spin-rev { from { transform: translate(-50%,-50%) rotate(360deg); } to { transform: translate(-50%,-50%) rotate(0deg); } }
+  @keyframes numera-sheen { 0% { transform: translateX(-130%) skewX(-18deg); } 55%, 100% { transform: translateX(260%) skewX(-18deg); } }
+  @keyframes numera-drift { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .8; } 85% { opacity: .8; } 100% { transform: translateY(-120%); opacity: 0; } }
+</style>
 
-            <div class="numera-logo">
-                NUM<span>∑</span>RA
-            </div>
+<div style="position:relative;width:100%;height:100%;min-height:200px;overflow:hidden;container-type:size;font-family:'Inter','Segoe UI',sans-serif;color:#e8f1ff;background:radial-gradient(ellipse at 50% 30%, #1b2a6b 0%, #0c1238 48%, #05071c 100%);">
 
-            <p class="art-subtitle">
-                THE ART OF MATHEMATICAL WARFARE
-            </p>
-        `;
+  <!-- perspective grid floor -->
+  <div style="position:absolute;left:-30%;right:-30%;bottom:-8%;height:48%;background-image:linear-gradient(rgba(0,229,255,.28) 1px, transparent 1px),linear-gradient(90deg, rgba(0,229,255,.28) 1px, transparent 1px);background-size:9% 14%;transform:perspective(220px) rotateX(62deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 70%);mask-image:linear-gradient(180deg,transparent 0%,#000 70%);"></div>
+
+  <!-- central geometric rings -->
+  <div style="position:absolute;left:50%;top:40%;width:92cqw;height:92cqw;border:1px solid rgba(0,229,255,.3);border-radius:50%;transform:translate(-50%,-50%);animation:numera-spin 40s linear infinite;">
+    <div style="position:absolute;top:-4px;left:50%;width:8px;height:8px;margin-left:-4px;background:#00e5ff;border-radius:50%;box-shadow:0 0 10px #00e5ff;"></div>
+  </div>
+  <div style="position:absolute;left:50%;top:40%;width:66cqw;height:66cqw;border:1px dashed rgba(255,77,184,.35);transform:translate(-50%,-50%) rotate(45deg);animation:numera-spin-rev 55s linear infinite;"></div>
+  <div style="position:absolute;left:50%;top:40%;width:66cqw;height:66cqw;border:1px solid rgba(0,229,255,.22);transform:translate(-50%,-50%);animation:numera-spin 70s linear infinite;"></div>
+
+  <!-- glow orb -->
+  <div style="position:absolute;left:50%;top:40%;width:60cqw;height:60cqw;transform:translate(-50%,-50%);background:radial-gradient(circle, rgba(0,229,255,.28) 0%, rgba(120,80,255,.14) 45%, transparent 70%);animation:numera-pulse 4s ease-in-out infinite;"></div>
+
+  <!-- ambient glowing symbols -->
+  <div style="position:absolute;left:7%;top:8%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(14px,8cqw,30px);color:rgba(0,229,255,.55);text-shadow:0 0 10px rgba(0,229,255,.8);animation:numera-pulse 3.2s ease-in-out infinite;">∑</div>
+  <div style="position:absolute;right:8%;top:9%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(14px,8cqw,30px);color:rgba(255,77,184,.6);text-shadow:0 0 10px rgba(255,77,184,.8);animation:numera-pulse 4.1s ease-in-out infinite;">π</div>
+  <div style="position:absolute;left:10%;top:52%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(12px,6.5cqw,24px);color:rgba(0,229,255,.4);text-shadow:0 0 8px rgba(0,229,255,.7);animation:numera-pulse 5s ease-in-out infinite;">√</div>
+  <div style="position:absolute;right:9%;top:50%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(12px,6.5cqw,24px);color:rgba(255,200,80,.45);text-shadow:0 0 8px rgba(255,200,80,.7);animation:numera-pulse 3.7s ease-in-out infinite;">∞</div>
+
+  <!-- drifting equation fragments -->
+  <div style="position:absolute;left:4%;bottom:6%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(6px,2.3cqw,10px);color:rgba(0,229,255,.5);white-space:nowrap;animation:numera-drift 7s linear infinite;">7 × 8 − 12 = 44</div>
+  <div style="position:absolute;right:5%;bottom:10%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(6px,2.3cqw,10px);color:rgba(255,77,184,.5);white-space:nowrap;animation:numera-drift 9s linear 2s infinite;">x² + y² = 169</div>
+  <div style="position:absolute;left:36%;bottom:4%;font-family:'JetBrains Mono','Courier New',monospace;font-size:clamp(6px,2.3cqw,10px);color:rgba(255,200,80,.45);white-space:nowrap;animation:numera-drift 8s linear 4s infinite;">∑ n = 55</div>
+
+  <!-- TITLE BLOCK (upper-middle, never overlapped by cards) -->
+  <div style="position:absolute;left:0;right:0;top:24%;text-align:center;z-index:10;">
+    <div style="position:relative;display:inline-block;overflow:hidden;">
+      <div style="font-family:'Orbitron','Rajdhani','Inter',sans-serif;font-weight:900;font-size:clamp(28px,16.5cqw,68px);letter-spacing:.12em;padding-left:.12em;line-height:1;background:linear-gradient(180deg,#ffffff 0%,#9eeeff 45%,#3fa9ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(0,229,255,.75)) drop-shadow(0 0 24px rgba(80,120,255,.6));">NUMERA</div>
+      <div style="position:absolute;top:0;bottom:0;left:0;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:numera-sheen 5s ease-in-out infinite;mix-blend-mode:overlay;"></div>
+    </div>
+    <div style="margin:3% auto 0;width:62%;height:1px;background:linear-gradient(90deg,transparent,#00e5ff,#ff4db8,transparent);box-shadow:0 0 8px rgba(0,229,255,.8);"></div>
+    <div style="margin-top:3%;font-family:'Inter',sans-serif;font-weight:600;font-size:clamp(6px,2.4cqw,10.5px);letter-spacing:.3em;padding-left:.3em;text-transform:uppercase;color:rgba(200,225,255,.85);text-shadow:0 0 8px rgba(0,229,255,.5);">The Art of Mathematical Warfare</div>
+  </div>
+
+  <!-- FLOATING CARDS (confined to bottom band, clear of title and tagline) -->
+  <div style="position:absolute;left:0;right:0;bottom:3%;height:34%;z-index:5;pointer-events:none;">
+
+    <!-- left card (Blue Numeral) -->
+    <div style="position:absolute;left:12%;bottom:6%;width:23%;aspect-ratio:5/7;border-radius:7%;background:linear-gradient(155deg,#13204f,#0a1033);border:1px solid rgba(0,229,255,.7);box-shadow:0 0 14px rgba(0,229,255,.45),0 8px 16px rgba(0,0,0,.6);animation:numera-float-a 6s ease-in-out infinite;overflow:hidden;">
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono','Courier New',monospace;font-weight:800;font-size:clamp(24px,14cqw,48px);color:#00e5ff;text-shadow:0 0 14px rgba(0,229,255,.9);">5</div>
+    </div>
+
+    <!-- center card (Purple Operator) -->
+    <div style="position:absolute;left:50%;bottom:12%;margin-left:-13%;width:26%;aspect-ratio:5/7;border-radius:7%;background:linear-gradient(155deg,#3a1050,#14072e);border:1px solid rgba(255,77,184,.85);box-shadow:0 0 18px rgba(255,77,184,.55),0 10px 20px rgba(0,0,0,.65);animation:numera-float-c 5s ease-in-out infinite;overflow:hidden;">
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono','Courier New',monospace;font-weight:800;font-size:clamp(26px,15cqw,52px);color:#ffb3e1;text-shadow:0 0 14px rgba(255,77,184,1);">×</div>
+      <div style="position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);animation:numera-sheen 4.5s ease-in-out 1s infinite;"></div>
+    </div>
+
+    <!-- right card (Yellow Function) -->
+    <div style="position:absolute;right:12%;bottom:4%;width:23%;aspect-ratio:5/7;border-radius:7%;background:linear-gradient(155deg,#43310a,#1a1204);border:1px solid rgba(255,200,80,.75);box-shadow:0 0 14px rgba(255,200,80,.45),0 8px 16px rgba(0,0,0,.6);animation:numera-float-b 6.8s ease-in-out infinite;overflow:hidden;">
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono','Courier New',monospace;font-weight:800;font-size:clamp(20px,11cqw,38px);color:#ffd166;text-shadow:0 0 14px rgba(255,200,80,.9);">∞</div>
+    </div>
+  </div>
+
+  <!-- HUD corner brackets -->
+  <div style="position:absolute;top:3%;left:3%;width:7%;aspect-ratio:1/1;border-top:2px solid rgba(0,229,255,.7);border-left:2px solid rgba(0,229,255,.7);"></div>
+  <div style="position:absolute;top:3%;right:3%;width:7%;aspect-ratio:1/1;border-top:2px solid rgba(0,229,255,.7);border-right:2px solid rgba(0,229,255,.7);"></div>
+  <div style="position:absolute;bottom:3%;left:3%;width:7%;aspect-ratio:1/1;border-bottom:2px solid rgba(0,229,255,.7);border-left:2px solid rgba(0,229,255,.7);"></div>
+  <div style="position:absolute;bottom:3%;right:3%;width:7%;aspect-ratio:1/1;border-bottom:2px solid rgba(0,229,255,.7);border-right:2px solid rgba(0,229,255,.7);"></div>
+
+  <!-- vignette -->
+  <div style="position:absolute;inset:0;box-shadow:inset 0 0 60px rgba(0,0,0,.75);pointer-events:none;z-index:20;"></div>
+</div>`;
+        }
     }
 
     // =====================================
