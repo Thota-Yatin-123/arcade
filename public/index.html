@@ -506,6 +506,73 @@
     </div>
 
     <!-- =====================================
+         UNSENT RULES MODAL (TABBED)
+    ===================================== -->
+
+    <div class="modal-overlay hidden" id="unsent-rules-modal">
+
+        <div class="modal modal-tabbed">
+
+            <button class="close-modal" id="close-unsent-rules" aria-label="Close">×</button>
+
+            <p class="eyebrow">GAME GUIDE</p>
+            <h2>How to play <span>UNSENT</span></h2>
+
+            <div class="rules-tabs" role="tablist">
+                <button class="rules-tab active" data-unsent-tab="overview" role="tab" aria-selected="true">Overview</button>
+                <button class="rules-tab" data-unsent-tab="tools" role="tab" aria-selected="false">Tools</button>
+                <button class="rules-tab" data-unsent-tab="notes" role="tab" aria-selected="false">Notes</button>
+                <button class="rules-tab" data-unsent-tab="accusation" role="tab" aria-selected="false">Accusation</button>
+            </div>
+
+            <div class="rules-tab-panels">
+
+                <!-- OVERVIEW -->
+                <div class="rules-tab-panel active" data-unsent-panel="overview" role="tabpanel">
+                    <p>UNSENT is a forensic detective thriller played entirely through a simulated desktop operating system.</p>
+                    <p>The police have ruled the death of Dr. Miriam Castellan as a suicide. Her daughter doesn't believe it, and has given you a cloned image of her hard drive.</p>
+                    <h3>Your Goal</h3>
+                    <p>Dig through her files, emails, and photos to uncover the truth. Find the contradictions, identify the killer, and submit the final report.</p>
+                </div>
+
+                <!-- TOOLS -->
+                <div class="rules-tab-panel" data-unsent-panel="tools" role="tabpanel">
+                    <h3>The Desktop</h3>
+                    <p>Click the icons on the desktop to open apps. You can drag windows around, minimize them, and close them.</p>
+                    <ul>
+                        <li><strong>Documents:</strong> Explore folders for text files, legal records, and hidden notes.</li>
+                        <li><strong>Photos:</strong> View images. Always check the <em>Properties</em> (EXIF data) for hidden clues.</li>
+                        <li><strong>Mail:</strong> Read emails. Use the search bar to find older messages hidden in the Archive.</li>
+                        <li><strong>System Logs & Disk Analyzer:</strong> Check timestamps and telemetry. If a file size looks impossibly large, investigate it.</li>
+                    </ul>
+                </div>
+
+                <!-- NOTES -->
+                <div class="rules-tab-panel" data-unsent-panel="notes" role="tabpanel">
+                    <h3>The Sticky Notes</h3>
+                    <p>You cannot rely on the game to remember things for you. You have a strict limit of <strong>5 Sticky Notes</strong> on the desktop.</p>
+                    <ul>
+                        <li>Each note has a strict character limit.</li>
+                        <li>You can drag notes anywhere on the screen.</li>
+                        <li>Be careful: notes physically block icons underneath them.</li>
+                        <li>Use them to write down passwords, timestamps, or contradictions.</li>
+                    </ul>
+                </div>
+
+                <!-- ACCUSATION -->
+                <div class="rules-tab-panel" data-unsent-panel="accusation" role="tabpanel">
+                    <h3>The Case Notebook</h3>
+                    <p>As you open files, the Notebook automatically logs them as Evidence.</p>
+                    <h3>Submitting Your Report</h3>
+                    <p>When you are ready, open the <strong>Submit Report</strong> app. You must select a suspect and check the boxes for the evidence you found.</p>
+                    <p><strong>WARNING:</strong> It is not enough to just guess the right person. You must present the correct combination of <em>Motive</em> and <em>Staging</em> evidence. If your case is weak, the killer walks free.</p>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================
          CHANGELOG MODAL
     ===================================== -->
     <div class="modal-overlay hidden" id="changelog-modal">

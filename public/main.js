@@ -483,7 +483,7 @@
 
             card.querySelector(".rules-button").addEventListener(
                 "click",
-                openRules
+                () => openRules(gameId)
             );
 
             return card;
@@ -679,33 +679,61 @@ window.refreshHubData = function() {
         });
     }
 
-    function openRules() {
-        rulesModal.classList.remove("hidden");
-        resetRulesTabs();
+    const unsentRulesModal = document.getElementById("unsent-rules-modal");
+
+    function openRules(gameId) {
+        if (gameId === "unsent") {
+            unsentRulesModal.classList.remove("hidden");
+        } else {
+            rulesModal.classList.remove("hidden");
+            resetRulesTabs();
+        }
     }
 
     function closeRules() {
         rulesModal.classList.add("hidden");
+        if (unsentRulesModal) unsentRulesModal.classList.add("hidden");
     }
 
-    document.getElementById("close-modal").addEventListener(
-        "click",
-        closeRules
-    );
+    document.getElementById("close-modal").addEventListener("click", closeRules);
+    if (document.getElementById("close-unsent-rules")) {
+        document.getElementById("close-unsent-rules").addEventListener("click", closeRules);
+    }
 
     rulesModal.addEventListener("click", event => {
-        if (event.target === rulesModal) {
-            closeRules();
+        if (event.target === rulesModal) closeRules();
+    });
+    if (unsentRulesModal) {
+        unsentRulesModal.addEventListener("click", event => {
+            if (event.target === unsentRulesModal) closeRules();
+        });
+    }
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            if (!rulesModal.classList.contains("hidden")) closeRules();
+            if (unsentRulesModal && !unsentRulesModal.classList.contains("hidden")) closeRules();
         }
     });
 
-    document.addEventListener("keydown", event => {
-        if (
-            event.key === "Escape" &&
-            !rulesModal.classList.contains("hidden")
-        ) {
-            closeRules();
-        }
+    // UNSENT specific tab logic
+    const unsentTabs = document.querySelectorAll("[data-unsent-tab]");
+    const unsentPanels = document.querySelectorAll("[data-unsent-panel]");
+
+    unsentTabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const target = tab.dataset.unsentTab;
+
+            unsentTabs.forEach(t => {
+                const isActive = t === tab;
+                t.classList.toggle("active", isActive);
+                t.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            unsentPanels.forEach(p => {
+                p.classList.toggle("active", p.dataset.unsentPanel === target);
+            });
+        });
     });
 
 
