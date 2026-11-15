@@ -14,14 +14,14 @@
             category: "STRATEGY · CARD GAME",
             href: "Numera/numera.html"
         },
-        axiom: {
-            name: "AXIOM",
-            description: "Alpha build · Broken rules",
-            longDescription: "Rewrite the rules to escape the broken build.",
-            symbol: "Δ",
-            category: "GLITCH · PLATFORMER",
-            href: "Axiom/axiom.html"
-        }
+        unsent: {
+        name: "UNSENT",
+        description: "Mystery · Detective",
+        longDescription: "Search a cloned hard drive to solve a suspicious death.",
+        symbol: "⌕",
+        category: "MYSTERY · FORENSIC",
+        href: "Unsent/unsent.html"
+    }
     };
 
 
@@ -29,17 +29,64 @@
     // DYNAMIC GAME ART
     // =====================================
     function getGameArtHTML(gameId) {
-        if (gameId === "axiom") {
+        if (gameId === "unsent") {
             return `
-                <div class="axiom-grid"></div>
-                <div class="axiom-logo">
-                    <span class="axiom-prompt">&gt;</span>AXIOM<span class="axiom-cursor">_</span>
+                <div style="position: absolute; inset: 0; background: #09090b; display: flex; justify-content: center; align-items: center; overflow: hidden;">
+                    
+                    <!-- Ambient Background Glow -->
+                    <div style="position: absolute; width: 200%; height: 200%; background: radial-gradient(circle at center, rgba(59,130,246,0.1) 0%, transparent 60%); pointer-events: none;"></div>
+
+                    <!-- Sleek Dark Monitor Bezel -->
+                    <div style="position: relative; width: 80%; height: 75%; background: #18181b; border: 1px solid #27272a; border-radius: 8px; box-shadow: 0 20px 40px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.05); display: flex; justify-content: center; align-items: center; padding: 8px; transform: scale(0.95);">
+                        
+                        <!-- Monitor Stand (fake, just to give it weight) -->
+                        <div style="position: absolute; bottom: -20px; width: 60px; height: 20px; background: #18181b; border: 1px solid #27272a; border-bottom: none; border-radius: 0 0 8px 8px; box-shadow: inset 0 -2px 5px rgba(0,0,0,0.5);"></div>
+                        <div style="position: absolute; bottom: -30px; width: 120px; height: 10px; background: #18181b; border: 1px solid #27272a; border-radius: 4px;"></div>
+
+                        <!-- The Screen -->
+                        <div style="position: relative; width: 100%; height: 100%; background: #000000; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; padding: 20px;">
+                            
+                            <!-- Screen Scanlines -->
+                            <div style="position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.3), rgba(0,0,0,0.3) 1px, transparent 1px, transparent 3px); pointer-events: none; z-index: 2;"></div>
+                            
+                            <!-- Screen Glow -->
+                            <div style="position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(59,130,246,0.15) 0%, transparent 80%); pointer-events: none; z-index: 3;"></div>
+
+                            <!-- Terminal Header -->
+                            <div style="z-index: 4; font-family: monospace; color: #3b82f6; font-size: 9px; opacity: 0.7; display: flex; justify-content: space-between; margin-bottom: 20px;">
+                                <span>SYS.OVERRIDE // ACTIVE</span>
+                                <span>OCT 24, 2026</span>
+                            </div>
+                            
+                            <!-- Main Title -->
+                            <div style="z-index: 4; font-family: 'Courier New', monospace; color: #ffffff; font-size: 28px; font-weight: 900; letter-spacing: 4px; margin: auto; text-shadow: 0 0 15px rgba(59,130,246,0.6);">
+                                UNSENT
+                            </div>
+                            
+                            <!-- Subtitle / Status -->
+                            <div style="z-index: 4; font-family: monospace; color: #ef4444; font-size: 10px; letter-spacing: 1px; text-align: center; margin-top: 5px; margin-bottom: auto; opacity: 0.8;">
+                                [ UNAUTHORIZED ACCESS DETECTED ]
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Realistic Yellow Sticky Note -->
+                    <!-- Placed on the top right, overlapping the bezel -->
+                    <div style="position: absolute; top: 10%; right: 8%; width: 95px; height: 95px; background: #fef08a; padding: 10px; transform: rotate(4deg); box-shadow: 2px 4px 10px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.05); z-index: 10; display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 1px;">
+                        
+                        <!-- Tape piece -->
+                        <div style="position: absolute; top: -8px; left: 50%; transform: translateX(-50%) rotate(-2deg); width: 40px; height: 16px; background: rgba(255,255,255,0.4); box-shadow: 0 1px 2px rgba(0,0,0,0.1);"></div>
+
+                        <div style="font-family: 'Courier New', monospace; color: #422006; font-size: 10px; font-weight: bold; letter-spacing: 0.5px; text-align: center; line-height: 1.2;">
+                            EVIDENCE<br>
+                            <span style="font-size: 8px; opacity: 0.7;">CLASSIFIED</span>
+                        </div>
+                        
+                        <!-- A little red circle stamp -->
+                        <div style="position: absolute; bottom: 8px; right: 8px; width: 18px; height: 18px; border: 2px solid #ef4444; border-radius: 50%; transform: rotate(-15deg); opacity: 0.6;"></div>
+                    </div>
+
                 </div>
-                <p class="axiom-subtitle">
-                    BREAK THE RULES
-                </p>
-                <div class="axiom-polygon poly-1"></div>
-                <div class="axiom-polygon poly-2"></div>
             `;
         }
         
@@ -182,6 +229,7 @@
                 aria-pressed="${fav}"
                 aria-label="${favouriteLabel(gameId)}"
                 title="${favouriteLabel(gameId)}"
+                style="z-index: 100; position: absolute; top: 12px; right: 12px;"
             ><i data-lucide="heart"></i></button>
         `;
     }
@@ -339,9 +387,9 @@
             }
 
             card.innerHTML = `
-                <div class="game-art" data-game="${gameId}">
-                    ${favouriteButtonHTML(gameId)}
+                <div class="game-art" data-game="${gameId}" style="position: relative;">
                     ${getGameArtHTML(gameId)}
+                    ${favouriteButtonHTML(gameId)}
                 </div>
 
                 <div class="game-info">
@@ -428,9 +476,9 @@ window.refreshHubData = function() {
         card.setAttribute("aria-label", `Play ${game.name}`);
 
         card.innerHTML = `
-            <div class="recent-art" data-game="${gameId}">
-                ${favouriteButtonHTML(gameId)}
+            <div class="recent-art" data-game="${gameId}" style="position: relative;">
                 ${getGameArtHTML(gameId)}
+                ${favouriteButtonHTML(gameId)}
             </div>
 
             <div class="recent-details">

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UNSENT - Forensic Environment</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="unsent.css">
+</head>
+<body>
+
+    <div id="desktop">
+        <!-- Atmosphere layers -->
+        <div class="desktop-bg"></div>
+        <div class="desktop-watermark">UNSENT</div>
+        <div class="desktop-hud">
+            <div>FORENSIC WORKSTATION 04</div>
+            <div>IMAGE&nbsp;&nbsp;CASTELLAN_M.dd &nbsp;//&nbsp; CASE OC-22-1187</div>
+            <div>SOURCE&nbsp;&nbsp;CLIENT-SUPPLIED CLONE &nbsp;//&nbsp; WRITE-BLOCK ENGAGED</div>
+        </div>
+
+        <!-- Left Column Icons -->
+        <div class="icon-column left-column">
+            <div class="desktop-icon" tabindex="0" style="--i:0" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('files', 'Documents', 'icon-doc')">
+                <div class="icon-tile tile-folder"><div class="icon-img icon-folder"></div></div>
+                <div class="icon-label">Documents</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:1" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('photos', 'Photos', 'icon-photo')">
+                <div class="icon-tile tile-photo"><div class="icon-img icon-photo"></div></div>
+                <div class="icon-label">Photos</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:2" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('mail', 'Mail Client', 'icon-mail')">
+                <div class="icon-tile tile-mail"><div class="icon-img icon-mail"></div></div>
+                <div class="icon-label">Mail</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:3" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('caseline', 'CaseLine', 'icon-chat')">
+                <div class="icon-tile tile-chat"><div class="icon-img icon-chat"></div></div>
+                <div class="icon-label">CaseLine</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:4" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('calendar', 'Calendar', 'icon-doc')">
+                <div class="icon-tile tile-folder" style="--ic1: #ffedd5; --ic2: #f97316;"><div class="icon-img icon-doc" style="--glyph: url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'currentColor\'><path d=\'M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z\'/></svg>');"></div></div>
+                <div class="icon-label">Calendar</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:5" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('trash', 'Recycle Bin', 'icon-trash')">
+                <div class="icon-tile tile-trash"><div class="icon-img icon-trash"></div></div>
+                <div class="icon-label">Recycle Bin</div>
+            </div>
+        </div>
+
+        <!-- Right Column Icons -->
+        <div class="icon-column right-column">
+            <div class="desktop-icon" tabindex="0" style="--i:6" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('analyzer', 'Disk Analyzer', 'icon-tool')">
+                <div class="icon-tile tile-tool"><div class="icon-img icon-tool"></div></div>
+                <div class="icon-label">Disk Analyzer</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:7" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('logs', 'System Logs', 'icon-tool')">
+                <div class="icon-tile tile-tool"><div class="icon-img icon-tool" style="--glyph: url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'black\' stroke-width=\'2.4\' stroke-linecap=\'round\'><path d=\'M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4\'/><path d=\'M14 2v4a2 2 0 0 0 2 2h4\'/><path d=\'M3 15h6\'/><path d=\'M3 18h6\'/></svg>');"></div></div>
+                <div class="icon-label">System Logs</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:8" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('casefile', 'Case Notebook', 'icon-doc')">
+                <div class="icon-tile tile-notebook"><div class="icon-img icon-doc"></div></div>
+                <div class="icon-label">Case Notebook</div>
+            </div>
+            <div class="desktop-icon" id="icon-newnote" tabindex="0" style="--i:9" onkeydown="if(event.key==='Enter')this.click()" onclick="spawnStickyNote()">
+                <div class="icon-tile tile-note"><div class="icon-img icon-note"></div></div>
+                <div class="icon-label">New Note</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:10" onkeydown="if(event.key==='Enter')this.click()" onclick="openSubmissionForm()">
+                <div class="icon-tile tile-report"><div class="icon-img icon-doc"></div></div>
+                <div class="icon-label">Submit Report</div>
+            </div>
+            <div class="desktop-icon" tabindex="0" style="--i:11" onkeydown="if(event.key==='Enter')this.click()" onclick="exitToHub()">
+                <div class="icon-tile tile-disconnect"><div class="icon-img icon-power"></div></div>
+                <div class="icon-label">Disconnect</div>
+            </div>
+        </div>
+
+        <!-- Window Container -->
+        <div id="window-container"></div>
+
+        <!-- Sticky Note Container -->
+        <div id="sticky-notes-container"></div>
+    </div>
+
+    <!-- Taskbar -->
+    <div id="taskbar">
+        <div class="taskbar-start">
+            <span class="start-mark"></span>
+            <span class="start-text">UNSENT<em>OS</em></span>
+        </div>
+        <div class="taskbar-divider"></div>
+        <div id="taskbar-apps"></div>
+        <div class="taskbar-tray">
+            <span class="tray-chip" title="Evidence image is mounted read-only"><i class="tray-lock icon-lock"></i>WRITE-BLOCK</span>
+            <span class="tray-rec" title="Imaging verified"><i></i>VERIFIED</span>
+        </div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-clock" id="os-clock">
+            <span class="clock-time">09:41 AM</span>
+            <span class="clock-date">Oct 24, 2026</span>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <!-- CRT / forensic monitor overlay -->
+    <div id="crt-overlay" aria-hidden="true">
+        <div class="crt-scanlines"></div>
+        <div class="crt-roll"></div>
+        <div class="crt-noise"></div>
+        <div class="crt-vignette"></div>
+    </div>
+
+    <script src="unsent.js"></script>
+</body>
+</html>
