@@ -107,7 +107,7 @@ function loadGame() {
                         <span>NOTE ${stickyCount}</span>
                         <span class="sticky-close" title="Discard note" onclick="closeSticky('${note.id}')">×</span>
                     </div>
-                    <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="140" oninput="saveGame()"></textarea>
+                    <textarea placeholder="Type your notes here..." spellcheck="false" maxlength="120" oninput="saveGame()"></textarea>
                 `;
                 note.querySelector('textarea').value = noteData.text;
                 document.getElementById('sticky-notes-container').appendChild(note);
