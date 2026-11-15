@@ -644,8 +644,10 @@ window.refreshHubData = function() {
     // =====================================
 
     function resetRulesTabs() {
-        const tabs = document.querySelectorAll(".rules-tab");
-        const panels = document.querySelectorAll(".rules-tab-panel");
+        const modal = document.getElementById("rules-modal");
+        if (!modal) return;
+        const tabs = modal.querySelectorAll(".rules-tab");
+        const panels = modal.querySelectorAll(".rules-tab-panel");
 
         tabs.forEach((tab, i) => {
             const isActive = i === 0;
@@ -659,8 +661,10 @@ window.refreshHubData = function() {
     }
 
     function initRulesTabs() {
-        const tabs = document.querySelectorAll(".rules-tab");
-        const panels = document.querySelectorAll(".rules-tab-panel");
+        const modal = document.getElementById("rules-modal");
+        if (!modal) return;
+        const tabs = modal.querySelectorAll(".rules-tab");
+        const panels = modal.querySelectorAll(".rules-tab-panel");
 
         tabs.forEach(tab => {
             tab.addEventListener("click", () => {
@@ -717,24 +721,27 @@ window.refreshHubData = function() {
     });
 
     // UNSENT specific tab logic
-    const unsentTabs = document.querySelectorAll("[data-unsent-tab]");
-    const unsentPanels = document.querySelectorAll("[data-unsent-panel]");
+    const unsentModal = document.getElementById("unsent-rules-modal");
+    if (unsentModal) {
+        const unsentTabs = unsentModal.querySelectorAll("[data-unsent-tab]");
+        const unsentPanels = unsentModal.querySelectorAll("[data-unsent-panel]");
 
-    unsentTabs.forEach(tab => {
-        tab.addEventListener("click", () => {
-            const target = tab.dataset.unsentTab;
+        unsentTabs.forEach(tab => {
+            tab.addEventListener("click", () => {
+                const target = tab.dataset.unsentTab;
 
-            unsentTabs.forEach(t => {
-                const isActive = t === tab;
-                t.classList.toggle("active", isActive);
-                t.setAttribute("aria-selected", isActive ? "true" : "false");
-            });
+                unsentTabs.forEach(t => {
+                    const isActive = t === tab;
+                    t.classList.toggle("active", isActive);
+                    t.setAttribute("aria-selected", isActive ? "true" : "false");
+                });
 
-            unsentPanels.forEach(p => {
-                p.classList.toggle("active", p.dataset.unsentPanel === target);
+                unsentPanels.forEach(p => {
+                    p.classList.toggle("active", p.dataset.unsentPanel === target);
+                });
             });
         });
-    });
+    }
 
 
     // =====================================
