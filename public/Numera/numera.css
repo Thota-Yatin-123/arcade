@@ -1204,7 +1204,7 @@ button {
 }
 
 .room-code-display strong {
-    color: var(--cyan-bright);
+    color: var(--text-main) !important;
     font-size: clamp(19px, 4vw, 27px);
     letter-spacing: 4px;
     font-family: monospace;
@@ -1308,7 +1308,7 @@ button {
     border-radius: 7px;
     outline: none;
     background: var(--cyan-input-bg);
-    color: var(--text-hover);
+    color: var(--text-main) !important;
     font-family: monospace;
     font-size: 15px;
     letter-spacing: 2px;
@@ -1320,7 +1320,7 @@ button {
 }
 
 .join-room-controls input::placeholder {
-    color: var(--text-placeholder);
+    color: var(--text-placeholder) !important;
     letter-spacing: 1px;
 }
 
@@ -4033,6 +4033,34 @@ html.light-theme .mp-option {
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 0.2em;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+}
+
+.mp-panel .room-section-label::before {
+    content: "$ ";
+    color: var(--terminal-green);
+}
+
+/* Ensure the terminal text remains readable across themes */
+.mp-panel .room-code-display {
+    background: var(--cyan-code-bg);
+    border-color: var(--cyan-border);
+}
+
+.mp-panel .join-room-controls input {
+    background: var(--cyan-input-bg);
+    border-color: var(--cyan-input-border);
+}
+
+.mp-panel .room-helper-text {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mp-panel::after { display: none; }
 }
 
 .mp-panel .room-section-label::before {
