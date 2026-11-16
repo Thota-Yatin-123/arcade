@@ -302,9 +302,10 @@ function showToast(message) {
             z-index: 30000;
             padding: 10px 18px;
             border-radius: 10px;
-            background: #14161f;
-            color: #f1f3fa;
-            border: 1px solid #ffffff33;
+            background: #09090b;
+            color: #fafafa;
+            border: 1px solid #3b82f6;
+            box-shadow: 0 0 18px #3b82f655;
             font: 600 0.85rem/1.3 system-ui, sans-serif;
             letter-spacing: 0.04em;
             pointer-events: none;
@@ -1260,7 +1261,7 @@ function applyModeLabels(mode) {
                 : `SINGLEPLAYER · ${name}`;
 
             // Subtly tint the label based on difficulty
-            const colors = { 1: "#7bd4a1", 2: "#e8cb6c", 3: "#e57a8a" };
+            const colors = { 1: "#4ade80", 2: "#facc15", 3: "#f87171" };
             label.style.color = colors[currentAIDifficulty] || "";
         }
     }
@@ -1369,7 +1370,7 @@ const FLOAT_COLORS = {
     damage: "#ff6b81",
     heal: "#6be3a1",
     block: "#f5c76b",
-    info: "#8fd0ff"
+    info: "#60a5fa"
 };
 
 function seatBar(seat) {
@@ -2665,7 +2666,7 @@ function showEndScreen(state) {
             spread: 80,
             origin: { y: 0.6 },
             zIndex: 99999,
-            colors: ['#a786ff', '#b89aff', '#ffffff', '#5ac47a']
+            colors: ['#3b82f6', '#60a5fa', '#ffffff', '#5ac47a']
         });
     }
 
@@ -3274,8 +3275,8 @@ if (numeraThemeToggle) {
     // Set initial icon & style
     const updateThemeButton = (isLight) => {
         numeraThemeToggle.innerHTML = isLight ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
-        numeraThemeToggle.style.background = isLight ? "#ffffff" : "rgba(0,0,0,0.5)";
-        numeraThemeToggle.style.borderColor = isLight ? "#cbd5e1" : "#ffffff33";
+        numeraThemeToggle.style.background = isLight ? "#ffffff" : "#09090b";
+        numeraThemeToggle.style.borderColor = isLight ? "#cbd5e1" : "#27272a";
         numeraThemeToggle.style.color = isLight ? "#0f172a" : "white";
         if (window.lucide) window.lucide.createIcons();
     };

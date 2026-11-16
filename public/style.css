@@ -1,90 +1,91 @@
 /* =====================================
    THEME VARIABLES
-   Dark theme is the default (:root).
-   The light theme below redefines the same variables.
-   Variables that are identical in both themes
-   (status colours, overlay) live only in :root.
+   One universal accent (--accent) drives every blue in the hub,
+   in both themes. Everything else is neutral: true-black surfaces
+   in dark mode, slate in light mode. Derived tokens (tints, glows)
+   are computed from --accent, so changing it recolours the whole UI.
+   Aliases at the bottom of each group avoid duplicate values.
 ===================================== */
 
 :root {
+    color-scheme: dark;
 
-    /* ---------- Backgrounds ---------- */
-    --bg-main: #10121a;
-    --bg-body-mid: #1a1625;          /* middle stop of the animated body gradient */
-    --bg-sidebar: #151824;
-    --bg-card: #191c29;
-    --bg-modal: #1b1e2c;             /* modals, dropdowns, select options */
-    --bg-input: #141622;             /* inputs, admin cards, rules tabs */
-    --bg-panel: #141622;             /* changelog entries, admin icon buttons */
-    --bg-badge: #10121a;             /* version badge */
-    --bg-badge-hover: #151824;
-    --bg-reply: #1b1e2c;             /* admin reply box */
-    --bg-pill: #242438;              /* profile pill */
-    --bg-toggle: #191b2b;            /* theme toggle */
-    --bg-show-more: #211e32;
-    --bg-hover: #29263b;
-    --bg-nav-hover: #24283a;
-    --bg-hover-accent: #29263b;      /* "?" rules button hover */
-    --overlay-bg: #000000bb;
-    --body-animation: gradientBG 15s ease infinite;
+    /* ---------- Accent (single source of truth) ---------- */
+    --accent: #3b82f6;
+    --accent-hover: #60a5fa;                                        /* button hover */
+    --accent-text: var(--accent);                                   /* accent used as text / icons */
+    --accent-subtle: color-mix(in srgb, var(--accent) 14%, transparent);  /* active nav / tab / tag fill */
+    --accent-glow: color-mix(in srgb, var(--accent) 35%, transparent);    /* glows, focus ring, shadows */
+
+    /* ---------- Surfaces (true black / OLED) ---------- */
+    --bg-main: #000000;
+    --bg-sidebar: #09090b;
+    --bg-card: #0e0e10;
+    --bg-modal: #111113;
+    --bg-input: #09090b;
+    --bg-hover: #18181b;
+    --bg-reply: #18181b;
+    --overlay-bg: rgba(0, 0, 0, 0.75);
+
+    /* surface aliases */
+    --bg-panel: var(--bg-card);
+    --bg-badge: var(--bg-sidebar);
+    --bg-badge-hover: var(--bg-hover);
+    --bg-pill: var(--bg-card);
+    --bg-toggle: var(--bg-card);
+    --bg-show-more: var(--bg-card);
+    --bg-nav-hover: var(--bg-hover);
+    --bg-hover-accent: var(--accent-subtle);                        /* "?" rules button hover */
 
     /* ---------- Text ---------- */
-    --text-main: #f3f1fa;
-    --text-strong: #d0c9e8;          /* bold text / small headings inside panels */
-    --text-body: #a2a1b1;            /* paragraphs, list items */
-    --text-secondary: #9299ad;       /* nav items, tabs, settings button */
-    --text-muted: #9299ad;           /* descriptions, emails, helper text */
-    --text-faint: #777e95;           /* tiny labels, dates */
-    --text-subtle: #858ca1;          /* empty states */
-    --text-dim: #545b70;             /* version text, idle ping */
-    --text-placeholder: #626b7d;
+    --text-main: #fafafa;
+    --text-strong: #e4e4e7;
+    --text-body: #a1a1aa;
+    --text-muted: #a1a1aa;
+    --text-faint: #8b8b94;
+    --text-dim: #52525b;
+    --text-placeholder: #71717a;
     --text-hover: #ffffff;
-    --hover-accent-text: #ffffff;    /* "?" button / theme toggle hover text */
-    --close-color: #aaa3bc;
-    --toggle-text: #a99bc7;
-    --btn-secondary-text: #b9b0ce;
-    --tab-text: #858ba0;
-    --ping-value: #c8cbd6;
+    --hover-accent-text: #ffffff;
+    --btn-secondary-text: #d4d4d8;
+    --ping-value: #d4d4d8;
+
+    /* text aliases */
+    --text-secondary: var(--text-body);
+    --text-subtle: var(--text-faint);
+    --close-color: var(--text-body);
+    --toggle-text: var(--text-body);
+    --tab-text: var(--text-body);
 
     /* ---------- Borders ---------- */
-    --border-color: #343449;
-    --border-faint: #292d3d;         /* sidebar, version badge, inner entries */
-    --border-strong: #343449;        /* inputs, dashed empty state */
-    --border-pill: #39334f;          /* profile pill, theme toggle */
-    --border-button: #414056;        /* "?" rules button */
-    --card-border: #303348;
-    --modal-border: #45405e;
-    --modal-spine: #141622;          /* left edge of the rules "book" */
-    --avatar-border: #a786ff;
-    --fav-border: #ffffff1f;
+    --border-color: #27272a;
+    --border-strong: #3f3f46;
+    --border-faint: #1f1f23;
+    --modal-spine: #18181b;                                         /* left edge of the rules "book" */
+    --fav-border: rgba(255, 255, 255, 0.12);
 
-    /* ---------- Accent (purple in dark, blue in light) ---------- */
-    --accent-primary: #9470e5;       /* buttons */
-    --accent-hover: #ad8bff;         /* button hover */
-    --accent-highlight: #a786ff;     /* logo span, focus borders, icons */
-    --accent-text: #c4aaff;          /* active nav, profile, tags */
-    --accent-text-soft: #b69aff;     /* modal title span, emphasis, focus outlines */
-    --accent-bg: #30264b;            /* active tab / nav / tag background */
-    --accent-border: #9c79e8;        /* card hover border */
-    --accent-border-soft: #a99ff8;   /* active tab / "?" hover border */
-    --accent-shadow: #9470e555;      /* play button glow */
+    /* border aliases */
+    --card-border: var(--border-color);
+    --modal-border: var(--border-color);
+    --border-pill: var(--border-color);
+    --border-button: var(--border-strong);
 
     /* ---------- Shadows & glows ---------- */
     --card-shadow: none;
-    --card-shadow-hover: 0 15px 40px #00000055;
-    --recent-shadow-hover: 0 12px 30px #00000055;
-    --modal-shadow: none;
-    --book-shadow: -5px 10px 30px rgba(0, 0, 0, 0.6);
-    --dropdown-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-    --focus-shadow: 0 0 10px rgba(167, 134, 255, 0.2);
-    --avatar-shadow: 0 0 10px rgba(167, 134, 255, 0.2);
-    --tab-active-shadow: 4px 0 15px rgba(167, 134, 255, 0.15);
-    --logo-glow: 0 0 25px #b58cff88;
-    --splash-glow: #a786ff66;
+    --card-shadow-hover: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 24px var(--accent-glow);
+    --recent-shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.7), 0 0 20px var(--accent-glow);
+    --modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    --book-shadow: -5px 10px 30px rgba(0, 0, 0, 0.8);
+    --dropdown-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    --focus-shadow: 0 0 0 3px var(--accent-glow);
+    --avatar-shadow: none;
+    --tab-active-shadow: 4px 0 15px var(--accent-glow);
+    --logo-glow: 0 0 25px var(--accent-glow);
+    --splash-glow: var(--accent-glow);
 
     /* ---------- Dropdown / logout ---------- */
-    --dropdown-hover: rgba(255, 255, 255, 0.08);
-    --dropdown-hover-accent: rgba(167, 134, 255, 0.15);
+    --dropdown-hover: var(--bg-hover);
+    --dropdown-hover-accent: var(--accent-subtle);
     --logout-text: #ff6b81;
     --logout-hover-bg: rgba(255, 71, 87, 0.15);
     --logout-hover-text: #ff4757;
@@ -96,125 +97,101 @@
     --admin-active-border: #ff4757;
 
     /* ---------- Changelog game tag ---------- */
-    --tag-game-bg: #263f50;
+    --tag-game-bg: #12303a;
     --tag-game-text: #75c5df;
 
-    /* ---------- Game banner art ---------- */
-    --art-grad-center: #493078;
-    --art-grad-mid: #242039;
-    --art-grad-edge: #171925;
-    --art-grid: #ffffff08;
-    --art-symbol: #ffffff18;
-    --art-symbol-hover: #ffffff35;
-    --art-subtitle: #c7b9e8;
+    /* ---------- Game card backdrop (sits behind the game art) ---------- */
+    --art-grad-center: #18181b;
+    --art-grad-mid: #0e0e10;
+    --art-grad-edge: #000000;
+    --art-grid: rgba(255, 255, 255, 0.03);
+    --art-symbol: rgba(255, 255, 255, 0.09);
+    --art-symbol-hover: rgba(255, 255, 255, 0.2);
+    --art-subtitle: #a1a1aa;
 
     /* ---------- Favourite button ---------- */
-    --fav-bg: rgba(16, 18, 26, 0.6);
-    --fav-bg-hover: rgba(16, 18, 26, 0.85);
-    --fav-color: #d6cdea;
+    --fav-bg: rgba(0, 0, 0, 0.6);
+    --fav-bg-hover: rgba(0, 0, 0, 0.85);
+    --fav-color: #d4d4d8;
     --fav-heart: #ff6b81;
-    --fav-heart-border-hover: #ff6b8188;
-    --fav-heart-border-active: #ff6b8166;
+    --fav-heart-border-hover: rgba(255, 107, 129, 0.53);
+    --fav-heart-border-active: rgba(255, 107, 129, 0.4);
 
     /* ---------- Scrollbars ---------- */
-    --scrollbar-thumb: #3a2d5e;
-    --scrollbar-thumb-hover: #a786ff;
+    --scrollbar-thumb: #27272a;
+    --scrollbar-thumb-hover: var(--accent);
 
     /* ---------- Status colours (same in both themes) ---------- */
     --success: #5ac47a;
-    --success-bg: rgba(90, 196, 122, 0.15);
+    --success-bg: color-mix(in srgb, var(--success) 15%, transparent);
     --danger: #ff4757;
-    --danger-bg: rgba(255, 71, 87, 0.15);
+    --danger-bg: color-mix(in srgb, var(--danger) 15%, transparent);
     --danger-soft: #ff6b81;
     --warning: #f5c76b;
-    --warning-bg: rgba(245, 199, 107, 0.15);
+    --warning-bg: color-mix(in srgb, var(--warning) 15%, transparent);
     --info: #75c5df;
-    --info-bg: rgba(117, 197, 223, 0.15);
+    --info-bg: color-mix(in srgb, var(--info) 15%, transparent);
 }
 
 
 /* =====================================
-   LIGHT THEME (Blue / Slate palette)
+   LIGHT THEME
+   Same --accent. Only neutrals, shadows and the few
+   contrast-sensitive accent tokens are redefined.
 ===================================== */
 
 html.light-theme {
+    color-scheme: light;
 
-    /* ---------- Backgrounds ---------- */
+    /* ---------- Accent (same blue; darker shade only where text needs contrast) ---------- */
+    --accent-hover: #2563eb;
+    --accent-text: #2563eb;
+    --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+
+    /* ---------- Surfaces ---------- */
     --bg-main: #f8fafc;
-    --bg-body-mid: #f8fafc;
     --bg-sidebar: #ffffff;
     --bg-card: #ffffff;
     --bg-modal: #ffffff;
     --bg-input: #f8fafc;
-    --bg-panel: #ffffff;
-    --bg-badge: #ffffff;
-    --bg-badge-hover: #f8fafc;
-    --bg-reply: #f1f5f9;
-    --bg-pill: #ffffff;
-    --bg-toggle: #ffffff;
-    --bg-show-more: #ffffff;
     --bg-hover: #f1f5f9;
-    --bg-nav-hover: #f1f5f9;
-    --bg-hover-accent: #e0f2fe;
-    --body-animation: none;
+    --bg-reply: #f1f5f9;
+    --overlay-bg: rgba(15, 23, 42, 0.45);
 
     /* ---------- Text ---------- */
     --text-main: #0f172a;
     --text-strong: #0f172a;
     --text-body: #475569;
-    --text-secondary: #475569;
     --text-muted: #64748b;
     --text-faint: #64748b;
-    --text-subtle: #94a3b8;
     --text-dim: #94a3b8;
     --text-placeholder: #94a3b8;
     --text-hover: #0f172a;
-    --hover-accent-text: #2563eb;
-    --close-color: #94a3b8;
-    --toggle-text: #475569;
+    --hover-accent-text: var(--accent-text);
     --btn-secondary-text: #64748b;
-    --tab-text: #475569;
     --ping-value: #475569;
+    --text-subtle: #94a3b8;
+    --close-color: #94a3b8;
 
     /* ---------- Borders ---------- */
     --border-color: #e2e8f0;
-    --border-faint: #e2e8f0;
     --border-strong: #cbd5e1;
-    --border-pill: #cbd5e1;
-    --border-button: #cbd5e1;
-    --card-border: #e2e8f0;
-    --modal-border: #e2e8f0;
+    --border-faint: #e2e8f0;
     --modal-spine: #cbd5e1;
-    --avatar-border: #cbd5e1;
     --fav-border: #e2e8f0;
-
-    /* ---------- Accent (Blue) ---------- */
-    --accent-primary: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-highlight: #3b82f6;
-    --accent-text: #2563eb;
-    --accent-text-soft: #2563eb;
-    --accent-bg: #e0f2fe;
-    --accent-border: #3b82f6;
-    --accent-border-soft: #3b82f6;
-    --accent-shadow: rgba(59, 130, 246, 0.4);
 
     /* ---------- Shadows & glows ---------- */
     --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    --card-shadow-hover: 0 10px 20px -5px rgba(59, 130, 246, 0.2);
-    --recent-shadow-hover: 0 10px 20px -5px rgba(59, 130, 246, 0.2);
+    --card-shadow-hover: 0 10px 20px -5px var(--accent-glow);
+    --recent-shadow-hover: 0 10px 20px -5px var(--accent-glow);
     --modal-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
     --book-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
     --dropdown-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-    --focus-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
-    --avatar-shadow: none;
-    --tab-active-shadow: 4px 0 15px rgba(59, 130, 246, 0.15);
+    --tab-active-shadow: 4px 0 15px color-mix(in srgb, var(--accent) 15%, transparent);
     --logo-glow: none;
-    --splash-glow: rgba(59, 130, 246, 0.4);
 
     /* ---------- Dropdown / logout ---------- */
-    --dropdown-hover: #f1f5f9;
-    --dropdown-hover-accent: #f1f5f9;
     --logout-text: #ef4444;
     --logout-hover-bg: #fee2e2;
     --logout-hover-text: #dc2626;
@@ -229,13 +206,13 @@ html.light-theme {
     --tag-game-bg: #ccfbf1;
     --tag-game-text: #0d9488;
 
-    /* ---------- Game banner art (light blue gradient) ---------- */
+    /* ---------- Game card backdrop ---------- */
     --art-grad-center: #e0f2fe;
     --art-grad-mid: #f0f9ff;
     --art-grad-edge: #ffffff;
     --art-grid: rgba(15, 23, 42, 0.05);
-    --art-symbol: rgba(37, 99, 235, 0.1);
-    --art-symbol-hover: rgba(37, 99, 235, 0.3);
+    --art-symbol: color-mix(in srgb, var(--accent) 12%, transparent);
+    --art-symbol-hover: color-mix(in srgb, var(--accent) 30%, transparent);
     --art-subtitle: #64748b;
 
     /* ---------- Favourite button ---------- */
@@ -249,6 +226,7 @@ html.light-theme {
 }
 
 
+
 /* =====================================
    GLOBAL STYLING
 ===================================== */
@@ -260,9 +238,7 @@ html.light-theme {
 }
 
 body {
-    background: linear-gradient(135deg, var(--bg-main), var(--bg-body-mid), var(--bg-main));
-    background-size: 400% 400%;
-    animation: var(--body-animation);
+    background: var(--bg-main);
     color: var(--text-main);
     font-family: Arial, sans-serif;
     min-height: 100vh;
@@ -310,7 +286,7 @@ button {
 }
 
 .logo span {
-    color: var(--accent-highlight);
+    color: var(--accent);
 }
 
 .menu-label {
@@ -362,7 +338,7 @@ button {
 }
 
 .nav-item.active {
-    background: var(--accent-bg);
+    background: var(--accent-subtle);
     color: var(--accent-text);
 }
 
@@ -484,12 +460,12 @@ button {
 .recent-card:hover {
     z-index: 2;
     transform: translateY(-5px);
-    border-color: var(--accent-border);
+    border-color: var(--accent);
     box-shadow: var(--recent-shadow-hover);
 }
 
 .recent-card:focus-visible {
-    outline: 2px solid var(--accent-text-soft);
+    outline: 2px solid var(--accent-text);
     outline-offset: 3px;
 }
 
@@ -591,8 +567,8 @@ button {
 
 .show-more-button:hover {
     flex-basis: 125px;
-    background: var(--accent-bg);
-    border-color: var(--accent-border);
+    background: var(--accent-subtle);
+    border-color: var(--accent);
 }
 
 .show-more-button .arrow {
@@ -650,7 +626,7 @@ button {
 .game-card:hover {
     transform: translateY(-7px);
     z-index: 2;
-    border-color: var(--accent-border);
+    border-color: var(--accent);
     box-shadow: var(--card-shadow-hover);
 }
 
@@ -697,7 +673,7 @@ button {
 }
 
 .numera-logo span {
-    color: var(--accent-text-soft);
+    color: var(--accent-text);
     display: inline-block;
     /* Using em makes the vertical shift relative to the font size */
     transform: translateY(-0.12em);
@@ -763,7 +739,7 @@ button {
 }
 
 .game-category {
-    color: var(--accent-text-soft);
+    color: var(--accent-text);
     font-size: 9px;
     letter-spacing: 1.5px;
     margin-bottom: 10px;
@@ -829,7 +805,7 @@ button {
 
 .play-button {
     flex: 1 1 auto;
-    background: var(--accent-primary);
+    background: var(--accent);
     color: white;
     border: none;
     font-weight: bold;
@@ -841,7 +817,7 @@ button {
 
 .play-button:hover {
     background: var(--accent-hover);
-    box-shadow: 0 0 20px var(--accent-shadow);
+    box-shadow: 0 0 20px var(--accent-glow);
 }
 
 .rules-button {
@@ -861,7 +837,7 @@ button {
 .rules-button:hover {
     background: var(--bg-hover-accent);
     color: var(--hover-accent-text);
-    border-color: var(--accent-border-soft);
+    border-color: var(--accent);
 }
 
 
@@ -880,7 +856,7 @@ button {
 
 .empty-icon {
     font-size: 40px;
-    color: var(--accent-highlight);
+    color: var(--accent);
     margin-bottom: 20px;
 }
 
@@ -959,7 +935,7 @@ button {
 }
 
 .modal h2 span {
-    color: var(--accent-text-soft);
+    color: var(--accent-text);
 }
 
 
@@ -995,14 +971,14 @@ button {
 }
 
 .rules-tab.active {
-    background: var(--accent-bg);
-    color: var(--accent-text-soft);
-    border-color: var(--accent-border-soft);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    border-color: var(--accent);
     box-shadow: var(--tab-active-shadow);
 }
 
 .rules-tab:focus-visible {
-    outline: 2px solid var(--accent-text-soft);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
 }
 
@@ -1068,7 +1044,7 @@ button {
 }
 
 .rules-tab-panel em {
-    color: var(--accent-text-soft);
+    color: var(--accent-text);
     font-style: normal;
     font-weight: 600;
 }
@@ -1186,13 +1162,6 @@ section {
     animation: fadeIn 0.3s ease-out forwards;
 }
 
-/* Animated body gradient (the body rule itself is in GLOBAL STYLING) */
-@keyframes gradientBG {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-}
-
 /* =====================================
    STAGGERED CARD ANIMATION
 ===================================== */
@@ -1232,7 +1201,7 @@ section {
 }
 
 .splash-logo span {
-    color: var(--accent-highlight);
+    color: var(--accent);
 }
 
 @keyframes pulseLogo {
@@ -1299,10 +1268,10 @@ section {
 
 @keyframes badge-update-pulse {
     0%, 100% {
-        box-shadow: 0 0 0 0 rgba(90, 196, 122, 0);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 0%, transparent);
     }
     50% {
-        box-shadow: 0 0 14px 3px rgba(90, 196, 122, 0.4);
+        box-shadow: 0 0 14px 3px color-mix(in srgb, var(--success) 40%, transparent);
     }
 }
 
@@ -1343,8 +1312,8 @@ section {
 /* Quality states */
 .ping-badge[data-quality="good"] {
     border-color: var(--success);
-    background: rgba(90, 196, 122, 0.1);
-    box-shadow: 0 0 10px rgba(90, 196, 122, 0.25);
+    background: color-mix(in srgb, var(--success) 10%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--success) 25%, transparent);
 }
 .ping-badge[data-quality="good"] .ping-badge-dot {
     background: var(--success);
@@ -1357,8 +1326,8 @@ section {
 
 .ping-badge[data-quality="ok"] {
     border-color: var(--warning);
-    background: rgba(245, 199, 107, 0.1);
-    box-shadow: 0 0 10px rgba(245, 199, 107, 0.25);
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--warning) 25%, transparent);
 }
 .ping-badge[data-quality="ok"] .ping-badge-dot {
     background: var(--warning);
@@ -1371,8 +1340,8 @@ section {
 
 .ping-badge[data-quality="bad"] {
     border-color: var(--danger-soft);
-    background: rgba(255, 107, 129, 0.1);
-    box-shadow: 0 0 10px rgba(255, 107, 129, 0.25);
+    background: color-mix(in srgb, var(--danger-soft) 10%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--danger-soft) 25%, transparent);
 }
 .ping-badge[data-quality="bad"] .ping-badge-dot {
     background: var(--danger-soft);
@@ -1530,11 +1499,11 @@ section {
     text-transform: uppercase;
 }
 
-/* Hub Tag (Purple in dark mode, Blue in light mode) */
+/* Hub Tag */
 .tag-hub {
-    background: var(--accent-bg);
+    background: var(--accent-subtle);
     color: var(--accent-text);
-    border: 1px solid var(--accent-border-soft);
+    border: 1px solid var(--accent);
 }
 
 /* Game Tag (Teal) */
@@ -1546,14 +1515,14 @@ section {
 
 /* Security Tag (Red) */
 .tag-security {
-    background: rgba(255, 71, 87, 0.15);
+    background: color-mix(in srgb, var(--danger) 15%, transparent);
     color: var(--danger);
     border: 1px solid var(--danger);
 }
 
 /* UI/UX Tag (Green) */
 .tag-ui {
-    background: rgba(90, 196, 122, 0.15);
+    background: color-mix(in srgb, var(--success) 15%, transparent);
     color: var(--success);
     border: 1px solid var(--success);
 }
@@ -1639,14 +1608,14 @@ section {
 }
 
 .rules-tab.active {
-    background: var(--accent-bg);
+    background: var(--accent-subtle);
     color: var(--accent-text);
-    border-color: var(--accent-border-soft);
+    border-color: var(--accent);
     font-weight: bold;
     
     /* The active tab is pulled out further */
     transform: translateX(-6px);
-    border-right: 4px solid var(--accent-highlight);
+    border-right: 4px solid var(--accent);
     box-shadow: var(--tab-active-shadow);
 }
 
@@ -1692,7 +1661,7 @@ section {
     }
     
     .rules-tab.active {
-        border-right: 1px solid var(--accent-border-soft);
+        border-right: 1px solid var(--accent);
         box-shadow: none;
     }
     
@@ -1783,7 +1752,7 @@ section {
 }
 
 .favourite-btn:focus-visible {
-    outline: 2px solid var(--accent-text-soft);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
 }
 
@@ -1842,7 +1811,7 @@ section {
 }
 
 .auth-form input:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -1863,7 +1832,7 @@ section {
 }
 
 .auth-toggle a {
-    color: var(--accent-text-soft);
+    color: var(--accent-text);
     text-decoration: underline;
     margin-left: 5px;
     transition: color 0.2s ease;
@@ -2009,7 +1978,7 @@ section {
 }
 
 .dropdown-profile-btn:hover {
-    background: var(--dropdown-hover-accent);
+    background: var(--accent-subtle);
     color: var(--text-hover);
 }
 
@@ -2060,7 +2029,7 @@ section {
 
 .theme-toggle:hover {
     background: var(--bg-hover);
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     color: var(--hover-accent-text);
     box-shadow: var(--focus-shadow);
 }
@@ -2088,14 +2057,14 @@ section {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: var(--accent-bg);
+    background: var(--accent-subtle);
     color: var(--accent-text);
     display: flex;
     justify-content: center;
     align-items: center;
     font-size: 15px;
     font-weight: 800;
-    border: 1px solid var(--avatar-border);
+    border: 1px solid var(--accent);
     box-shadow: var(--avatar-shadow);
     flex-shrink: 0;
 }
@@ -2141,7 +2110,7 @@ section {
 
 #bug-form select:focus,
 #bug-form textarea:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -2283,7 +2252,7 @@ section {
     margin-top: 10px;
     padding: 10px;
     background: var(--bg-reply);
-    border-left: 3px solid var(--accent-highlight);
+    border-left: 3px solid var(--accent);
     font-size: 12px;
     color: var(--text-body);
     font-style: italic;
@@ -2308,8 +2277,8 @@ section {
 }
 
 @keyframes pulse-notification {
-    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.7); }
-    50% { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(255, 71, 87, 0); }
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 70%, transparent); }
+    50% { transform: scale(1.1); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 0%, transparent); }
 }
 
 /* Small notification dot for the dropdown item */
@@ -2444,7 +2413,7 @@ section {
 
 .share-btn:hover {
     background: var(--bg-hover);
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     color: var(--hover-accent-text);
     box-shadow: var(--focus-shadow);
 }
@@ -2551,7 +2520,7 @@ html.light-theme .skeleton-card::before {
 }
 
 #resolve-bug-message:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -2572,9 +2541,9 @@ html.light-theme .skeleton-card::before {
     width: 80px;
     height: 80px;
     border-radius: 50%;
-    background: var(--accent-bg);
+    background: var(--accent-subtle);
     color: var(--accent-text);
-    border: 2px solid var(--accent-border);
+    border: 2px solid var(--accent);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -2703,7 +2672,7 @@ html.light-theme .skeleton-card::before {
 }
 
 .game-filter-dropdown:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -2752,7 +2721,7 @@ html.light-theme .skeleton-card::before {
 
 .google-login-btn:hover {
     background: var(--bg-hover);
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
 }
 
 /* =====================================
@@ -2789,7 +2758,7 @@ html.light-theme .skeleton-card::before {
 }
 
 .friends-search-input:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -2841,8 +2810,8 @@ html.light-theme .skeleton-card::before {
 }
 
 .friend-action-btn.add:hover:not(:disabled) {
-    border-color: var(--accent-highlight);
-    background: var(--accent-bg);
+    border-color: var(--accent);
+    background: var(--accent-subtle);
     color: var(--accent-text);
 }
 
@@ -2936,7 +2905,7 @@ html.light-theme .skeleton-card::before {
     width: 100%;
     padding: 4px 6px;
     background: var(--bg-input);
-    border: 1px solid var(--accent-highlight);
+    border: 1px solid var(--accent);
     border-radius: 4px;
     color: var(--text-main);
     font-size: 13px;
@@ -2974,7 +2943,7 @@ html.light-theme .skeleton-card::before {
 
 #report-player-form select:focus,
 #report-player-form textarea:focus {
-    border-color: var(--accent-highlight);
+    border-color: var(--accent);
     box-shadow: var(--focus-shadow);
 }
 
@@ -2996,8 +2965,8 @@ html.light-theme .skeleton-card::before {
 .recent-art[data-game="axiom"] {
     background: radial-gradient(
         ellipse at center,
-        var(--friends-grad-center), /* Teal/Cyan gradient */
-        var(--friends-grad-mid) 65%,
+        var(--art-grad-center), /* Teal/Cyan gradient */
+        var(--art-grad-mid) 65%,
         var(--bg-main)
     );
 }
@@ -3054,7 +3023,7 @@ html.light-theme .axiom-cursor {
     margin-top: 10px;
     font-size: 8px;
     letter-spacing: 3px;
-    color: var(--friends-accent);
+    color: var(--accent);
     font-family: monospace;
 }
 
@@ -3087,5 +3056,5 @@ html.light-theme .axiom-cursor {
 .recent-card:hover .axiom-polygon {
     opacity: 0.8;
     transform: rotate(0deg) scale(1.1);
-    background: rgba(117, 197, 223, 0.1);
+    background: color-mix(in srgb, var(--info) 10%, transparent);
 }

@@ -42,10 +42,10 @@
 
     const DEFAULT_FEEDBACK = "Ask your friend for their room code.";
 
-    const COLOR_NEUTRAL = "#9299ad";
-    const COLOR_OK      = "#75c5df";
-    const COLOR_WARN    = "#e3b879";
-    const COLOR_ERROR   = "#e38b9b";
+    const COLOR_NEUTRAL = "#a1a1aa";
+    const COLOR_OK      = "#60a5fa";
+    const COLOR_WARN    = "#facc15";
+    const COLOR_ERROR   = "#f87171";
 
     // ── Lobby state (UI only) ───────────
 

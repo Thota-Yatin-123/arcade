@@ -3,9 +3,10 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="theme-color" content="#000000">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2310121a'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%23a786ff' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%23a786ff'/></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2309090b'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%233b82f6' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%233b82f6'/></svg>">
 
     <title>Arcade</title>
 
@@ -731,8 +732,8 @@
                 <div class="auth-verify-icon auth-success" style="margin-bottom: 15px;">
                     <i data-lucide="check-circle"></i>
                 </div>
-                <h3 style="color: #5ac47a; margin-bottom: 10px;">REPORT RECEIVED</h3>
-                <p style="color: #9299ad; font-size: 13px; line-height: 1.5;">Thank you for helping improve Arcade. Your report has been logged.</p>
+                <h3 style="color: var(--success); margin-bottom: 10px;">REPORT RECEIVED</h3>
+                <p style="color: var(--text-muted); font-size: 13px; line-height: 1.5;">Thank you for helping improve Arcade. Your report has been logged.</p>
             </div>
         </div>
     </div>
@@ -743,7 +744,7 @@
     <div class="modal-overlay hidden" id="admin-modal">
         <div class="modal" style="max-width: 800px; width: 90%;">
             <button class="close-modal" id="close-admin" aria-label="Close">×</button>
-            <p class="eyebrow" style="color: #ff4757; text-align: center;">RESTRICTED ACCESS</p>
+            <p class="eyebrow" style="color: var(--danger); text-align: center;">RESTRICTED ACCESS</p>
             <h2 style="text-align: center; margin-bottom: 25px;">ADMIN <span>PANEL</span></h2>
 
             <!-- TABS -->
@@ -802,7 +803,7 @@
     <div class="modal-overlay hidden" id="resolve-bug-modal">
         <div class="modal" style="max-width: 500px;">
             <button class="close-modal" id="close-resolve-bug" aria-label="Close">×</button>
-            <p class="eyebrow" style="color: #5ac47a; text-align: center;">ADMIN ACTION</p>
+            <p class="eyebrow" style="color: var(--success); text-align: center;">ADMIN ACTION</p>
             <h2 style="text-align: center; margin-bottom: 25px;">RESOLVE <span>BUG</span></h2>
 
             <div class="bug-context-box">
