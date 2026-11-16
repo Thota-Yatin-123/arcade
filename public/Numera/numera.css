@@ -3726,9 +3726,9 @@ html.light-theme {
     --glow-sm: 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
     --glow-md: 0 0 18px color-mix(in srgb, var(--accent) 28%, transparent);
     --glow-lg: 0 0 36px color-mix(in srgb, var(--accent) 18%, transparent);
-    --terminal-bg: #0b1220;
-    --terminal-bar-bg: #0f1a30;
-    --terminal-green: #4ade80;
+    --terminal-bg: #f1f5f9;
+    --terminal-bar-bg: #e2e8f0;
+    --terminal-green: #16a34a;
     --scan-line: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
@@ -3972,9 +3972,7 @@ html.light-theme .mp-option {
     position: relative;
     overflow: hidden;
     padding: 46px 22px 22px;
-    background:
-        repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 255, 255, 0.012) 3px 4px),
-        var(--terminal-bg);
+    background: var(--terminal-bg);
     border: 1px solid color-mix(in srgb, var(--accent) 50%, #000000);
     border-radius: 10px;
     box-shadow:
@@ -3982,7 +3980,7 @@ html.light-theme .mp-option {
         0 0 30px color-mix(in srgb, var(--accent) 18%, transparent),
         0 20px 44px rgba(0, 0, 0, 0.55);
     font-family: var(--font-mono);
-    color: #d4d4d8;
+    color: var(--text-main);
 }
 
 /* Title bar with traffic lights + path */
@@ -4002,7 +4000,7 @@ html.light-theme .mp-option {
         radial-gradient(circle at 48px 16px, #22c55e 4px, transparent 5px),
         var(--terminal-bar-bg);
     border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, #000000);
-    color: #71717a;
+    color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 0.14em;
@@ -4031,7 +4029,7 @@ html.light-theme .mp-option {
 }
 
 .mp-panel .room-section-label {
-    color: #71717a;
+    color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 0.2em;
