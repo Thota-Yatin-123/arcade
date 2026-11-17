@@ -1623,3 +1623,5 @@ supabaseClient.auth.onAuthStateChange((event, session) => {
         setTimeout(pingOnlineStatus, 500); // Small delay to ensure window.currentUser is set
     }
 });
+
+setTimeout(() => { if(window.loadNotifications) window.loadNotifications(); }, 2000);

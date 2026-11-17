@@ -3058,3 +3058,755 @@ html.light-theme .axiom-cursor {
     transform: rotate(0deg) scale(1.1);
     background: color-mix(in srgb, var(--info) 10%, transparent);
 }
+
+/* --- NOTIFICATION CENTER --- */
+.notification-bell-container {
+    position: relative;
+}
+
+.notification-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    background: var(--danger);
+    color: white;
+    font-size: 10px;
+    font-weight: bold;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--bg-main);
+}
+
+.notification-dropdown {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: 320px;
+    background: var(--bg-modal);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--dropdown-shadow);
+    z-index: 1000;
+    overflow: hidden;
+    animation: dropdown-fade 0.2s ease;
+}
+
+.notification-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-panel);
+}
+
+.notification-header h3 {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+}
+
+#mark-all-read {
+    background: none;
+    border: none;
+    color: var(--accent-text);
+    font-size: 10px;
+    cursor: pointer;
+}
+
+#mark-all-read:hover {
+    text-decoration: underline;
+}
+
+.notification-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.notification-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-faint);
+    font-size: 12px;
+    color: var(--text-main);
+    line-height: 1.5;
+    display: flex;
+    gap: 10px;
+    transition: background 0.2s ease;
+}
+
+.notification-item:hover {
+    background: var(--bg-hover);
+}
+
+.notification-item.unread {
+    background: var(--accent-subtle);
+    border-left: 3px solid var(--accent);
+}
+
+.notification-time {
+    display: block;
+    font-size: 10px;
+    color: var(--text-faint);
+    margin-top: 4px;
+}
+
+.empty-notifications {
+    padding: 20px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* =====================================
+   ROOMS PAGE
+   Tactical lobby. Uses only theme variables, so it follows
+   both the true-black and light themes automatically.
+===================================== */
+
+.rooms-container,
+.rooms-lobby {
+    max-width: 900px;
+}
+
+/* ---------- Header ---------- */
+.rooms-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.rooms-title {
+    font-size: 22px;
+    letter-spacing: 1px;
+    margin-top: 8px;
+}
+
+.rooms-header-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.rooms-subtitle {
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 22px;
+}
+
+.rooms-section-label {
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin: 26px 0 12px;
+}
+
+/* ---------- Buttons ---------- */
+.rooms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 18px;
+    border-radius: 6px;
+    border: 1px solid var(--border-button);
+    background: var(--bg-panel);
+    color: var(--btn-secondary-text);
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    transition: 0.2s ease;
+}
+
+.rooms-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.rooms-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.rooms-btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.rooms-btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    box-shadow: 0 0 20px var(--accent-glow);
+}
+
+.rooms-btn-ghost {
+    padding: 11px;
+}
+
+.rooms-btn-ghost:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+.rooms-btn-danger:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.rooms-btn:focus-visible,
+.lobby-select:focus-visible,
+.rooms-code-input:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-shadow);
+}
+
+.rooms-btn.is-spinning svg {
+    animation: rooms-spin 0.8s linear infinite;
+}
+
+@keyframes rooms-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- Join by code ---------- */
+.rooms-join-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+}
+
+.rooms-join-label {
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+    white-space: nowrap;
+}
+
+.rooms-code-input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rooms-code-input::placeholder {
+    color: var(--text-placeholder);
+    letter-spacing: 2px;
+    font-weight: 400;
+}
+
+.rooms-code-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-shadow);
+}
+
+/* ---------- Public / private toggle ---------- */
+.rooms-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.rooms-toggle input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.rooms-toggle-track {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 20px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-strong);
+    transition: 0.2s ease;
+}
+
+.rooms-toggle-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    transition: 0.2s ease;
+}
+
+.rooms-toggle input:checked + .rooms-toggle-track {
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+}
+
+.rooms-toggle input:checked + .rooms-toggle-track .rooms-toggle-thumb {
+    transform: translateX(16px);
+    background: var(--accent);
+}
+
+.rooms-toggle input:focus-visible + .rooms-toggle-track {
+    box-shadow: var(--focus-shadow);
+}
+
+.rooms-toggle-text {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* ---------- Public room cards ---------- */
+.rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.room-card {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 18px 18px 20px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: 0.2s ease;
+}
+
+.room-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    opacity: 0.35;
+    transition: opacity 0.2s ease;
+}
+
+.room-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: var(--focus-shadow);
+}
+
+.room-card:hover::before {
+    opacity: 1;
+}
+
+.room-card-info {
+    min-width: 0;
+}
+
+.room-code {
+    font-size: 22px;
+    font-weight: 900;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--accent-text);
+    margin-bottom: 6px;
+    letter-spacing: 3px;
+}
+
+.room-host {
+    font-size: 12px;
+    color: var(--text-main);
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.room-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.room-chip {
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-faint);
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.room-chip.is-accent {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+/* ---------- Lobby shell ---------- */
+.rooms-lobby {
+    animation: lobby-in 0.35s ease both;
+}
+
+@keyframes lobby-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.lobby-topline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.lobby-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--accent-text);
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.lobby-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+    animation: lobby-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes lobby-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+.lobby-visibility {
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+    font-size: 9px;
+    letter-spacing: 2px;
+}
+
+/* ---------- Code panel ---------- */
+.lobby-code-panel {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+/* tactical corner brackets */
+.lobby-code-panel::before,
+.lobby-code-panel::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+}
+
+.lobby-code-panel::before {
+    top: -1px;
+    left: -1px;
+    border-right: none;
+    border-bottom: none;
+    border-top-left-radius: 12px;
+}
+
+.lobby-code-panel::after {
+    bottom: -1px;
+    right: -1px;
+    border-left: none;
+    border-top: none;
+    border-bottom-right-radius: 12px;
+}
+
+.lobby-code {
+    margin-top: 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: clamp(30px, 6vw, 46px);
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: var(--accent-text);
+    text-shadow: 0 0 22px var(--accent-glow);
+    user-select: all;
+}
+
+.lobby-code-actions {
+    display: flex;
+    gap: 10px;
+}
+
+/* ---------- Panels ---------- */
+.lobby-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 18px;
+}
+
+.lobby-panel {
+    padding: 20px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+.lobby-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px dashed var(--border-strong);
+}
+
+.lobby-count {
+    min-width: 28px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+}
+
+/* ---------- Player list ---------- */
+.lobby-players {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lobby-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-faint);
+    border-radius: 8px;
+    transition: border-color 0.2s ease;
+}
+
+.lobby-player:hover {
+    border-color: var(--border-strong);
+}
+
+.lobby-player.is-me {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+}
+
+.lobby-avatar {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-strong);
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.lobby-player-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.lobby-tag {
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.lobby-tag.host {
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+
+.lobby-tag.you {
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+.lobby-kick-btn {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-faint);
+    transition: 0.2s ease;
+}
+
+.lobby-kick-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.lobby-kick-btn:hover {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+/* ---------- Mission panel ---------- */
+.lobby-field-label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+.lobby-select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lobby-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-shadow);
+}
+
+.lobby-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.lobby-host-note {
+    margin-top: 10px;
+    color: var(--text-faint);
+    font-size: 11px;
+    text-align: center;
+}
+
+.lobby-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--warning);
+    background: var(--warning-bg);
+    color: var(--warning);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.lobby-warning svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.lobby-launch {
+    width: 100%;
+    margin-top: 16px;
+    padding: 14px;
+    font-size: 12px;
+}
+
+/* ---------- Light theme tweaks ---------- */
+html.light-theme .lobby-code {
+    text-shadow: none;
+}
+
+html.light-theme .lobby-tag.host,
+html.light-theme .lobby-warning {
+    color: #a16207;
+    border-color: #ca8a04;
+}
+
+/* ---------- Mobile ---------- */
+@media (max-width: 760px) {
+    .lobby-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rooms-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .rooms-join-bar {
+        flex-wrap: wrap;
+    }
+
+    .rooms-join-label {
+        width: 100%;
+    }
+
+    .lobby-code {
+        letter-spacing: 4px;
+    }
+}

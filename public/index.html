@@ -67,6 +67,11 @@
                     <span class="nav-icon"><i data-lucide="users"></i></span>
                     <span>Friends</span>
                 </button>
+
+                <button class="nav-item" data-page="Rooms">
+                    <span class="nav-icon"><i data-lucide="door-open"></i></span>
+                    <span>Rooms</span>
+                </button>
             </nav>
 
             <div class="sidebar-bottom">
@@ -106,6 +111,25 @@
                     <button class="theme-toggle" id="theme-toggle" aria-label="Toggle Theme">
                         <i data-lucide="moon"></i>
                     </button>
+
+                    <!-- NOTIFICATION BELL -->
+                    <div class="notification-bell-container">
+                        <button class="theme-toggle" id="notification-bell" aria-label="Notifications">
+                            <i data-lucide="bell"></i>
+                            <span class="notification-badge hidden" id="notification-badge">0</span>
+                        </button>
+                        
+                        <!-- NOTIFICATION DROPDOWN -->
+                        <div class="notification-dropdown hidden" id="notification-dropdown">
+                            <div class="notification-header">
+                                <h3>NOTIFICATIONS</h3>
+                                <button id="mark-all-read">Mark all read</button>
+                            </div>
+                            <div class="notification-list" id="notification-list">
+                                <p class="empty-notifications">No new notifications.</p>
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="profile-container" id="profile-container">
                         <button class="profile" id="auth-button" style="border: none; cursor: pointer;">
@@ -149,6 +173,7 @@
                             <span>LOG OUT</span>
                             <i data-lucide="log-out"></i>
                         </button>
+                    </div>
                     </div>
                 </div>
 
@@ -253,6 +278,106 @@
                     <h2>Pending Requests</h2>
                     <div id="pending-requests-list" class="friends-grid">
                         <p class="admin-empty">No pending requests.</p>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ROOMS PAGE -->
+            <section id="rooms-page" class="hidden">
+
+                <!-- STATE 1: BROWSE PUBLIC ROOMS -->
+                <div id="rooms-browse" class="rooms-container">
+                    <div class="rooms-header">
+                        <div>
+                            <p class="eyebrow">MULTIPLAYER LOBBIES</p>
+                            <h2 class="rooms-title">Game Rooms</h2>
+                        </div>
+                        <div class="rooms-header-actions">
+                            <button type="button" class="rooms-btn rooms-btn-ghost" id="refresh-rooms-btn" aria-label="Refresh room list" title="Refresh">
+                                <i data-lucide="refresh-cw"></i>
+                            </button>
+                            <button type="button" class="rooms-btn rooms-btn-primary" id="create-room-btn">
+                                <i data-lucide="plus"></i><span>CREATE ROOM</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <p class="rooms-subtitle">Open a room to get a shareable code, or join a public one below.</p>
+
+                    <form class="rooms-join-bar" id="join-code-form" autocomplete="off">
+                        <label class="rooms-join-label" for="join-code-input">JOIN BY CODE</label>
+                        <input type="text" id="join-code-input" class="rooms-code-input" maxlength="12"
+                               placeholder="ENTER CODE" spellcheck="false" autocapitalize="characters"
+                               aria-label="Room code">
+                        <button type="submit" class="rooms-btn rooms-btn-primary" id="join-code-btn">JOIN</button>
+                    </form>
+
+                    <label class="rooms-toggle" for="create-room-public">
+                        <input type="checkbox" id="create-room-public" checked>
+                        <span class="rooms-toggle-track"><span class="rooms-toggle-thumb"></span></span>
+                        <span class="rooms-toggle-text">New rooms are public</span>
+                    </label>
+
+                    <p class="rooms-section-label">OPEN ROOMS</p>
+                    <div id="active-rooms-list" class="rooms-grid" aria-live="polite">
+                        <p class="admin-empty">Loading rooms...</p>
+                    </div>
+                </div>
+
+                <!-- STATE 2: INSIDE A ROOM -->
+                <div id="rooms-lobby" class="rooms-lobby hidden">
+                    <div class="lobby-topline">
+                        <span class="lobby-status"><span class="lobby-status-dot"></span>LOBBY LINK ACTIVE</span>
+                        <span class="lobby-visibility" id="lobby-visibility">PUBLIC</span>
+                    </div>
+
+                    <div class="lobby-code-panel">
+                        <div>
+                            <p class="eyebrow">ROOM CODE</p>
+                            <div class="lobby-code" id="lobby-code">------</div>
+                        </div>
+                        <div class="lobby-code-actions">
+                            <button type="button" class="rooms-btn rooms-btn-ghost" id="copy-code-btn" aria-label="Copy room code" title="Copy code">
+                                <i data-lucide="copy"></i>
+                            </button>
+                            <button type="button" class="rooms-btn rooms-btn-danger" id="leave-room-btn">
+                                <i data-lucide="log-out"></i><span>LEAVE</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="lobby-grid">
+                        <div class="lobby-panel">
+                            <div class="lobby-panel-head">
+                                <p class="eyebrow">OPERATIVES</p>
+                                <span class="lobby-count" id="lobby-count">0</span>
+                            </div>
+                            <ul class="lobby-players" id="lobby-players"></ul>
+                        </div>
+
+                        <div class="lobby-panel">
+                            <div class="lobby-panel-head">
+                                <p class="eyebrow">MISSION</p>
+                            </div>
+
+                            <label class="lobby-field-label" for="lobby-game-select">GAME</label>
+                            <select id="lobby-game-select" class="lobby-select">
+                                <option value="numera">NUMERA &middot; 2 players</option>
+                                <option value="unsent">UNSENT &middot; Solo</option>
+                            </select>
+                            <p class="lobby-host-note hidden" id="lobby-host-note">Only the host can change the game.</p>
+
+                            <div class="lobby-warning hidden" id="lobby-warning" role="alert">
+                                <i data-lucide="triangle-alert"></i>
+                                <span id="lobby-warning-text"></span>
+                            </div>
+
+                            <button type="button" class="rooms-btn rooms-btn-primary lobby-launch" id="launch-game-btn" disabled>
+                                <i data-lucide="rocket"></i><span>LAUNCH</span>
+                            </button>
+                            <p class="lobby-host-note hidden" id="lobby-wait-note">Waiting for the host to launch...</p>
+                        </div>
                     </div>
                 </div>
 

@@ -26,6 +26,9 @@
 //   start-match                 host only, once the guest has joined
 //   create-ai-match             solo match against the server AI
 //                               { personality, difficulty }
+//   join-session(sessionId)     Arcade Hub "Game Session": the server checks
+//                               the Supabase roster (session_participants)
+//                               and seats the player. No room code involved.
 //   action(action)              { type: "play-op", operatorIndex, numeralIndex }
 //                               { type: "play-fn", index }
 //                               { type: "discard" }
@@ -38,6 +41,10 @@
 //   peer-joined                 peer-disconnect       peer-reconnected
 //   opponent-quit               rematch-requested     reconnect-failed
 //   opponent-emote(text)
+//   session-waiting             you are seated, the opponent has not arrived
+//   session-denied {reason, message}
+//                               join-session refused; the socket is then
+//                               disconnected by the server
 //   error-message(text)         action-rejected {reason, action}
 //   game-update {seq, events, state}
 //        events = ordered things that just happened (for animation)
@@ -48,6 +55,19 @@
 //        and for AI rooms personality + difficulty.
 //   It is always followed (if a match exists) by a full game-update
 //   snapshot with no events.
+//
+// ── Game Sessions (Arcade Hub rooms) ────────────────────────
+//   The hub creates a session in Supabase and sends everybody to
+//   numera.html?session=<id>. Each client connects with its Supabase JWT
+//   (verified by the middleware in server.js, giving socket.data.userId)
+//   and emits "join-session". The server then:
+//     1. loads the roster from Supabase with the service-role key,
+//     2. refuses (session-denied + disconnect) anyone who is not on it,
+//     3. seats the player in a Socket.IO room for that session,
+//     4. starts the match automatically once both players are seated.
+//   Seats are assigned by sorting the two user ids, so they are stable.
+//   A refresh re-sends join-session and reclaims the same seat.
+//   Session rooms can never be entered with a room code.
 //
 // ── Reconnect / grace period ────────────────────────────────
 //   When a player's socket drops (a page refresh is a drop), their seat is
@@ -105,6 +125,19 @@ const ROOM_SWEEP_MS = 60 * 1000;
 // How long a vacated seat is held for a refresh / reconnect.
 const RECONNECT_GRACE_MS = 15000;
 
+// Game Sessions: where the roster lives in Supabase. If your schema uses
+// other names, change them here.
+const SESSION_PARTICIPANTS_TABLE = "session_participants";
+const SESSION_ID_COLUMN = "session_id";
+const SESSION_USER_COLUMN = "user_id";
+
+// Session ids are opaque to Numera (the hub makes them). This only keeps
+// junk out of the database query; the roster check is the real gate.
+const GAME_SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+// A session whose match has ended cannot be re-opened from an old link.
+const FINISHED_SESSION_TTL_MS = 60 * 60 * 1000;
+
 // Room-code guessing: this many unknown/invalid codes per IP per window,
 // then joins from that IP are refused until the window passes.
 const MAX_FAILED_JOINS = 20;
@@ -115,6 +148,7 @@ const FAILED_JOIN_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMITS = {
     "create-room":     { max: 3,  perMs: 10000 },
     "join-room":       { max: 5,  perMs: 10000 },
+    "join-session":    { max: 5,  perMs: 10000 },
     "reconnect-room":  { max: 5,  perMs: 10000 },
     "create-ai-match": { max: 3,  perMs: 10000 },
     "start-match":     { max: 5,  perMs: 10000 },
@@ -169,6 +203,8 @@ class Room {
         this.graceTimers = [null, null];        // seat → pending "did they come back?" timer
         this.rematchVotes = new Set();
         this.isSaved = false;                   // Prevents double-saving the same match
+        this.gameSessionId = options.gameSessionId || null;  // Arcade Hub session (null = room-code room)
+        this.seated = [false, false];           // seat → has a player ever taken it (session rooms)
         this.seq = 0;
         this.lastActivity = Date.now();
         this.aiPersonality = options.aiPersonality || "aggressor";
@@ -210,6 +246,51 @@ function makeCode() {
     let raw = "";
     for (let i = 0; i < 6; i++) raw += chars[bytes[i] % chars.length];
     return `NUM-${raw}`;
+}
+
+
+// =====================================
+// GAME SESSION HELPERS (Supabase roster)
+// =====================================
+
+function parseGameSessionId(value) {
+    if (typeof value !== "string") return null;
+    const id = value.trim();
+    return GAME_SESSION_ID_PATTERN.test(id) ? id : null;
+}
+
+// Returns the sorted, de-duplicated user ids on the session's roster.
+// Throws if Supabase cannot be reached: the caller must then REFUSE the
+// player (fail closed). Letting someone in because the check failed would
+// defeat the roster.
+async function fetchSessionRoster(sessionId) {
+    const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+    if (!base || !key) {
+        throw new Error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set.");
+    }
+
+    const url =
+        `${base}/rest/v1/${SESSION_PARTICIPANTS_TABLE}` +
+        `?${SESSION_ID_COLUMN}=eq.${encodeURIComponent(sessionId)}` +
+        `&select=${SESSION_USER_COLUMN}&limit=10`;
+
+    const res = await fetch(url, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(4000)
+    });
+
+    if (!res.ok) throw new Error(`Supabase responded with status ${res.status}`);
+
+    const rows = await res.json();
+    if (!Array.isArray(rows)) throw new Error("Unexpected roster response.");
+
+    const ids = rows
+        .map(row => (row ? row[SESSION_USER_COLUMN] : null))
+        .filter(id => typeof id === "string" && id !== "");
+
+    return [...new Set(ids)].sort();
 }
 
 
@@ -337,6 +418,9 @@ function allow(counters, key, limit, now) {
 function init(gameIo) {
     const rooms = new Map();            // code → Room
     const failedJoins = new Map();      // ip → { start, count }
+    const sessionRooms = new Map();     // Game Session id → Room
+    const rosterLoads = new Map();      // Game Session id → in-flight roster query
+    const finishedSessions = new Map(); // Game Session id → time its match ended
 
 
     function newRoomCode() {
@@ -372,6 +456,17 @@ function init(gameIo) {
         room.clearTimer();
         room.clearAllGrace();
         rooms.delete(room.code);
+
+        if (room.gameSessionId) {
+            if (sessionRooms.get(room.gameSessionId) === room) {
+                sessionRooms.delete(room.gameSessionId);
+            }
+            // Once a match has been played to the end, the link is spent.
+            if (room.game && room.game.phase === "over") {
+                finishedSessions.set(room.gameSessionId, Date.now());
+            }
+        }
+
         console.log("[room]", room.code, "closed");
     }
 
@@ -473,6 +568,10 @@ function init(gameIo) {
 
         for (const [ip, record] of failedJoins) {
             if (now - record.start >= FAILED_JOIN_WINDOW_MS) failedJoins.delete(ip);
+        }
+
+        for (const [id, at] of finishedSessions) {
+            if (now - at >= FINISHED_SESSION_TTL_MS) finishedSessions.delete(id);
         }
     }, ROOM_SWEEP_MS);
     sweeper.unref();
@@ -771,7 +870,8 @@ function init(gameIo) {
 
             const room = rooms.get(code);
 
-            if (!room || room.mode !== "pvp") {
+            // Session rooms are seated from the Supabase roster only.
+            if (!room || room.mode !== "pvp" || room.gameSessionId) {
                 recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Room not found.");
             }
@@ -910,6 +1010,183 @@ function init(gameIo) {
             // driver stopped, or a step threw), arm the next one now.
             if (!room.timer) scheduleNext(room);
         }));
+
+        // ── join-session (Arcade Hub Game Session) ──────────
+        //
+        // The player proves WHO they are with the Supabase JWT (verified by
+        // the middleware in server.js → socket.data.userId). This handler
+        // decides whether they may PLAY: the roster in Supabase is the only
+        // authority. The client's payload is just the session id.
+
+        function denySession(socket, reason, message) {
+            socket.emit("session-denied", { reason, message });
+            socket.disconnect(true);
+        }
+
+        function loadRoster(sessionId) {
+            let pending = rosterLoads.get(sessionId);
+            if (!pending) {
+                pending = fetchSessionRoster(sessionId).finally(() => rosterLoads.delete(sessionId));
+                rosterLoads.set(sessionId, pending);
+            }
+            return pending;
+        }
+
+        async function handleJoinSession(socket, rawSessionId) {
+            const ip = socket.data.ip || socket.handshake.address;
+
+            if (joinBlocked(ip, Date.now())) {
+                return denySession(socket, "rate-limited", "Too many attempts. Please wait a few minutes.");
+            }
+
+            const sessionId = parseGameSessionId(rawSessionId);
+            if (!sessionId) {
+                recordFailedJoin(ip, Date.now());
+                return denySession(socket, "invalid-session", "This game link is not valid.");
+            }
+
+            const userId = socket.data.userId;
+            if (!userId) {
+                return denySession(socket, "login-required", "Please log in to join this game.");
+            }
+
+            if (finishedSessions.has(sessionId)) {
+                return denySession(socket, "session-finished", "This game session has already finished.");
+            }
+
+            let room = sessionRooms.get(sessionId) || null;
+
+            if (!room) {
+                // First player to arrive: read the roster from Supabase.
+                let roster;
+                try {
+                    roster = await loadRoster(sessionId);
+                } catch (err) {
+                    console.error("[session]", sessionId, "roster lookup failed:", err.message);
+                    return denySession(socket, "unavailable", "Couldn't verify your game session. Please try again.");
+                }
+
+                if (socket.disconnected) return;     // left while we were asking
+
+                if (roster.length === 0) {
+                    recordFailedJoin(ip, Date.now());
+                    return denySession(socket, "not-found", "Game session not found.");
+                }
+                if (!roster.includes(userId)) {
+                    recordFailedJoin(ip, Date.now());
+                    console.log("[session]", sessionId, "refused non-participant", userId);
+                    return denySession(socket, "not-on-roster", "You are not part of this game session.");
+                }
+                if (roster.length !== 2) {
+                    return denySession(socket, "invalid-session", "Numera needs exactly two players in a session.");
+                }
+
+                // Someone else may have created the room while we waited.
+                room = sessionRooms.get(sessionId) || null;
+
+                if (!room) {
+                    const capacityError = roomCapacityError(false);
+                    if (capacityError) return denySession(socket, "busy", capacityError);
+
+                    room = new Room(newRoomCode(), null, "pvp", { gameSessionId: sessionId });
+                    room.userIds = [roster[0], roster[1]];
+
+                    rooms.set(room.code, room);
+                    sessionRooms.set(sessionId, room);
+                    console.log("[room]", room.code, "created for session", sessionId);
+                }
+            }
+
+            // Every later arrival is checked against the roster saved on the room.
+            const seat = room.userIds.indexOf(userId);
+            if (seat === -1) {
+                recordFailedJoin(ip, Date.now());
+                console.log("[session]", sessionId, "refused non-participant", userId);
+                return denySession(socket, "not-on-roster", "You are not part of this game session.");
+            }
+
+            // Leave any other room this socket is in (not this one).
+            if (socket.data.roomCode && socket.data.roomCode !== room.code) {
+                leaveRoom(socket, "opponent-quit");
+            }
+
+            // If the room closed while this socket was being checked, start over
+            // rather than seating someone in a dead room.
+            if (rooms.get(room.code) !== room) {
+                return denySession(socket, "unavailable", "This game session just ended. Please reopen the link.");
+            }
+
+            // Take the seat, then retire any older socket of the same player
+            // (a second tab, or the pre-refresh connection).
+            const reclaimed = room.seated[seat];
+            const oldSocketId = room.sockets[seat];
+
+            room.sockets[seat] = socket.id;
+            room.seated[seat] = true;
+            room.clearGrace(seat);
+
+            // Keeps the refresh grace period working: a seat with no id here
+            // would close the room the instant its player drops.
+            const clientSession = socket.handshake.auth && socket.handshake.auth.sessionId;
+            room.sessionIds[seat] =
+                typeof clientSession === "string" && clientSession ? clientSession : `gs:${userId}`;
+
+            if (oldSocketId && oldSocketId !== socket.id) {
+                const oldSocket = gameIo.sockets.get(oldSocketId);
+                if (oldSocket) {
+                    oldSocket.data.roomCode = null;
+                    oldSocket.leave(room.code);
+                    oldSocket.disconnect(true);
+                }
+            }
+
+            socket.join(room.code);
+            socket.data.roomCode = room.code;
+            room.touch();
+
+            socket.emit("room-joined", {
+                code: room.code,
+                mode: "pvp",
+                session: true,
+                resumed: reclaimed,
+                hasGame: Boolean(room.game),
+                rematchVoted: room.rematchVotes.has(seat)
+            });
+
+            const otherId = room.sockets[1 - seat];
+            if (otherId) gameIo.to(otherId).emit(reclaimed ? "peer-reconnected" : "peer-joined");
+
+            console.log("[room]", room.code, "seat", seat, reclaimed ? "reclaimed" : "taken", "by", socket.id, "(session", sessionId + ")");
+
+            // Match already running: restore this player's view.
+            if (room.game) {
+                socket.emit("game-update", {
+                    seq: ++room.seq,
+                    events: [],
+                    state: room.game.viewFor(seat)
+                });
+
+                if (room.rematchVotes.has(1 - seat)) socket.emit("rematch-requested");
+                if (!room.timer) scheduleNext(room);
+                return;
+            }
+
+            // Both players are here: start. The first game-update moves both
+            // clients to the battle screen.
+            if (room.sockets[0] && room.sockets[1]) {
+                startMatch(room);
+                return;
+            }
+
+            socket.emit("session-waiting");
+        }
+
+        socket.on("join-session", (rawSessionId) => {
+            handleJoinSession(socket, rawSessionId).catch((err) => {
+                console.error('[numera] "join-session" handler failed:', err);
+                socket.emit("error-message", "Something went wrong.");
+            });
+        });
 
         // ── create-ai-match ──────────────────────────────────
 

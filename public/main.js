@@ -345,13 +345,16 @@
     // NAVIGATION
     // =====================================
 
-    function showPage(page) {
+        function showPage(page) {
         homePage.classList.add("hidden");
         libraryPage.classList.add("hidden");
         otherPage.classList.add("hidden");
         
         const friendsPage = document.getElementById("friends-page");
         if (friendsPage) friendsPage.classList.add("hidden");
+        
+        const roomsPage = document.getElementById("rooms-page");
+        if (roomsPage) roomsPage.classList.add("hidden");
 
         if (page === "Home") {
             homePage.classList.remove("hidden");
@@ -365,6 +368,12 @@
             if (typeof window.refreshFriendsPage === "function") {
                 window.refreshFriendsPage();
             }
+        } else if (page === "Rooms") {
+            if (roomsPage) roomsPage.classList.remove("hidden");
+            pageTitle.textContent = "Game Rooms";
+            if (typeof window.loadActiveRooms === "function") {
+                window.loadActiveRooms();
+            }
         } else {
             otherPage.classList.remove("hidden");
             pageTitle.textContent = page;
@@ -374,7 +383,6 @@
         navItems.forEach(item => {
             const isActive = item.dataset.page === page;
             item.classList.toggle("active", isActive);
-
             if (isActive) {
                 item.setAttribute("aria-current", "page");
             } else {
@@ -499,6 +507,7 @@ window.refreshHubData = function() {
     if (typeof renderRecentlyPlayed === "function") renderRecentlyPlayed();
     if (typeof renderFavourites === "function") renderFavourites();
     if (typeof refreshFavouriteButtons === "function") refreshFavouriteButtons();
+    if (typeof window.onRoomsAuthChange === "function") window.onRoomsAuthChange();
 };
 
     function renderGameLibrary() {
@@ -1006,3 +1015,671 @@ if (shareBtn) {
         }
     });
 }
+
+// =====================================
+// NOTIFICATION CENTER
+// =====================================
+
+const notifBell = document.getElementById("notification-bell");
+const notifDropdown = document.getElementById("notification-dropdown");
+const notifBadge = document.getElementById("notification-badge");
+const notifList = document.getElementById("notification-list");
+const markAllReadBtn = document.getElementById("mark-all-read");
+
+let currentNotifications = [];
+
+// Toggle dropdown
+notifBell.addEventListener("click", (e) => {
+    e.stopPropagation();
+    notifDropdown.classList.toggle("hidden");
+});
+
+// Close dropdown when clicking outside
+document.addEventListener("click", (e) => {
+    if (!notifDropdown.classList.contains("hidden") && !notifDropdown.contains(e.target)) {
+        notifDropdown.classList.add("hidden");
+    }
+});
+
+// Fetch notifications
+async function loadNotifications() {
+    if (!window.currentUser || !window.supabaseClient) return;
+
+    try {
+        const { data, error } = await window.supabaseClient
+            .from("notifications")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(20);
+
+        if (error) throw error;
+        
+        currentNotifications = data || [];
+        renderNotifications();
+
+    } catch (err) {
+        console.error("Failed to load notifications:", err.message, err.details, err.hint);
+    }
+}
+
+function renderNotifications() {
+    const unreadCount = currentNotifications.filter(n => !n.is_read).length;
+
+    // Update Badge
+    if (unreadCount > 0) {
+        notifBadge.textContent = unreadCount;
+        notifBadge.classList.remove("hidden");
+    } else {
+        notifBadge.classList.add("hidden");
+    }
+
+    // Render List
+    if (currentNotifications.length === 0) {
+        notifList.innerHTML = `<p class="empty-notifications">No new notifications.</p>`;
+        return;
+    }
+
+    notifList.innerHTML = currentNotifications.map(notif => {
+        const date = new Date(notif.created_at).toLocaleDateString();
+        return `
+            <div class="notification-item ${notif.is_read ? '' : 'unread'}">
+                <div>
+                    <strong>${notif.type.replace('_', ' ').toUpperCase()}</strong><br>
+                    ${notif.message}
+                    <span class="notification-time">${date}</span>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+// Mark all as read
+markAllReadBtn.addEventListener("click", async () => {
+    if (!window.currentUser || !window.supabaseClient) return;
+    
+    const unreadIds = currentNotifications.filter(n => !n.is_read).map(n => n.id);
+    if (unreadIds.length === 0) return;
+
+    try {
+        await window.supabaseClient
+            .from("notifications")
+            .update({ is_read: true })
+            .in("id", unreadIds);
+            
+        loadNotifications(); // Refresh
+    } catch (err) {
+        console.error("Failed to mark as read:", err);
+    }
+});
+
+// Call this when the user logs in (add it to your auth initialization)
+window.loadNotifications = loadNotifications;
+
+// =====================================
+// ROOMS PAGE LOGIC
+// Frontend only. Everything goes through Supabase RPCs:
+// create_room, join_room, leave_room, list_open_rooms, get_my_room,
+// set_room_game, kick_member, launch_game.
+// Every user-controlled string (usernames, codes) is written with
+// textContent, never innerHTML, so it cannot inject markup.
+// =====================================
+(function () {
+    const POLL_MS = 2000;
+
+    // Player-count rules per game. Keys match the values stored in the DB.
+    const GAME_RULES = {
+        numera: { label: "NUMERA", min: 2, max: 2, rule: "exactly 2 players" },
+        unsent: { label: "UNSENT", min: 1, max: 1, rule: "to be played solo (1 player)" }
+    };
+
+    // Statuses that mean the host has already launched the game.
+    const LAUNCHED_STATUSES = ["in_game", "playing", "launched", "started", "active"];
+
+    const $ = id => document.getElementById(id);
+
+    const els = {
+        browse: $("rooms-browse"),
+        lobby: $("rooms-lobby"),
+        list: $("active-rooms-list"),
+        createBtn: $("create-room-btn"),
+        publicToggle: $("create-room-public"),
+        refreshBtn: $("refresh-rooms-btn"),
+        joinForm: $("join-code-form"),
+        joinInput: $("join-code-input"),
+        joinBtn: $("join-code-btn"),
+        code: $("lobby-code"),
+        visibility: $("lobby-visibility"),
+        copyBtn: $("copy-code-btn"),
+        leaveBtn: $("leave-room-btn"),
+        count: $("lobby-count"),
+        players: $("lobby-players"),
+        gameSelect: $("lobby-game-select"),
+        hostNote: $("lobby-host-note"),
+        waitNote: $("lobby-wait-note"),
+        warning: $("lobby-warning"),
+        warningText: $("lobby-warning-text"),
+        launchBtn: $("launch-game-btn")
+    };
+
+    // Nothing to wire up if the Rooms markup is missing.
+    if (!els.browse || !els.lobby) return;
+
+    // ---------- State ----------
+    let currentRoom = null;      // last normalised room from get_my_room()
+    let pollHandle = null;
+    let pollInFlight = false;
+    let renderSignature = "";
+    let gameChangePending = false;
+    let launching = false;
+    let busy = false;            // blocks double-clicks on create/join/leave
+
+    // ---------- Helpers ----------
+    function toast(message, ok) {
+        if (typeof window.showHubToast === "function") {
+            window.showHubToast(message, !!ok);
+        } else {
+            alert(message);
+        }
+    }
+
+    function errMessage(err, fallback) {
+        return (err && err.message) ? err.message : fallback;
+    }
+
+    async function rpc(name, args) {
+        if (!window.supabaseClient) throw new Error("Not connected to the server.");
+        const { data, error } = await window.supabaseClient.rpc(name, args);
+        if (error) throw error;
+        return data;
+    }
+
+    function requireLogin(action) {
+        if (window.currentUser) return true;
+        toast(`You must be logged in to ${action}.`, false);
+        return false;
+    }
+
+    function makeEl(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function icon(name) {
+        const i = document.createElement("i");
+        i.setAttribute("data-lucide", name);
+        return i;
+    }
+
+    function redraw() {
+        if (window.lucide && typeof window.lucide.createIcons === "function") {
+            window.lucide.createIcons();
+        }
+    }
+
+    function gameLabel(gameId) {
+        const id = String(gameId || "").toLowerCase();
+        if (GAME_RULES[id]) return GAME_RULES[id].label;
+        return id ? id.toUpperCase() : "UNKNOWN";
+    }
+
+    // ---------- Normalisers (tolerant of slightly different RPC shapes) ----------
+    function normalizeMyRoom(raw) {
+        if (Array.isArray(raw)) raw = raw[0];
+        if (!raw || typeof raw !== "object") return null;
+
+        const room = (raw.room && typeof raw.room === "object") ? raw.room : raw;
+        const id = room.id || raw.room_id || null;
+        if (!id) return null;
+
+        const rawMembers = raw.members || room.members || [];
+        const members = (Array.isArray(rawMembers) ? rawMembers : []).map(m => ({
+            id: m.user_id || m.id || null,
+            username: String(
+                m.username || m.display_name ||
+                (m.profiles && m.profiles.username) || "Player"
+            )
+        }));
+
+        const publicFlag = room.is_public ?? room.public ?? raw.is_public;
+
+        return {
+            id,
+            code: String(room.room_code || room.code || raw.room_code || raw.code || ""),
+            game: String(room.game_id || room.game || raw.game_id || raw.game || "numera").toLowerCase(),
+            isPublic: publicFlag === undefined ? true : !!publicFlag,
+            status: String(room.status || raw.status || "").toLowerCase(),
+            sessionId: raw.session_id || raw.sessionId || room.session_id || room.sessionId || null,
+            hostId: raw.host_id || room.host_id || null,
+            members
+        };
+    }
+
+    function normalizeOpenRoom(r) {
+        const memberCount = r.member_count ?? r.members_count ?? r.player_count ??
+            (Array.isArray(r.members) ? r.members.length : null);
+        return {
+            code: String(r.room_code || r.code || ""),
+            host: String(
+                r.host_username || r.host_name || r.username ||
+                (r.profiles && r.profiles.username) || "Unknown"
+            ),
+            game: String(r.game_id || r.game || "numera").toLowerCase(),
+            memberCount
+        };
+    }
+
+    // ---------- View switching ----------
+    function showBrowse() {
+        els.lobby.classList.add("hidden");
+        els.browse.classList.remove("hidden");
+    }
+
+    function showLobbyView() {
+        els.browse.classList.add("hidden");
+        els.lobby.classList.remove("hidden");
+    }
+
+    // ---------- Public room list ----------
+    function messageRow(text) {
+        els.list.replaceChildren(makeEl("p", "admin-empty", text));
+    }
+
+    function buildRoomCard(room) {
+        const card = makeEl("div", "room-card");
+
+        const info = makeEl("div", "room-card-info");
+        info.appendChild(makeEl("div", "room-code", room.code || "------"));
+        info.appendChild(makeEl("div", "room-host", `Host: ${room.host}`));
+
+        const meta = makeEl("div", "room-meta");
+        meta.appendChild(makeEl("span", "room-chip is-accent", gameLabel(room.game)));
+        if (room.memberCount !== null && room.memberCount !== undefined) {
+            const rule = GAME_RULES[room.game];
+            const cap = rule ? `/${rule.max}` : "";
+            meta.appendChild(makeEl("span", "room-chip", `${room.memberCount}${cap} players`));
+        }
+        info.appendChild(meta);
+
+        const joinBtn = makeEl("button", "rooms-btn rooms-btn-primary", "JOIN");
+        joinBtn.type = "button";
+        joinBtn.addEventListener("click", () => joinByCode(room.code));
+
+        card.appendChild(info);
+        card.appendChild(joinBtn);
+        return card;
+    }
+
+    async function refreshList() {
+        if (!window.supabaseClient) {
+            messageRow("Server connection unavailable.");
+            return;
+        }
+
+        els.refreshBtn.classList.add("is-spinning");
+        try {
+            const data = await rpc("list_open_rooms");
+            const rooms = (Array.isArray(data) ? data : []).map(normalizeOpenRoom).filter(r => r.code);
+
+            if (rooms.length === 0) {
+                messageRow("No open rooms right now. Create one!");
+            } else {
+                els.list.replaceChildren(...rooms.map(buildRoomCard));
+            }
+        } catch (err) {
+            console.error("list_open_rooms failed:", err);
+            messageRow("Could not load rooms. Try refreshing.");
+        } finally {
+            els.refreshBtn.classList.remove("is-spinning");
+        }
+    }
+
+    // ---------- Lobby rendering ----------
+    function isHost(room) {
+        return !!(window.currentUser && room.hostId && room.hostId === window.currentUser.id);
+    }
+
+    function evaluatePlayerCount(room) {
+        const rule = GAME_RULES[room.game];
+        const n = room.members.length;
+        if (!rule) return { ok: true, message: "" };
+
+        if (n < rule.min) {
+            const missing = rule.min - n;
+            return {
+                ok: false,
+                message: `${rule.label} needs ${rule.rule}. Waiting for ${missing} more player${missing === 1 ? "" : "s"}.`
+            };
+        }
+        if (n > rule.max) {
+            const extra = n - rule.max;
+            return {
+                ok: false,
+                message: `${rule.label} needs ${rule.rule}. Too many players: remove ${extra} or pick another game.`
+            };
+        }
+        return { ok: true, message: "" };
+    }
+
+    function buildPlayerRow(member, room, hostView) {
+        const row = makeEl("li", "lobby-player");
+        const isMe = window.currentUser && member.id === window.currentUser.id;
+        const memberIsHost = member.id && member.id === room.hostId;
+        if (isMe) row.classList.add("is-me");
+
+        const initial = (member.username.trim().charAt(0) || "?").toUpperCase();
+        row.appendChild(makeEl("div", "lobby-avatar", initial));
+        row.appendChild(makeEl("span", "lobby-player-name", member.username));
+
+        if (memberIsHost) row.appendChild(makeEl("span", "lobby-tag host", "HOST"));
+        if (isMe) row.appendChild(makeEl("span", "lobby-tag you", "YOU"));
+
+        if (hostView && !isMe && member.id) {
+            const kick = makeEl("button", "lobby-kick-btn");
+            kick.type = "button";
+            kick.title = "Kick player";
+            kick.setAttribute("aria-label", `Kick ${member.username}`);
+            kick.appendChild(icon("user-x"));
+            kick.addEventListener("click", () => kickMember(member.id));
+            row.appendChild(kick);
+        }
+        return row;
+    }
+
+    function renderLobby(room) {
+        const hostView = isHost(room);
+        const check = evaluatePlayerCount(room);
+
+        // Skip DOM work when nothing changed, so polling never steals focus
+        // from the game selector or flickers the list.
+        const signature = JSON.stringify([
+            room.id, room.code, room.game, room.isPublic, room.status, hostView,
+            launching, room.members.map(m => [m.id, m.username])
+        ]);
+        if (signature === renderSignature) return;
+        renderSignature = signature;
+
+        els.code.textContent = room.code || "------";
+        els.visibility.textContent = room.isPublic ? "PUBLIC" : "PRIVATE";
+        els.count.textContent = String(room.members.length);
+
+        els.players.replaceChildren(...room.members.map(m => buildPlayerRow(m, room, hostView)));
+
+        if (!gameChangePending) els.gameSelect.value = room.game;
+        els.gameSelect.disabled = !hostView;
+
+        els.warning.classList.toggle("hidden", check.ok);
+        els.warningText.textContent = check.message;
+
+        els.launchBtn.disabled = !(hostView && check.ok) || launching;
+        els.hostNote.classList.toggle("hidden", hostView);
+        els.waitNote.classList.toggle("hidden", hostView);
+
+        redraw();
+    }
+
+    // ---------- Polling ----------
+    function stopPolling() {
+        if (pollHandle) clearInterval(pollHandle);
+        pollHandle = null;
+    }
+
+    function startPolling() {
+        stopPolling();
+        pollHandle = setInterval(pollTick, POLL_MS);
+    }
+
+    async function fetchMyRoom() {
+        const data = await rpc("get_my_room");
+        return normalizeMyRoom(data);
+    }
+
+    function leaveToBrowse(message) {
+        stopPolling();
+        currentRoom = null;
+        renderSignature = "";
+        launching = false;
+        gameChangePending = false;
+        showBrowse();
+        refreshList();
+        if (message) toast(message, false);
+    }
+
+    function redirectToSession(room, sessionId) {
+        stopPolling();
+
+        const href = (typeof games !== "undefined" && games[room.game] && games[room.game].href)
+            ? games[room.game].href
+            : "Numera/numera.html";
+
+        // Same hand-off launchGame() does, so the game page can authenticate.
+        if (window.authToken) {
+            try { sessionStorage.setItem("arcadeAuthToken", window.authToken); } catch (e) { /* ignore */ }
+        }
+
+        window.location.href = `${href}?session=${encodeURIComponent(sessionId)}`;
+    }
+
+    async function pollTick() {
+        if (pollInFlight || document.hidden || !window.currentUser) return;
+        pollInFlight = true;
+
+        try {
+            const room = await fetchMyRoom();
+
+            if (!room) {
+                // Left elsewhere, kicked, or the room closed.
+                if (currentRoom) leaveToBrowse("You are no longer in this room.");
+                return;
+            }
+
+            currentRoom = room;
+
+            // Non-hosts follow the host into the game once it launches.
+            if (!isHost(room) && room.sessionId && LAUNCHED_STATUSES.includes(room.status)) {
+                redirectToSession(room, room.sessionId);
+                return;
+            }
+
+            renderLobby(room);
+        } catch (err) {
+            console.warn("get_my_room poll failed:", err);
+        } finally {
+            pollInFlight = false;
+        }
+    }
+
+    function enterLobby(room) {
+        currentRoom = room;
+        renderSignature = "";
+        showLobbyView();
+        renderLobby(room);
+        startPolling();
+    }
+
+    // ---------- Actions ----------
+    async function createRoom() {
+        if (busy || !requireLogin("create a room")) return;
+        busy = true;
+        els.createBtn.disabled = true;
+
+        try {
+            await rpc("create_room", { p_public: !!els.publicToggle.checked });
+            const room = await fetchMyRoom();
+            if (!room) throw new Error("Room was created but could not be loaded.");
+            enterLobby(room);
+        } catch (err) {
+            console.error("create_room failed:", err);
+            toast(errMessage(err, "Failed to create room."), false);
+        } finally {
+            busy = false;
+            els.createBtn.disabled = false;
+        }
+    }
+
+    async function joinByCode(rawCode) {
+        const code = String(rawCode || "").trim().toUpperCase();
+        if (!code) {
+            toast("Enter a room code first.", false);
+            return;
+        }
+        if (busy || !requireLogin("join a room")) return;
+        busy = true;
+        els.joinBtn.disabled = true;
+
+        try {
+            await rpc("join_room", { p_code: code });
+            const room = await fetchMyRoom();
+            if (!room) throw new Error("Joined, but the room could not be loaded.");
+            els.joinInput.value = "";
+            enterLobby(room);
+        } catch (err) {
+            console.error("join_room failed:", err);
+            toast(errMessage(err, "Could not join that room."), false);
+            refreshList();
+        } finally {
+            busy = false;
+            els.joinBtn.disabled = false;
+        }
+    }
+
+    async function leaveRoom() {
+        if (busy) return;
+        busy = true;
+        els.leaveBtn.disabled = true;
+
+        try {
+            await rpc("leave_room");
+            leaveToBrowse();
+        } catch (err) {
+            console.error("leave_room failed:", err);
+            toast(errMessage(err, "Could not leave the room."), false);
+        } finally {
+            busy = false;
+            els.leaveBtn.disabled = false;
+        }
+    }
+
+    async function changeGame() {
+        if (!currentRoom || !isHost(currentRoom)) return;
+        const wanted = els.gameSelect.value;
+        if (wanted === currentRoom.game) return;
+
+        gameChangePending = true;
+        els.gameSelect.disabled = true;
+
+        try {
+            await rpc("set_room_game", { p_room: currentRoom.id, p_game: wanted });
+            currentRoom.game = wanted;
+        } catch (err) {
+            console.error("set_room_game failed:", err);
+            toast(errMessage(err, "Could not change the game."), false);
+            els.gameSelect.value = currentRoom.game;
+        } finally {
+            gameChangePending = false;
+            renderSignature = "";
+            pollTick();
+        }
+    }
+
+    async function kickMember(userId) {
+        if (!currentRoom || !isHost(currentRoom)) return;
+
+        try {
+            await rpc("kick_member", { p_room: currentRoom.id, p_user: userId });
+            pollTick();
+        } catch (err) {
+            console.error("kick_member failed:", err);
+            toast(errMessage(err, "Could not kick that player."), false);
+        }
+    }
+
+    async function launchRoomGame() {
+        if (launching || !currentRoom || !isHost(currentRoom)) return;
+        if (!evaluatePlayerCount(currentRoom).ok) return;
+
+        launching = true;
+        els.launchBtn.disabled = true;
+        const room = currentRoom;
+
+        try {
+            const data = await rpc("launch_game", { p_room: room.id });
+            const first = Array.isArray(data) ? data[0] : data;
+            const sessionId = (first && typeof first === "object")
+                ? (first.sessionId || first.session_id || first.id)
+                : first;
+
+            if (!sessionId) throw new Error("The server did not return a session.");
+            redirectToSession(room, sessionId);
+        } catch (err) {
+            console.error("launch_game failed:", err);
+            toast(errMessage(err, "Could not launch the game."), false);
+            launching = false;
+            renderSignature = "";
+            renderLobby(room);
+        }
+    }
+
+    async function copyCode() {
+        if (!currentRoom || !currentRoom.code) return;
+        try {
+            await navigator.clipboard.writeText(currentRoom.code);
+            toast("Room code copied!", true);
+        } catch (err) {
+            toast("Could not copy the code.", false);
+        }
+    }
+
+    // ---------- Wiring ----------
+    els.createBtn.addEventListener("click", createRoom);
+    els.refreshBtn.addEventListener("click", refreshList);
+    els.leaveBtn.addEventListener("click", leaveRoom);
+    els.copyBtn.addEventListener("click", copyCode);
+    els.launchBtn.addEventListener("click", launchRoomGame);
+    els.gameSelect.addEventListener("change", changeGame);
+
+    els.joinForm.addEventListener("submit", event => {
+        event.preventDefault();
+        joinByCode(els.joinInput.value);
+    });
+
+    els.joinInput.addEventListener("input", () => {
+        els.joinInput.value = els.joinInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    });
+
+    // Refresh straight away when the player returns to the tab.
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && currentRoom) pollTick();
+    });
+
+    // showPage("Rooms") in the navigation calls this. If the player is already
+    // in a room (even after a page reload) they land back in the lobby.
+    window.loadActiveRooms = async function () {
+        if (window.currentUser && window.supabaseClient) {
+            try {
+                const room = await fetchMyRoom();
+                if (room) {
+                    enterLobby(room);
+                    return;
+                }
+            } catch (err) {
+                console.warn("get_my_room failed:", err);
+            }
+        }
+
+        if (currentRoom) leaveToBrowse();
+        showBrowse();
+        refreshList();
+    };
+
+    // Called by the auth code on login/logout (see window.refreshHubData).
+    window.onRoomsAuthChange = function () {
+        if (!window.currentUser) {
+            stopPolling();
+            currentRoom = null;
+            renderSignature = "";
+            showBrowse();
+        }
+    };
+})();

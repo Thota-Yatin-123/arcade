@@ -43,6 +43,14 @@
 //                         At least one of SUPABASE_URL / SUPABASE_JWT_SECRET
 //                         is required.
 //   SUPABASE_JWKS_URL     Optional override of the JWKS URL.
+//   SUPABASE_SERVICE_ROLE_KEY
+//                         Server-side only, never sent to a browser. Used for:
+//                           - the ban check (profiles.is_banned), and
+//                           - Game Sessions: reading the session_participants
+//                             roster before a player is seated in a match.
+//                         Without it (or SUPABASE_URL) Game Session joins are
+//                         refused, while the room-code and AI modes keep
+//                         working. See "GAME SESSIONS" below.
 //   ALLOWED_ORIGINS       Optional, comma separated, e.g.
 //                         https://arcade.example.com,https://www.arcade.example.com
 //                         When set, browser WebSocket connections from other
@@ -99,6 +107,17 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 if (SUPABASE_URL && !SUPABASE_SERVICE_ROLE_KEY) {
     console.warn("[arcade] SUPABASE_SERVICE_ROLE_KEY is not set: the ban check is disabled.");
+}
+
+// Game Sessions (Arcade Hub rooms) are authorised against the Supabase roster.
+// There is deliberately NO fallback: if the roster cannot be read, the game
+// module refuses the player instead of letting them in unchecked.
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn(
+        "[arcade] SUPABASE_URL and/or SUPABASE_SERVICE_ROLE_KEY missing: " +
+        "Game Session joins (numera.html?session=...) will be refused. " +
+        "Room codes and AI matches are unaffected."
+    );
 }
 
 // Refuse to start without any way to verify tokens: silently accepting
@@ -307,6 +326,29 @@ function getClientIp(socket) {
 }
 
 const connectionsByIp = new Map();
+
+// =====================================
+// GAME SESSIONS (how they fit with auth)
+// =====================================
+//
+// Two separate questions are answered in two separate places:
+//
+//   WHO are you?          authenticateSocket() below. It verifies the Supabase
+//                         JWT from the handshake (auth.token) and sets
+//                         socket.data.userId. Clients cannot set that field.
+//
+//   MAY you play this?    The game module's "join-session" handler. It reads
+//                         the session_participants roster from Supabase with
+//                         the service-role key and seats only listed users;
+//                         everyone else is sent "session-denied" and
+//                         disconnected.
+//
+// The middleware lets token-less sockets through as guests (they can still
+// play the AI or use room codes). A guest can never pass "join-session",
+// because a Game Session needs a userId that is on the roster.
+//
+// Do not put the session id in the handshake `auth` object under the name
+// "sessionId": Numera already uses auth.sessionId for its reconnect id.
 
 // Namespace middleware: IP cap + token verification.
 async function authenticateSocket(socket, next) {
