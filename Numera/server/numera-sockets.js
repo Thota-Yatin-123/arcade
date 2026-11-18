@@ -281,7 +281,11 @@ async function fetchSessionRoster(sessionId) {
         signal: AbortSignal.timeout(4000)
     });
 
-    if (!res.ok) throw new Error(`Supabase responded with status ${res.status}`);
+    if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
+    throw new Error(`Supabase responded with status ${res.status}${detail ? `: ${detail}` : ""}`);
+}
 
     const rows = await res.json();
     if (!Array.isArray(rows)) throw new Error("Unexpected roster response.");
@@ -1062,7 +1066,10 @@ function init(gameIo) {
                 try {
                     roster = await loadRoster(sessionId);
                 } catch (err) {
-                    console.error("[session]", sessionId, "roster lookup failed:", err.message);
+                    console.error(
+    "[session]", sessionId, "roster lookup failed:", err.message,
+    err.cause && err.cause.message ? `(cause: ${err.cause.message})` : ""
+);
                     return denySession(socket, "unavailable", "Couldn't verify your game session. Please try again.");
                 }
 
