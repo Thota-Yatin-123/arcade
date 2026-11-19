@@ -12,22 +12,22 @@
 //      page until the first "game-update" arrives. This always takes priority.
 //
 //   2. Standalone: numera.html with no ?session=
-//      The three-card play menu:
-//        - Singleplayer (vs AI)  -> opens the existing AI select screen
+//      The first screen (#numera-mode-screen) shows the three play-mode cards:
+//        - VS AI                 -> opens the existing AI select screen
 //        - Quick Play            -> placeholder toast (matchmaking: next phase)
 //        - Ranked                -> placeholder toast (matchmaking: next phase)
 //
 // No game state, no cards, no animation in this file.
 //
 // Relies on numera.js (loaded first) for:
-//   connectSocket(), showToast()
+//   connectSocket(), showToast(), showAISelectScreen()
 //
 // Sends:     join-session            (Game Session mode only)
 // Listens:   room-joined, peer-joined, error-message, session-waiting,
 //            session-denied, game-update ...  (Game Session mode only)
-// Exposes:   window.resetLobbyUI()   - numera.js calls this when the play-mode
-//                                      screen opens / the player returns to the
-//                                      menu. Kept as a harmless reset hook.
+// Exposes:   window.resetLobbyUI()   - numera.js calls this when the player
+//                                      returns to the menu. Kept as a harmless
+//                                      reset hook.
 // =====================================
 
 (function () {
@@ -35,7 +35,6 @@
 
     // -- Elements ------------------------
 
-    const playScreenEl    = document.getElementById("numera-friends-screen");   // the 3-card menu
     const aiButton        = document.getElementById("mode-ai-button");
     const quickButton     = document.getElementById("mode-quick-button");
     const rankedButton    = document.getElementById("mode-ranked-button");
@@ -60,19 +59,17 @@
 
     // -- Mode handlers -------------------
 
-    // Singleplayer: hand over to the existing AI flow in numera.js by
-    // triggering the original "Play Against AI" button (that handler owns the
-    // navigation to the AI select screen). If that button is ever missing,
-    // fall back to swapping the screens directly.
+    // VS AI: open the existing AI opponent selector. numera.js owns that flow
+    // (showAISelectScreen hides every screen, shows the selector and syncs the
+    // difficulty buttons). If it is ever unavailable, swap the screens directly.
     function onAiClick() {
-        const mainAiButton = document.getElementById("play-ai-button");
-
-        if (mainAiButton) {
-            mainAiButton.click();
+        if (typeof showAISelectScreen === "function") {
+            showAISelectScreen();
             return;
         }
 
-        if (playScreenEl) playScreenEl.classList.add("hidden");
+        const modeScreenEl = document.getElementById("numera-mode-screen");
+        if (modeScreenEl) modeScreenEl.classList.add("hidden");
         showScreen("numera-ai-select-screen");
     }
 
@@ -137,8 +134,6 @@
             const el = document.getElementById(id);
             if (el) el.classList.add("hidden");
         }
-
-        if (playScreenEl) playScreenEl.classList.add("hidden");
     }
 
     // ── Overlay (text is only ever set with textContent) ──
@@ -407,7 +402,7 @@
 
     function initSessionMode() {
         const param = readSessionParam();
-        if (!param.present) return false;               // standalone: leave the old lobby alone
+        if (!param.present) return false;               // standalone: leave the menu alone
 
         if (!param.id) {
             hideLobbyUI();
