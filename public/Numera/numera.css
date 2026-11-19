@@ -259,6 +259,10 @@
     --gold-bright-glow: #ffe680dd;
     --gold-emote: #e8cb6c;
     --gold-pale: #f5e6a8;
+
+    /* ---------- Ranked rating change ---------- */
+    --elo-up: var(--success-text);
+    --elo-down: var(--danger-text);
 }
 
 
@@ -1651,6 +1655,85 @@ button {
 .ai-hp .end-hp-fill     { background: var(--health-fill-ai); }
 
 .end-hp-block.defeated { opacity: 0.55; }
+
+.end-elo {
+    margin-top: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.end-elo.hidden { display: none; }
+
+.end-elo-label {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--text-muted);
+}
+
+.end-elo-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.end-elo-old   { font-size: 18px; color: var(--text-faint); }
+.end-elo-arrow { color: var(--text-faint); }
+.end-elo-new   { font-size: 28px; font-weight: 700; color: var(--text-value); }
+
+.end-elo-delta {
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.end-elo-delta.elo-up {
+    --elo-from-y: 10px;
+    color: var(--elo-up);
+    background: color-mix(in srgb, var(--elo-up) 12%, transparent);
+}
+
+.end-elo-delta.elo-down {
+    --elo-from-y: -10px;
+    color: var(--elo-down);
+    background: color-mix(in srgb, var(--elo-down) 12%, transparent);
+}
+
+.end-elo-delta.elo-even {
+    --elo-from-y: 0px;
+    color: var(--text-muted);
+}
+
+.end-elo.is-animating .end-elo-new {
+    animation: elo-new-in 0.5s ease-out 0.15s both;
+}
+
+.end-elo.is-animating .end-elo-delta {
+    animation: elo-delta-pop 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) 0.35s both;
+}
+
+@keyframes elo-new-in {
+    from { opacity: 0; transform: scale(0.85); }
+    to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes elo-delta-pop {
+    0%   { opacity: 0; transform: translateY(var(--elo-from-y, 10px)) scale(0.7); }
+    60%  { opacity: 1; transform: translateY(0) scale(1.12); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .end-elo.is-animating .end-elo-new,
+    .end-elo.is-animating .end-elo-delta { animation: none; }
+}
 
 .end-stats-section {
     padding: 24px 0 26px;

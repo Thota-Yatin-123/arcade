@@ -111,6 +111,10 @@ const endStatDiscards = document.getElementById("end-stat-discards");
 const endStatDuration = document.getElementById("end-stat-duration");
 
 const endScreenRematchButton = document.getElementById("end-screen-rematch");
+const endEloBox   = document.getElementById("end-elo");
+const endEloOld   = document.getElementById("end-elo-old");
+const endEloNew   = document.getElementById("end-elo-new");
+const endEloDelta = document.getElementById("end-elo-delta");
 const endScreenMenuButton = document.getElementById("end-screen-menu");
 const endScreenRandomAiButton = document.getElementById("end-screen-random-ai");
 
@@ -198,6 +202,8 @@ let endScreenVisible = false;
 let endScreenTimer = null;
 let rematchOffered = false;         // the opponent asked for a rematch
 let rematchRequestedByMe = false;   // we asked (online only)
+let pendingRankedResult = null;     // last valid ranked-result for this match
+let shownRankedKey = "";            // stops a reconnect re-send replaying the animation
 
 // Quick emotes: true while your own bubble is on screen (see EMOTES below).
 let isEmoteCooldown = false;
@@ -2237,6 +2243,14 @@ function connectSocket() {
         if (endScreenVisible) showRematchOffer();
     });
 
+    socket.on("ranked-result", payload => {
+        const result = parseRankedResult(payload);
+        if (!result) return;
+
+        pendingRankedResult = result;
+        renderRankedResult();
+    });
+
     return socket;
 }
 
@@ -2641,6 +2655,68 @@ function showRematchOffer() {
     showToast("Your opponent wants a rematch.");
 }
 
+const RANKED_OUTCOMES = ["win", "loss", "draw"];
+
+function parseRankedResult(p) {
+    if (!p || typeof p !== "object") return null;
+
+    const { outcome, oldRating, newRating, change } = p;
+
+    if (!RANKED_OUTCOMES.includes(outcome)) return null;
+    if (![oldRating, newRating, change].every(Number.isFinite)) return null;
+
+    return { outcome, oldRating, newRating, change };
+}
+
+// Display formatting only. Every value comes from the server.
+function formatEloChange(change) {
+    const n = Math.round(change);
+
+    if (n > 0) return "+" + n;
+    if (n < 0) return "\u2212" + Math.abs(n);
+    return "\u00b10";
+}
+
+function resetEloBadge() {
+    pendingRankedResult = null;
+    shownRankedKey = "";
+
+    if (!endEloBox) return;
+
+    endEloBox.classList.add("hidden");
+    endEloBox.classList.remove("is-animating");
+    endEloDelta.classList.remove("elo-up", "elo-down", "elo-even");
+    endEloOld.textContent = "";
+    endEloNew.textContent = "";
+    endEloDelta.textContent = "";
+}
+
+function renderRankedResult() {
+    if (!endEloBox || !endScreenVisible || !pendingRankedResult) return;
+
+    const result = pendingRankedResult;
+    const key = `${result.oldRating}>${result.newRating}`;
+
+    if (key === shownRankedKey) return;
+    shownRankedKey = key;
+
+    endEloBox.classList.remove("is-animating");
+    endEloDelta.classList.remove("elo-up", "elo-down", "elo-even");
+
+    endEloOld.textContent = String(Math.round(result.oldRating));
+    endEloNew.textContent = String(Math.round(result.newRating));
+    endEloDelta.textContent = formatEloChange(result.change);
+    endEloDelta.classList.add(
+        result.change > 0 ? "elo-up" :
+        result.change < 0 ? "elo-down" :
+        "elo-even"
+    );
+
+    endEloBox.classList.remove("hidden");
+    void endEloBox.offsetWidth;
+    endEloBox.classList.add("is-animating");
+}
+
 function showEndScreen(state) {
     if (endScreenVisible) return;
     endScreenVisible = true;
@@ -2725,6 +2801,7 @@ function showEndScreen(state) {
     }
 
     endScreenModal.classList.remove("hidden");
+    renderRankedResult();
 
     if (window.lucide && typeof window.lucide.createIcons === "function") {
         window.lucide.createIcons();
@@ -2748,6 +2825,7 @@ function hideEndScreen() {
     rematchOffered = false;
     rematchRequestedByMe = false;
     resetRematchButton();
+    resetEloBadge();
 
     // Hidden again every time, so a later friend match never shows it.
     if (endScreenRandomAiButton) endScreenRandomAiButton.classList.add("hidden");
