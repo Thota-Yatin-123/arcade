@@ -810,7 +810,28 @@
 
     </div>
 
-    <script src="/socket.io/socket.io.js"></script>
+    <!-- Supabase SDK — same publishable key the Arcade Hub uses (safe to expose; RLS enforces access) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+    window.supabaseClient = window.supabase.createClient(
+        "https://yyoezfklawpdirwgehjc.supabase.co",
+        "sb_publishable_jFRh7ZbOu4e_9FrUD3Qkyg_gh-Sv_Vo"
+    );
+
+    // Restore the Hub session so RLS lets us read our own rating.
+    (async () => {
+        const savedToken = sessionStorage.getItem("arcadeAuthToken");
+        if (!savedToken) return;
+        try {
+            await window.supabaseClient.auth.setSession({
+                access_token: savedToken,
+                refresh_token: ""
+            });
+        } catch (err) {
+            console.warn("[numera] Could not restore Supabase session:", err);
+        }
+    })();
+</script>
     
 
     <script src="https://unpkg.com/lucide@latest"></script>

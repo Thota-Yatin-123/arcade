@@ -20,7 +20,10 @@
 // The opponent's hand is never sent, only which slots are filled.
 //
 // ── Client → server events ──────────────────────────────────
-//   create-room                 host a friend room
+//   create-room                 host a friend room (optional payload
+//                               { mode: "pvp" | "ranked" }, default "pvp").
+//                               "ranked" needs a signed-in, non-guest account
+//                               and the finished match updates Elo ratings.
 //   join-room(code)             join a friend room
 //   reconnect-room(code)        take your seat back after a refresh / drop
 //   start-match                 host only, once the guest has joined
@@ -38,6 +41,10 @@
 //
 // ── Server → client events ──────────────────────────────────
 //   room-created {code, mode}   room-joined {code, mode, …}
+//   ranked-result {outcome, oldRating, newRating, change}
+//                               ranked rooms only, sent to each player
+//                               once the match is saved and Elo is updated.
+//                               outcome: "win" | "loss" | "draw"
 //   peer-joined                 peer-disconnect       peer-reconnected
 //   opponent-quit               rematch-requested     reconnect-failed
 //   opponent-emote(text)
@@ -193,7 +200,7 @@ const AI_SEAT = 1;
 class Room {
     constructor(code, hostSocketId, mode, options = {}) {
         this.code = code;
-        this.mode = mode;                                   // "pvp" | "ai"
+        this.mode = mode;                                   // "pvp" | "ranked" | "ai"
         this.sessionIds = [null, null];                     // seat → client session id (for reconnects)
         this.sockets = [hostSocketId, null];    // seat → socket id (null = empty / AI / disconnected)
         this.userIds = [options.hostUserId || null, null];  // seat → account id (null = guest)
@@ -203,6 +210,7 @@ class Room {
         this.graceTimers = [null, null];        // seat → pending "did they come back?" timer
         this.rematchVotes = new Set();
         this.isSaved = false;                   // Prevents double-saving the same match
+        this.rankedResults = [null, null];      // seat → {outcome, oldRating, newRating, change} (ranked only)
         this.gameSessionId = options.gameSessionId || null;  // Arcade Hub session (null = room-code room)
         this.seated = [false, false];           // seat → has a player ever taken it (session rooms)
         this.seq = 0;
@@ -246,6 +254,22 @@ function makeCode() {
     let raw = "";
     for (let i = 0; i < 6; i++) raw += chars[bytes[i] % chars.length];
     return `NUM-${raw}`;
+}
+
+// Room modes. "pvp" = unrated friend room, "ranked" = rated human match,
+// "ai" = solo against the server AI. "pvp" and "ranked" share all the
+// two-human room logic; only "ranked" touches ratings.
+const RANKED_MODE = "ranked";
+
+function isPvpMode(mode) {
+    return mode === "pvp" || mode === RANKED_MODE;
+}
+
+// The create-room payload is optional (older clients send nothing) and
+// untrusted. Anything that is not exactly "ranked" is a normal friend room.
+function parseRoomMode(payload) {
+    const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+    return p.mode === RANKED_MODE ? RANKED_MODE : "pvp";
 }
 
 
@@ -456,6 +480,12 @@ function init(gameIo) {
         return Boolean(socket.data.userId) && !socket.data.isAnonymous;
     }
 
+    // Ranked needs a real (signed-in, non-anonymous) account on BOTH seats,
+    // because the result is written to profiles.
+    function rankedAllowed(socket) {
+        return Boolean(socket.data.userId) && !socket.data.isAnonymous;
+    }
+
     function closeRoom(room) {
         room.clearTimer();
         room.clearAllGrace();
@@ -612,6 +642,7 @@ function init(gameIo) {
         room.clearTimer();
         room.rematchVotes.clear();
         room.isSaved = false;                       // a rematch is a new match to record
+        room.rankedResults = [null, null];
         room.touch();
 
         room.game = new NumeraGame();
@@ -627,7 +658,19 @@ function init(gameIo) {
     function saveIfOver(room) {
         if (room.game && room.game.phase === "over" && !room.isSaved) {
             room.isSaved = true;
-            saveMatchToDatabase(room);
+
+            // Snapshot now: a rematch can replace room.game while we wait.
+            const game = room.game;
+            const userIds = [...room.userIds];
+
+            saveMatchToDatabase(room)
+                .then((saved) => {
+                    // Ratings only move for a match that was actually recorded.
+                    if (saved && room.mode === RANKED_MODE) {
+                        return applyRankedElo(room, game, userIds);
+                    }
+                })
+                .catch((err) => console.error("[elo] unexpected failure:", err));
         }
     }
 
@@ -725,7 +768,7 @@ function init(gameIo) {
     async function saveMatchToDatabase(room) {
         if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
             console.log("[db] Missing Supabase env vars, skipping save.");
-            return;
+            return false;
         }
 
         const game = room.game;
@@ -772,9 +815,85 @@ function init(gameIo) {
                 throw new Error(errText);
             }
             console.log(`[db] Match saved successfully for room ${room.code}`);
+            return true;
         } catch (err) {
             console.error("[db] Failed to save match:", err.message);
+            return false;
         }
+    }
+
+    // Calls the update_elo RPC for a finished ranked match and tells both
+    // players their old and new rating. Runs only after the match is saved.
+    // Never throws: a rating failure must not affect the room.
+    async function applyRankedElo(room, game, userIds) {
+        const [p1Id, p2Id] = userIds;
+
+        // Ranked is human vs human with two different, signed-in accounts.
+        if (!p1Id || !p2Id || p1Id === p2Id) {
+            console.warn("[elo] room", room.code, "skipped: needs two distinct accounts");
+            return;
+        }
+
+        const isDraw = game.winner !== 0 && game.winner !== 1;
+        const winnerSeat = game.winner === 1 ? 1 : 0;      // on a draw: seat 0 is just "p_winner_id"
+        const loserSeat = 1 - winnerSeat;
+
+        try {
+            const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/update_elo`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "apikey": process.env.SUPABASE_SERVICE_ROLE_KEY,
+                    "Authorization": `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`
+                },
+                body: JSON.stringify({
+                    p_winner_id: userIds[winnerSeat],
+                    p_loser_id: userIds[loserSeat],
+                    p_draw: isDraw
+                }),
+                signal: AbortSignal.timeout(5000)
+            });
+
+            if (!res.ok) {
+                throw new Error(`status ${res.status}: ${(await res.text()).slice(0, 300)}`);
+            }
+
+            const data = await res.json();
+            const w = data && data.winner;
+            const l = data && data.loser;
+            const valid = r => r && Number.isFinite(r.old_rating) && Number.isFinite(r.new_rating);
+            if (!valid(w) || !valid(l)) throw new Error("unexpected update_elo response");
+
+            const bySeat = [];
+            bySeat[winnerSeat] = w;
+            bySeat[loserSeat] = l;
+
+            const results = [0, 1].map(seat => ({
+                outcome: isDraw ? "draw" : (seat === winnerSeat ? "win" : "loss"),
+                oldRating: bySeat[seat].old_rating,
+                newRating: bySeat[seat].new_rating,
+                change: bySeat[seat].new_rating - bySeat[seat].old_rating
+            }));
+
+            // Keep it for a player who is mid-refresh, unless a rematch has
+            // already replaced this match.
+            if (room.game === game) room.rankedResults = results;
+
+            sendRankedResult(room, 0, results[0]);
+            sendRankedResult(room, 1, results[1]);
+
+            console.log(`[elo] room ${room.code} updated`);
+        } catch (err) {
+            console.error("[elo] Failed to update ratings:", err.message);
+        }
+    }
+
+    // Sends one seat its ranked result (the stored one if none is passed).
+    function sendRankedResult(room, seat, result) {
+        const payload = result || room.rankedResults[seat];
+        const socketId = room.sockets[seat];
+        if (!payload || !socketId) return;
+        gameIo.to(socketId).emit("ranked-result", payload);
     }
 
 
@@ -827,9 +946,16 @@ function init(gameIo) {
 
         // ── create-room ──────────────────────────────────────
 
-        socket.on("create-room", safe(socket, "create-room", () => {
+        socket.on("create-room", safe(socket, "create-room", (payload) => {
             if (!pvpAllowed(socket)) {
                 return socket.emit("error-message", "Please log in to play against other players.");
+            }
+
+            const mode = parseRoomMode(payload);
+
+            // Ranked results are written to an account: guests cannot play it.
+            if (mode === RANKED_MODE && !rankedAllowed(socket)) {
+                return socket.emit("error-message", "Please log in to play ranked.");
             }
 
             leaveRoom(socket, "opponent-quit");
@@ -838,15 +964,15 @@ function init(gameIo) {
             if (capacityError) return socket.emit("error-message", capacityError);
 
             const code = newRoomCode();
-            const room = new Room(code, socket.id, "pvp", { hostUserId: socket.data.userId });
+            const room = new Room(code, socket.id, mode, { hostUserId: socket.data.userId });
             room.sessionIds[0] = socket.handshake.auth.sessionId || null;
 
             rooms.set(code, room);
             socket.join(code);
             socket.data.roomCode = code;
 
-            socket.emit("room-created", { code, mode: "pvp" });
-            console.log("[room]", code, "created by", socket.id);
+            socket.emit("room-created", { code, mode });
+            console.log("[room]", code, mode, "room created by", socket.id);
         }));
 
         // ── join-room ────────────────────────────────────────
@@ -875,7 +1001,7 @@ function init(gameIo) {
             const room = rooms.get(code);
 
             // Session rooms are seated from the Supabase roster only.
-            if (!room || room.mode !== "pvp" || room.gameSessionId) {
+            if (!room || !isPvpMode(room.mode) || room.gameSessionId) {
                 recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Room not found.");
             }
@@ -894,6 +1020,10 @@ function init(gameIo) {
             // One account cannot sit on both sides of a match (win trading).
             if (socket.data.userId && room.userIds[0] === socket.data.userId) {
                 return socket.emit("error-message", "You can't play against yourself.");
+            }
+
+            if (room.mode === RANKED_MODE && !rankedAllowed(socket)) {
+                return socket.emit("error-message", "Please log in to play ranked.");
             }
 
             leaveRoom(socket, "opponent-quit");
@@ -1006,9 +1136,12 @@ function init(gameIo) {
             });
 
             // The opponent may already have asked for a rematch.
-            if (room.mode === "pvp" && room.rematchVotes.has(1 - seat)) {
+            if (isPvpMode(room.mode) && room.rematchVotes.has(1 - seat)) {
                 socket.emit("rematch-requested");
             }
+
+            // A ranked result that arrived while this player was away.
+            sendRankedResult(room, seat);
 
             // Make sure the match keeps moving: if no step is pending (the
             // driver stopped, or a step threw), arm the next one now.
@@ -1241,7 +1374,7 @@ function init(gameIo) {
             if (room.seatOf(socket.id) !== 0) {
                 return socket.emit("error-message", "Only the host can start the match.");
             }
-            if (room.mode === "pvp" && !room.sockets[1]) {
+            if (isPvpMode(room.mode) && !room.sockets[1]) {
                 return socket.emit("error-message", "Waiting for an opponent to join.");
             }
             if (room.game) return;                  // already started — use request-rematch

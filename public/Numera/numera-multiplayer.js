@@ -15,12 +15,17 @@
 //      The first screen (#numera-mode-screen) shows the three play-mode cards:
 //        - VS AI                 -> opens the existing AI select screen
 //        - Quick Play            -> placeholder toast (matchmaking: next phase)
-//        - Ranked                -> placeholder toast (matchmaking: next phase)
+//        - Ranked                -> fetches the player's elo_rating from Supabase
+//                                   (under RLS) and opens the rating modal:
+//                                   rating + tier badge + SEARCH FOR MATCH
+//                                   (placeholder toast until matchmaking ships)
 //
 // No game state, no cards, no animation in this file.
 //
 // Relies on numera.js (loaded first) for:
 //   connectSocket(), showToast(), showAISelectScreen()
+// and on a logged-in Supabase client being exposed as window.supabaseClient
+// (see getSupabaseClient below) for the Ranked rating lookup.
 //
 // Sends:     join-session            (Game Session mode only)
 // Listens:   room-joined, peer-joined, error-message, session-waiting,
@@ -78,9 +83,190 @@
         toast("Searching for opponent...");
     }
 
-    // Placeholder: ranked matchmaking + ELO is built in a later phase.
-    function onRankedClick() {
+    // ── Ranked: rating lookup + modal ───────────────────────
+
+    // Tier ranges, highest first. A rating belongs to the first tier whose
+    // minimum it reaches.
+    const TIERS = [
+        { name: "Diamond",  min: 1700, color: "#67e8f9" },
+        { name: "Platinum", min: 1500, color: "#5eead4" },
+        { name: "Gold",     min: 1300, color: "#facc15" },
+        { name: "Silver",   min: 1100, color: "#d4d4d8" },
+        { name: "Bronze",   min: 0,    color: "#d97706" }
+    ];
+
+    function getTier(rating) {
+        for (const tier of TIERS) {
+            if (rating >= tier.min) return tier;
+        }
+        return TIERS[TIERS.length - 1];
+    }
+
+    // The logged-in Supabase client. numera.js was not available when this
+    // was written, so this is the ONE place to change if your page exposes
+    // the client under another name. It must be a client whose session holds
+    // the player's JWT, so that every query below runs under RLS.
+    function getSupabaseClient() {
+        const client = window.supabaseClient;
+        return client && typeof client.from === "function" && client.auth ? client : null;
+    }
+
+    // Reads ONLY the signed-in player's own rating. Row-level security does
+    // the enforcement; the .eq("id", ...) just states the intent.
+    // Returns { rating } or { needsLogin: true }; throws on any other failure.
+    async function fetchOwnRating() {
+        const client = getSupabaseClient();
+        if (!client) throw new Error("Supabase client unavailable");
+
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+
+        const user = sessionData && sessionData.session ? sessionData.session.user : null;
+        if (!user || user.is_anonymous) return { needsLogin: true };
+
+        const { data, error } = await client
+            .from("profiles")
+            .select("elo_rating")
+            .eq("id", user.id)
+            .maybeSingle();
+
+        if (error) throw error;
+        if (!data || !Number.isFinite(data.elo_rating)) throw new Error("No rating found");
+
+        return { rating: data.elo_rating };
+    }
+
+    let rankedModal = null;          // the open modal's root element (null = closed)
+    let rankedBusy = false;          // a rating lookup is in flight
+    let rankedKeyHandler = null;
+
+    function closeRankedModal() {
+        if (rankedKeyHandler) document.removeEventListener("keydown", rankedKeyHandler);
+        rankedKeyHandler = null;
+
+        if (rankedModal) rankedModal.remove();
+        rankedModal = null;
+
+        if (rankedButton && typeof rankedButton.focus === "function") rankedButton.focus();
+    }
+
+    function openRankedModal(rating) {
+        if (rankedModal) closeRankedModal();
+
+        const tier = getTier(rating);
+
+        const root = makeEl("div", {
+            position: "fixed",
+            inset: "0",
+            zIndex: "9000",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "24px",
+            background: "rgba(0, 0, 0, 0.78)"
+        });
+        root.id = "numera-ranked-modal";
+        root.setAttribute("role", "dialog");
+        root.setAttribute("aria-modal", "true");
+        root.setAttribute("aria-labelledby", "numera-ranked-title");
+
+        const card = makeEl("div", {
+            width: "100%",
+            maxWidth: "380px",
+            padding: "32px 28px",
+            borderRadius: "16px",
+            background: "#18181b",
+            border: "1px solid #27272a",
+            color: "#fafafa",
+            textAlign: "center",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "14px"
+        });
+
+        const label = makeEl("h2", {
+            margin: "0",
+            fontSize: "0.85rem",
+            letterSpacing: "0.2em",
+            fontWeight: "600",
+            color: COLOR_NEUTRAL
+        }, "YOUR RATING");
+        label.id = "numera-ranked-title";
+
+        const value = makeEl("div", {
+            fontFamily: "'Orbitron', 'Inter', sans-serif",
+            fontSize: "3.25rem",
+            fontWeight: "900",
+            lineHeight: "1.1"
+        }, String(rating));
+
+        const badge = makeEl("span", {
+            padding: "6px 18px",
+            borderRadius: "999px",
+            border: `1px solid ${tier.color}`,
+            color: tier.color,
+            fontWeight: "700",
+            letterSpacing: "0.12em",
+            fontSize: "0.85rem",
+            textTransform: "uppercase"
+        }, tier.name);
+        badge.setAttribute("data-tier", tier.name.toLowerCase());
+
+        const actions = makeEl("div", {
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+            width: "100%",
+            marginTop: "10px"
+        });
+
+        const searchButton = makeActionButton("SEARCH FOR MATCH", onRankedSearchClick, true);
+        const closeButton = makeActionButton("BACK", closeRankedModal, false);
+        actions.append(searchButton, closeButton);
+
+        card.append(label, value, badge, actions);
+        root.appendChild(card);
+
+        // Click on the dark backdrop (not the card) closes the modal.
+        root.addEventListener("click", (event) => {
+            if (event.target === root) closeRankedModal();
+        });
+
+        rankedKeyHandler = (event) => {
+            if (event.key === "Escape") closeRankedModal();
+        };
+        document.addEventListener("keydown", rankedKeyHandler);
+
+        document.body.appendChild(root);
+        rankedModal = root;
+        searchButton.focus();
+    }
+
+    // Placeholder: ranked matchmaking is built in the next phase.
+    function onRankedSearchClick() {
         toast("Searching for ranked opponent...");
+    }
+
+    async function onRankedClick() {
+        if (rankedBusy) return;
+        rankedBusy = true;
+
+        try {
+            const result = await fetchOwnRating();
+
+            if (result.needsLogin) {
+                toast("Please log in to play Ranked.");
+                return;
+            }
+
+            openRankedModal(result.rating);
+        } catch (err) {
+            console.error("[ranked] couldn't load rating:", err);
+            toast("Couldn't load your rating. Please try again.");
+        } finally {
+            rankedBusy = false;
+        }
     }
 
     // -- Reset (called by numera.js) -----
@@ -88,6 +274,8 @@
     // The menu has no transient state any more; this stays so numera.js can
     // keep calling it when the screen opens or the player returns to the menu.
     function resetLobbyUI() {
+        if (rankedModal) closeRankedModal();
+
         for (const btn of [aiButton, quickButton, rankedButton]) {
             if (btn && typeof btn.blur === "function") btn.blur();
         }
