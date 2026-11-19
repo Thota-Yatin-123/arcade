@@ -329,7 +329,12 @@
                 <div id="rooms-lobby" class="rooms-lobby hidden">
                     <div class="lobby-topline">
                         <span class="lobby-status"><span class="lobby-status-dot"></span>LOBBY LINK ACTIVE</span>
-                        <span class="lobby-visibility" id="lobby-visibility">PUBLIC</span>
+                        <div class="lobby-topline-right">
+                            <span class="lobby-visibility" id="lobby-visibility">PUBLIC</span>
+                            <button type="button" class="rooms-btn rooms-btn-ghost rooms-btn-compact hidden" id="toggle-public-btn">
+                                <i data-lucide="lock"></i><span id="toggle-public-text">MAKE PRIVATE</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="lobby-code-panel">
@@ -342,7 +347,10 @@
                                 <i data-lucide="copy"></i>
                             </button>
                             <button type="button" class="rooms-btn rooms-btn-danger" id="leave-room-btn">
-                                <i data-lucide="log-out"></i><span>LEAVE</span>
+                                <i data-lucide="log-out"></i><span id="leave-room-text">LEAVE</span>
+                            </button>
+                            <button type="button" class="rooms-btn rooms-btn-delete hidden" id="delete-room-btn">
+                                <i data-lucide="trash-2"></i><span>DELETE ROOM</span>
                             </button>
                         </div>
                     </div>
@@ -398,6 +406,29 @@
             </section>
 
         </main>
+
+        <!-- =====================================
+         DELETE ROOM MODAL
+    ===================================== -->
+    <div class="modal-overlay hidden" id="delete-room-modal" style="z-index: 11000;">
+        <div class="modal" style="max-width: 400px; text-align: center;">
+            <div style="width: 50px; height: 50px; background: var(--danger-bg); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 1px solid var(--danger);">
+                <i data-lucide="trash-2" style="color: var(--danger); width: 24px; height: 24px;"></i>
+            </div>
+            <h2 style="color: var(--text-main); margin-bottom: 15px;">DELETE ROOM?</h2>
+            <p style="color: var(--text-muted); font-size: 13px; line-height: 1.6; margin-bottom: 25px;">
+                This will kick everyone out of the lobby. This action cannot be undone.
+            </p>
+            <div style="display: flex; gap: 10px;">
+                <button type="button" class="play-button" id="cancel-delete-btn" style="flex: 1; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">
+                    CANCEL
+                </button>
+                <button type="button" class="play-button" id="confirm-delete-btn" style="flex: 1; background: var(--danger); color: white; border: none;">
+                    DELETE
+                </button>
+            </div>
+        </div>
+    </div>
 
     </div>
 

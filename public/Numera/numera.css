@@ -4545,3 +4545,621 @@ html.light-theme .modal {
         transition: none !important;
     }
 }
+
+/* Safari: stop the card back from showing through the front face */
+.card-inner {
+    -webkit-transform-style: preserve-3d;
+    transform-style: preserve-3d;
+}
+
+.card-face {
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
+.card-face-back {
+    -webkit-transform: rotateY(0deg) translateZ(0.1px);
+    transform: rotateY(0deg) translateZ(0.1px);
+}
+
+.card-face-front {
+    -webkit-transform: rotateY(180deg) translateZ(0.1px);
+    transform: rotateY(180deg) translateZ(0.1px);
+}
+
+/* =====================================================================
+   NUMERA — PLAY MODE MENU (Singleplayer / Quick Play / Ranked)
+   Three large glass cards inside #numera-friends-screen.
+   Shared base: .play-mode-card. Per-card vibe: .pm-ai / .pm-quick / .pm-ranked
+   Each card sets --pm (its main colour); everything else derives from it.
+===================================================================== */
+
+.play-modes-content {
+    width: min(1120px, 94%);
+    padding: 70px 0 44px;
+}
+
+.play-modes-content h1 span { color: var(--accent-label); }
+
+.play-modes-content .friends-description { margin-bottom: 38px; }
+
+.play-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+    text-align: left;
+}
+
+/* ---------- Base card (dark glass) ---------- */
+
+.play-mode-card {
+    --pm: var(--accent);
+    --pm-text: var(--accent-text);
+
+    position: relative;
+    isolation: isolate;
+    min-height: 400px;
+    padding: 26px 26px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+    color: var(--text-main);
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--border-color);
+    background:
+        linear-gradient(165deg,
+            color-mix(in srgb, var(--pm) 7%, var(--bg-panel)) 0%,
+            color-mix(in srgb, var(--bg-panel) 88%, transparent) 55%,
+            color-mix(in srgb, var(--bg-main) 92%, transparent) 100%);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 14px 36px var(--shadow-medium);
+    transition:
+        transform 0.35s var(--ease-out),
+        border-color 0.3s ease,
+        box-shadow 0.35s ease;
+}
+
+html.light-theme .play-mode-card {
+    background: linear-gradient(165deg, color-mix(in srgb, var(--pm) 8%, #ffffff), #ffffff 60%);
+    box-shadow: 0 10px 30px var(--shadow-soft);
+}
+
+.play-mode-card > * { position: relative; z-index: 2; }
+
+/* Decorative layer: each variant paints its own pattern here */
+.play-mode-card .pm-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.6s var(--ease-out);
+}
+
+/* Soft colour bloom that follows the hover */
+.play-mode-card::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    width: 340px;
+    height: 340px;
+    left: 50%;
+    top: -120px;
+    margin-left: -170px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--pm) 26%, transparent), transparent 68%);
+    opacity: 0.35;
+    pointer-events: none;
+    transition: opacity 0.4s ease, transform 0.5s var(--ease-out);
+}
+
+.play-mode-card:hover {
+    transform: translateY(-8px);
+    border-color: var(--pm);
+}
+
+.play-mode-card:hover::before {
+    opacity: 1;
+    transform: scale(1.15);
+}
+
+.play-mode-card:active { transform: translateY(-3px) scale(0.99); }
+
+.play-mode-card:focus-visible {
+    outline: 2px solid var(--pm);
+    outline-offset: 4px;
+}
+
+/* HUD corner brackets */
+.pm-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0.55;
+    transition: opacity 0.25s ease, transform 0.3s var(--ease-out);
+}
+
+.pm-corner-tl {
+    top: 11px;
+    left: 11px;
+    border-top: 2px solid var(--pm);
+    border-left: 2px solid var(--pm);
+    border-top-left-radius: 5px;
+}
+
+.pm-corner-br {
+    right: 11px;
+    bottom: 11px;
+    border-right: 2px solid var(--pm);
+    border-bottom: 2px solid var(--pm);
+    border-bottom-right-radius: 5px;
+}
+
+.play-mode-card:hover .pm-corner { opacity: 1; }
+.play-mode-card:hover .pm-corner-tl { transform: translate(-2px, -2px); }
+.play-mode-card:hover .pm-corner-br { transform: translate(2px, 2px); }
+
+/* Top row */
+.pm-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 6px 0;
+}
+
+.pm-index {
+    font-family: var(--font-hud);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    color: var(--pm);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--pm) 60%, transparent);
+}
+
+.pm-tag {
+    font-family: var(--font-hud);
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: var(--pm-text);
+    border: 1px solid color-mix(in srgb, var(--pm) 45%, transparent);
+    background: color-mix(in srgb, var(--pm) 10%, transparent);
+}
+
+/* Icon */
+.pm-icon-wrap {
+    position: relative;
+    align-self: center;
+    margin: 34px 0 26px;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 24px;
+    color: var(--pm-text);
+    border: 1px solid color-mix(in srgb, var(--pm) 50%, transparent);
+    background:
+        radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--pm) 22%, transparent), transparent 70%),
+        color-mix(in srgb, var(--bg-main) 70%, transparent);
+    box-shadow:
+        0 0 26px color-mix(in srgb, var(--pm) 28%, transparent),
+        inset 0 0 22px color-mix(in srgb, var(--pm) 12%, transparent);
+    transition: transform 0.4s var(--ease-out), box-shadow 0.35s ease;
+}
+
+.pm-icon-wrap > svg {
+    width: 44px;
+    height: 44px;
+    stroke-width: 1.7;
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--pm) 70%, transparent));
+}
+
+.play-mode-card:hover .pm-icon-wrap {
+    transform: translateY(-3px) scale(1.06);
+    box-shadow:
+        0 0 42px color-mix(in srgb, var(--pm) 50%, transparent),
+        inset 0 0 26px color-mix(in srgb, var(--pm) 20%, transparent);
+}
+
+/* Text */
+.pm-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+.pm-kicker {
+    font-family: var(--font-hud);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    color: var(--pm-text);
+}
+
+.pm-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(22px, 2.4vw, 28px);
+    letter-spacing: 0.08em;
+    line-height: 1.15;
+    color: var(--text-main);
+}
+
+.pm-desc {
+    font-family: var(--font-hud);
+    font-weight: 500;
+    font-size: 15px;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+}
+
+/* Footer */
+.pm-footer {
+    margin-top: auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 16px;
+    border-top: 1px solid var(--mode-footer-divider);
+    font-family: var(--font-hud);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--pm-text);
+}
+
+.pm-arrow {
+    font-size: 21px;
+    line-height: 1;
+    transition: transform 0.25s var(--ease-out);
+}
+
+.play-mode-card:hover .pm-arrow { transform: translateX(7px); }
+
+
+/* ---------- SINGLEPLAYER — circuit board / bot ---------- */
+
+.pm-ai {
+    --pm: var(--accent);
+    --pm-text: var(--accent-text);
+}
+
+.pm-ai .pm-bg {
+    opacity: 0.55;
+    background-image:
+        /* circuit nodes */
+        radial-gradient(circle at 18% 30%, color-mix(in srgb, var(--pm) 70%, transparent) 0 2.5px, transparent 3px),
+        radial-gradient(circle at 82% 62%, color-mix(in srgb, var(--pm) 70%, transparent) 0 2.5px, transparent 3px),
+        radial-gradient(circle at 64% 84%, color-mix(in srgb, var(--pm) 60%, transparent) 0 2px, transparent 2.5px),
+        /* fine grid */
+        linear-gradient(color-mix(in srgb, var(--pm) 11%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--pm) 11%, transparent) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 26px 26px, 26px 26px;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 70%, transparent 100%);
+}
+
+/* circuit traces */
+.pm-ai .pm-bg::before,
+.pm-ai .pm-bg::after {
+    content: "";
+    position: absolute;
+    border: 1px solid color-mix(in srgb, var(--pm) 40%, transparent);
+    pointer-events: none;
+}
+
+.pm-ai .pm-bg::before {
+    left: 18%;
+    top: 30%;
+    width: 34%;
+    height: 22%;
+    border-right: 0;
+    border-bottom: 0;
+    border-top-left-radius: 8px;
+}
+
+.pm-ai .pm-bg::after {
+    right: 18%;
+    top: 46%;
+    width: 24%;
+    height: 16%;
+    border-left: 0;
+    border-top: 0;
+    border-bottom-right-radius: 8px;
+}
+
+.pm-ai:hover {
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--pm) 45%, transparent),
+        0 0 34px color-mix(in srgb, var(--pm) 34%, transparent),
+        0 24px 48px var(--shadow-strong);
+}
+
+.pm-ai:hover .pm-bg { opacity: 0.95; transform: scale(1.04); }
+
+/* the CPU "boots": a gentle pulse */
+.pm-ai:hover .pm-icon-wrap > svg { animation: pm-cpu-pulse 1.4s ease-in-out infinite; }
+
+@keyframes pm-cpu-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.6; }
+}
+
+
+/* ---------- QUICK PLAY — lightning / speed ---------- */
+
+.pm-quick {
+    --pm: var(--accent-hover);
+    --pm-text: var(--accent-text);
+}
+
+.pm-quick .pm-bg {
+    opacity: 0.5;
+    background-image: repeating-linear-gradient(
+        -62deg,
+        transparent 0 22px,
+        color-mix(in srgb, var(--pm) 13%, transparent) 22px 24px,
+        transparent 24px 52px,
+        color-mix(in srgb, var(--pm) 7%, transparent) 52px 53px
+    );
+    -webkit-mask-image: linear-gradient(135deg, transparent 0%, #000 45%, transparent 100%);
+    mask-image: linear-gradient(135deg, transparent 0%, #000 45%, transparent 100%);
+}
+
+/* a bright streak that sweeps across on hover */
+.pm-quick .pm-bg::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 45%;
+    background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--pm) 34%, transparent), transparent);
+    transform: skewX(-18deg);
+    opacity: 0;
+}
+
+.pm-quick:hover {
+    border-color: var(--pm);
+    box-shadow:
+        0 0 0 1px var(--pm),
+        0 0 28px color-mix(in srgb, var(--pm) 55%, transparent),
+        0 0 80px color-mix(in srgb, var(--pm) 22%, transparent),
+        inset 0 0 36px color-mix(in srgb, var(--pm) 14%, transparent),
+        0 24px 48px var(--shadow-strong);
+}
+
+.pm-quick:hover .pm-bg { opacity: 0.95; }
+
+.pm-quick:hover .pm-bg::after {
+    opacity: 1;
+    animation: pm-streak 1.1s var(--ease-out) infinite;
+}
+
+@keyframes pm-streak {
+    from { left: -60%; }
+    to   { left: 130%; }
+}
+
+.pm-quick:hover .pm-icon-wrap > svg { animation: pm-zap 0.9s ease-in-out infinite; }
+
+@keyframes pm-zap {
+    0%, 100% { transform: scale(1) rotate(0); }
+    20%      { transform: scale(1.14) rotate(-6deg); }
+    40%      { transform: scale(0.98) rotate(4deg); }
+    60%      { transform: scale(1.1) rotate(-3deg); }
+}
+
+
+/* ---------- RANKED — trophy / crown / gold ---------- */
+
+.pm-ranked {
+    --pm: var(--gold);
+    --pm-text: var(--gold-bright);
+    border-color: color-mix(in srgb, var(--gold) 38%, var(--border-color));
+}
+
+html.light-theme .pm-ranked {
+    --pm: var(--discard-mark);
+    --pm-text: var(--discard-mark);
+}
+
+.pm-ranked .pm-bg {
+    opacity: 0.9;
+    background:
+        radial-gradient(ellipse 80% 55% at 50% 0%, color-mix(in srgb, var(--pm) 20%, transparent), transparent 70%),
+        repeating-linear-gradient(
+            45deg,
+            transparent 0 18px,
+            color-mix(in srgb, var(--pm) 6%, transparent) 18px 19px
+        );
+}
+
+/* gold hairline along the top edge */
+.pm-ranked::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    left: 14%;
+    right: 14%;
+    top: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold-bright), transparent);
+    opacity: 0.7;
+    pointer-events: none;
+    transition: opacity 0.3s ease, left 0.4s var(--ease-out), right 0.4s var(--ease-out);
+}
+
+.pm-ranked:hover {
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--gold) 60%, transparent),
+        0 0 34px var(--gold-glow),
+        0 0 90px color-mix(in srgb, var(--gold) 20%, transparent),
+        inset 0 0 40px color-mix(in srgb, var(--gold) 10%, transparent),
+        0 24px 48px var(--shadow-strong);
+}
+
+.pm-ranked:hover::after {
+    opacity: 1;
+    left: 4%;
+    right: 4%;
+}
+
+.pm-ranked .pm-icon-wrap {
+    border-radius: 50%;
+    width: 104px;
+    height: 104px;
+    border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+    box-shadow:
+        0 0 0 6px color-mix(in srgb, var(--gold) 7%, transparent),
+        0 0 32px var(--gold-glow),
+        inset 0 0 24px color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+html.light-theme .pm-ranked .pm-icon-wrap {
+    box-shadow:
+        0 0 0 6px color-mix(in srgb, var(--pm) 8%, transparent),
+        0 0 24px color-mix(in srgb, var(--pm) 30%, transparent);
+}
+
+.pm-ranked .pm-icon-wrap > svg {
+    width: 48px;
+    height: 48px;
+}
+
+.pm-crown {
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    color: var(--gold-bright);
+    transition: transform 0.4s var(--ease-out);
+}
+
+.pm-crown svg {
+    width: 26px;
+    height: 26px;
+    stroke-width: 1.8;
+    filter: drop-shadow(0 0 8px var(--gold-bright-glow));
+}
+
+.pm-ranked:hover .pm-crown { transform: translateX(-50%) translateY(-4px) scale(1.12); }
+
+/* slow golden shimmer over the whole card on hover */
+.pm-ranked .pm-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--gold-bright) 16%, transparent) 50%, transparent 65%);
+    background-size: 250% 100%;
+    background-position: 160% 0;
+    opacity: 0;
+}
+
+.pm-ranked:hover .pm-bg::after {
+    opacity: 1;
+    animation: pm-shimmer 2.4s linear infinite;
+}
+
+@keyframes pm-shimmer {
+    from { background-position: 160% 0; }
+    to   { background-position: -60% 0; }
+}
+
+.pm-ranked .pm-title {
+    color: var(--gold-bright);
+    text-shadow: 0 0 22px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+html.light-theme .pm-ranked .pm-title {
+    color: var(--discard-mark);
+    text-shadow: none;
+}
+
+.pm-ranked .pm-tag {
+    border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+    background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 960px) {
+    .play-mode-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        max-width: 560px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    /* horizontal layout so stacked cards stay compact */
+    .play-mode-card {
+        min-height: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        grid-template-areas:
+            "top    top"
+            "icon   body"
+            "footer footer";
+        column-gap: 20px;
+        padding: 22px 22px 18px;
+    }
+
+    .play-mode-card .pm-top    { grid-area: top; }
+    .play-mode-card .pm-icon-wrap { grid-area: icon; margin: 14px 0 6px; width: 76px; height: 76px; align-self: center; }
+    .play-mode-card .pm-body   { grid-area: body; margin: 14px 0 10px; align-self: center; }
+    .play-mode-card .pm-footer { grid-area: footer; }
+
+    .play-mode-card .pm-icon-wrap > svg { width: 34px; height: 34px; }
+    .pm-ranked .pm-icon-wrap { width: 82px; height: 82px; }
+    .pm-ranked .pm-icon-wrap > svg { width: 36px; height: 36px; }
+    .pm-crown { top: -18px; }
+    .pm-crown svg { width: 22px; height: 22px; }
+}
+
+@media (max-width: 750px) {
+    .play-modes-content { padding: 84px 0 36px; }
+}
+
+@media (max-width: 420px) {
+    .play-mode-card {
+        grid-template-columns: 1fr;
+        grid-template-areas: "top" "icon" "body" "footer";
+        text-align: center;
+    }
+    .play-mode-card .pm-icon-wrap { justify-self: center; }
+    .pm-desc { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .play-mode-card,
+    .play-mode-card .pm-bg,
+    .play-mode-card::before,
+    .pm-icon-wrap,
+    .pm-arrow,
+    .pm-corner,
+    .pm-crown {
+        transition: none !important;
+    }
+
+    .pm-ai:hover .pm-icon-wrap > svg,
+    .pm-quick:hover .pm-icon-wrap > svg,
+    .pm-quick:hover .pm-bg::after,
+    .pm-ranked:hover .pm-bg::after {
+        animation: none !important;
+    }
+}

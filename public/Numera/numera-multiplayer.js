@@ -1,320 +1,99 @@
 // =====================================
-// NUMERA — LOBBY UI (Host / Join / Start) + GAME SESSIONS
+// NUMERA — PLAY MODE MENU (Singleplayer / Quick Play / Ranked) + GAME SESSIONS
 // =====================================
 //
-// Two ways into a multiplayer match:
+// Ways into a match:
 //
 //   1. Arcade Hub "Game Session":  numera.html?session=<SESSION_ID>
-//      The old lobby is hidden, the shared socket connects (numera.js attaches
+//      The mode menu is hidden, the shared socket connects (numera.js attaches
 //      the Supabase JWT, which server.js verifies) and we send "join-session".
 //      The server checks the Supabase roster, seats us and starts the match
 //      once both players are there. A full-screen status overlay covers the
-//      page until the first "game-update" arrives.
+//      page until the first "game-update" arrives. This always takes priority.
 //
 //   2. Standalone: numera.html with no ?session=
-//      The original Host / Join room-code lobby, completely unchanged.
+//      The three-card play menu:
+//        - Singleplayer (vs AI)  -> opens the existing AI select screen
+//        - Quick Play            -> placeholder toast (matchmaking: next phase)
+//        - Ranked                -> placeholder toast (matchmaking: next phase)
 //
 // No game state, no cards, no animation in this file.
 //
 // Relies on numera.js (loaded first) for:
-//   socket, connectSocket(), showToast(), leaveServerRoom()
+//   connectSocket(), showToast()
 //
-// Sends:     create-room, join-room, start-match, (leave-room via numera.js)
-//            join-session            (Game Session mode only)
-// Listens:   room-created, room-joined, peer-joined, error-message
-//            session-waiting, session-denied, game-update   (Game Session mode)
-// Exposes:   window.resetLobbyUI()   — numera.js calls this when the friends
-//                                      screen opens / the player returns to menu
-//
-// When the host starts the match the server sends the first "game-update",
-// and numera.js switches both players to the battle screen by itself.
+// Sends:     join-session            (Game Session mode only)
+// Listens:   room-joined, peer-joined, error-message, session-waiting,
+//            session-denied, game-update ...  (Game Session mode only)
+// Exposes:   window.resetLobbyUI()   - numera.js calls this when the play-mode
+//                                      screen opens / the player returns to the
+//                                      menu. Kept as a harmless reset hook.
 // =====================================
 
 (function () {
     "use strict";
 
-    // ── Elements ────────────────────────
+    // -- Elements ------------------------
 
-    const hostMatchButton    = document.getElementById("host-match-button");
-    const joinMatchButton    = document.getElementById("join-match-button");
-    const hostPanel          = document.getElementById("host-panel");
-    const joinPanel          = document.getElementById("join-panel");
-    const generatedCode      = document.getElementById("generated-room-code");
-    const copyButton         = document.getElementById("copy-room-code-button");
-    const copyNotification   = document.getElementById("copy-notification");
-    const hostStatus         = document.getElementById("host-status");
-    const joinForm           = document.getElementById("join-room-form");
-    const roomInput          = document.getElementById("room-code-input");
-    const joinButton         = document.getElementById("join-room-button");
-    const roomFeedback       = document.getElementById("room-feedback");
-    const friendsScreenEl    = document.getElementById("numera-friends-screen");
+    const playScreenEl    = document.getElementById("numera-friends-screen");   // the 3-card menu
+    const aiButton        = document.getElementById("mode-ai-button");
+    const quickButton     = document.getElementById("mode-quick-button");
+    const rankedButton    = document.getElementById("mode-ranked-button");
 
-    // ── Constants ───────────────────────
-
-    const CODE_PLACEHOLDER = "NUM-XXXXXX";
-    const ROOM_CODE_PATTERN = /^NUM-[A-HJ-NP-Z2-9]{6}$/;   // same as server.js
-
-    const DEFAULT_FEEDBACK = "Ask your friend for their room code.";
+    // -- Constants -----------------------
 
     const COLOR_NEUTRAL = "#a1a1aa";
     const COLOR_OK      = "#60a5fa";
-    const COLOR_WARN    = "#facc15";
     const COLOR_ERROR   = "#f87171";
 
-    // ── Lobby state (UI only) ───────────
-
-    let lobbyRole = null;        // null | "host" | "guest" — what the player is doing in the lobby
-    let hostCode = null;         // room code shown on the host panel
-    let boundSocket = null;      // the socket instance our listeners are attached to
-    let startButton = null;
-
-    // ── Small helpers ───────────────────
-
-    function setHostStatus(text, state) {
-        if (!hostStatus) return;
-
-        hostStatus.textContent = text;
-        hostStatus.classList.toggle("connected", state === "connected");
-        hostStatus.classList.toggle("error", state === "error");
-    }
-
-    function setFeedback(text, color) {
-        if (!roomFeedback) return;
-
-        roomFeedback.textContent = text;
-        roomFeedback.style.color = color || "";
-    }
-
-    function setJoinPending(pending) {
-        if (joinButton) joinButton.disabled = pending;
-        if (roomInput) roomInput.disabled = pending;
-    }
-
-    function lobbyIsVisible() {
-        return !!friendsScreenEl && !friendsScreenEl.classList.contains("hidden");
-    }
+    // -- Small helpers -------------------
 
     function toast(text) {
         if (typeof showToast === "function") showToast(text);
     }
 
-    // ── Socket (provided by numera.js) ──
-
-    // connectSocket() returns the shared socket and creates it on first use.
-    // Our listeners are attached once per socket instance.
-    function getSocket() {
-        const s = connectSocket();
-        if (!s) return null;
-
-        if (boundSocket !== s) {
-            bindLobbyEvents(s);
-            boundSocket = s;
-        }
-
-        return s;
+    function showScreen(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove("hidden");
+        return el;
     }
 
-    function bindLobbyEvents(s) {
-        s.on("room-created", onRoomCreated);
-        s.on("room-joined", onRoomJoined);
-        s.on("peer-joined", onPeerJoined);
-        s.on("error-message", onErrorMessage);
-    }
+    // -- Mode handlers -------------------
 
-    // ── Server events → lobby DOM ───────
+    // Singleplayer: hand over to the existing AI flow in numera.js by
+    // triggering the original "Play Against AI" button (that handler owns the
+    // navigation to the AI select screen). If that button is ever missing,
+    // fall back to swapping the screens directly.
+    function onAiClick() {
+        const mainAiButton = document.getElementById("play-ai-button");
 
-    function onRoomCreated({ code, mode } = {}) {
-        // AI matches also answer with room-created; that is not a lobby room.
-        if (mode === "ai") return;
-        if (lobbyRole !== "host") return;
-
-        hostCode = code || null;
-
-        if (generatedCode) generatedCode.textContent = hostCode || CODE_PLACEHOLDER;
-        setHostStatus("Waiting for opponent to join...");
-    }
-
-    function onRoomJoined() {
-        if (lobbyRole !== "guest") return;
-
-        setJoinPending(false);
-        setFeedback("Connected! Waiting for host to start...", COLOR_OK);
-    }
-
-    function onPeerJoined() {
-        if (lobbyRole !== "host") return;
-
-        setHostStatus("Opponent joined! Ready when you are.", "connected");
-        showStartButton();
-    }
-
-    function onErrorMessage(text) {
-        if (!lobbyIsVisible()) return;
-
-        const message = typeof text === "string" && text ? text : "Something went wrong.";
-
-        if (lobbyRole === "host") {
-            setHostStatus(message, "error");
-
-            // A rejected start-match (e.g. opponent left) must be retryable.
-            if (startButton) {
-                startButton.disabled = false;
-                startButton.textContent = "START MATCH";
-            }
+        if (mainAiButton) {
+            mainAiButton.click();
             return;
         }
 
-        // Guest / not yet chosen: show it under the join form.
-        setJoinPending(false);
-        setFeedback(message, COLOR_ERROR);
+        if (playScreenEl) playScreenEl.classList.add("hidden");
+        showScreen("numera-ai-select-screen");
     }
 
-    // ── Host flow ───────────────────────
-
-    function onHostClick() {
-        const s = getSocket();
-        if (!s) return;
-
-        // Drop any room we were already in; the server also does this on create-room.
-        resetLobbyUI();
-
-        lobbyRole = "host";
-
-        if (hostPanel) hostPanel.classList.remove("hidden");
-        if (joinPanel) joinPanel.classList.add("hidden");
-
-        setHostStatus("Creating room...");
-
-        s.emit("create-room");
+    // Placeholder: Socket.IO matchmaking is built in the next phase.
+    function onQuickPlayClick() {
+        toast("Searching for opponent...");
     }
 
-    function showStartButton() {
-        if (!hostPanel) return;
-
-        if (!startButton) {
-            startButton = document.getElementById("mp-start-button");
-        }
-
-        if (!startButton) {
-            startButton = document.createElement("button");
-            startButton.type = "button";
-            startButton.id = "mp-start-button";
-            startButton.className = "mp-start-button";
-            hostPanel.appendChild(startButton);
-        }
-
-        if (!startButton.dataset.bound) {
-            startButton.addEventListener("click", onStartClick);
-            startButton.dataset.bound = "1";
-        }
-
-        startButton.textContent = "START MATCH";
-        startButton.disabled = false;
-        startButton.classList.remove("hidden");
+    // Placeholder: ranked matchmaking + ELO is built in a later phase.
+    function onRankedClick() {
+        toast("Searching for ranked opponent...");
     }
 
-    function onStartClick() {
-        const s = getSocket();
-        if (!s || lobbyRole !== "host") return;
+    // -- Reset (called by numera.js) -----
 
-        startButton.disabled = true;
-        startButton.textContent = "STARTING...";
-
-        // The first "game-update" moves everyone to the battle screen.
-        s.emit("start-match");
-    }
-
-    async function onCopyClick() {
-        if (!hostCode) return;
-
-        try {
-            await navigator.clipboard.writeText(hostCode);
-
-            if (copyNotification) {
-                copyNotification.classList.add("show");
-                setTimeout(() => copyNotification.classList.remove("show"), 1800);
-            }
-        } catch {
-            toast("Couldn't copy automatically.");
-        }
-    }
-
-    // ── Guest flow ──────────────────────
-
-    function onJoinOptionClick() {
-        // Switching from hosting to joining: leave the room we created.
-        if (lobbyRole === "host") {
-            if (typeof leaveServerRoom === "function") leaveServerRoom();
-            resetLobbyUI();
-        }
-
-        lobbyRole = "guest";
-
-        if (hostPanel) hostPanel.classList.add("hidden");
-        if (joinPanel) joinPanel.classList.remove("hidden");
-
-        setFeedback(DEFAULT_FEEDBACK);
-
-        if (roomInput) {
-            roomInput.value = "";
-            roomInput.focus();
-        }
-    }
-
-    function onJoinSubmit(event) {
-        event.preventDefault();
-
-        const code = ((roomInput && roomInput.value) || "")
-            .trim()
-            .toUpperCase()
-            .replace(/\s+/g, "");
-
-        if (!code) {
-            setFeedback("Please enter a room code.", COLOR_WARN);
-            return;
-        }
-
-        if (!ROOM_CODE_PATTERN.test(code)) {
-            setFeedback("Invalid code. Room codes look like NUM-XXXXXX.", COLOR_ERROR);
-            return;
-        }
-
-        const s = getSocket();
-        if (!s) return;
-
-        lobbyRole = "guest";
-
-        setJoinPending(true);
-        setFeedback("Connecting to room...", COLOR_NEUTRAL);
-
-        s.emit("join-room", code);
-    }
-
-    // ── Reset (called by numera.js) ─────
-
+    // The menu has no transient state any more; this stays so numera.js can
+    // keep calling it when the screen opens or the player returns to the menu.
     function resetLobbyUI() {
-        lobbyRole = null;
-        hostCode = null;
-
-        // Host panel
-        if (hostPanel) hostPanel.classList.add("hidden");
-        if (generatedCode) generatedCode.textContent = CODE_PLACEHOLDER;
-        setHostStatus("Creating room...");
-
-        if (copyNotification) copyNotification.classList.remove("show");
-
-        if (startButton) {
-            startButton.disabled = false;
-            startButton.textContent = "START MATCH";
-            startButton.remove();
-            startButton = null;
+        for (const btn of [aiButton, quickButton, rankedButton]) {
+            if (btn && typeof btn.blur === "function") btn.blur();
         }
-
-        // Join panel
-        if (joinPanel) joinPanel.classList.add("hidden");
-        if (roomInput) roomInput.value = "";
-        setJoinPending(false);
-        setFeedback(DEFAULT_FEEDBACK);
     }
 
     window.resetLobbyUI = resetLobbyUI;
@@ -351,7 +130,7 @@
     }
 
     function hideLobbyUI() {
-        // The room-code lobby makes no sense for a hub session. It is only hidden,
+        // The play-mode menu makes no sense for a hub session. It is only hidden,
         // never removed, so numera.js navigation keeps working if the player
         // leaves the match and returns to the menu.
         for (const id of ["numera-mode-screen", "numera-ai-select-screen", "numera-ai-screen"]) {
@@ -359,11 +138,7 @@
             if (el) el.classList.add("hidden");
         }
 
-        if (friendsScreenEl) friendsScreenEl.classList.add("hidden");
-        if (hostPanel) hostPanel.classList.add("hidden");
-        if (joinPanel) joinPanel.classList.add("hidden");
-        if (hostMatchButton) hostMatchButton.style.display = "none";
-        if (joinMatchButton) joinMatchButton.style.display = "none";
+        if (playScreenEl) playScreenEl.classList.add("hidden");
     }
 
     // ── Overlay (text is only ever set with textContent) ──
@@ -476,7 +251,7 @@
         }
         actions.appendChild(makeActionButton("Back to Arcade", () => { window.location.href = HUB_URL; }, !allowRetry));
         actions.appendChild(makeActionButton("Play Numera", () => {
-            // The same page without the session: the normal menu and room codes.
+            // The same page without the session: the normal menu.
             window.location.href = window.location.pathname;
         }, false));
         actions.style.display = "flex";
@@ -645,23 +420,14 @@
         return true;
     }
 
-    // ── Wiring ──────────────────────────
+    // -- Wiring --------------------------
 
-    if (hostMatchButton) hostMatchButton.addEventListener("click", onHostClick);
-    if (joinMatchButton) joinMatchButton.addEventListener("click", onJoinOptionClick);
-    if (copyButton)      copyButton.addEventListener("click", onCopyClick);
-    if (joinForm)        joinForm.addEventListener("submit", onJoinSubmit);
+    if (aiButton)     aiButton.addEventListener("click", onAiClick);
+    if (quickButton)  quickButton.addEventListener("click", onQuickPlayClick);
+    if (rankedButton) rankedButton.addEventListener("click", onRankedClick);
 
-    if (roomInput) {
-        roomInput.addEventListener("input", () => {
-            const start = roomInput.selectionStart;
-            roomInput.value = roomInput.value.toUpperCase();
-            roomInput.setSelectionRange(start, start);
-        });
-    }
-
-    // ── Entry point ─────────────────────
-    // ?session=<id> → Game Session mode. Otherwise nothing changes and the
-    // room-code lobby above works exactly as before.
+    // -- Entry point ---------------------
+    // ?session=<id> -> Game Session mode (hides the menu, connects directly).
+    // Otherwise nothing changes and the three-card menu is used as normal.
     initSessionMode();
 })();

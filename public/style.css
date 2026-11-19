@@ -3776,6 +3776,41 @@ html.light-theme .axiom-cursor {
     font-size: 12px;
 }
 
+/* ---------- Host controls ---------- */
+.lobby-topline-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rooms-btn-compact {
+    padding: 6px 12px;
+    font-size: 10px;
+}
+
+.rooms-btn-compact svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* Darker, solid danger button for destructive room deletion */
+.rooms-btn-delete {
+    background: color-mix(in srgb, var(--danger) 70%, black);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
+.rooms-btn-delete:hover:not(:disabled) {
+    background: var(--danger);
+    border-color: var(--danger);
+    box-shadow: 0 0 20px var(--danger-bg);
+}
+
+.rooms-btn-delete:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--danger-bg);
+}
+
 /* ---------- Light theme tweaks ---------- */
 html.light-theme .lobby-code {
     text-shadow: none;

@@ -1151,6 +1151,10 @@ window.loadNotifications = loadNotifications;
         visibility: $("lobby-visibility"),
         copyBtn: $("copy-code-btn"),
         leaveBtn: $("leave-room-btn"),
+        leaveText: $("leave-room-text"),
+        deleteBtn: $("delete-room-btn"),
+        togglePublicBtn: $("toggle-public-btn"),
+        togglePublicText: $("toggle-public-text"),
         count: $("lobby-count"),
         players: $("lobby-players"),
         gameSelect: $("lobby-game-select"),
@@ -1412,9 +1416,24 @@ window.loadNotifications = loadNotifications;
         els.warning.classList.toggle("hidden", check.ok);
         els.warningText.textContent = check.message;
 
+        // Host-only controls: launch, visibility toggle, delete.
+        els.launchBtn.classList.toggle("hidden", !hostView);
         els.launchBtn.disabled = !(hostView && check.ok) || launching;
         els.hostNote.classList.toggle("hidden", hostView);
         els.waitNote.classList.toggle("hidden", hostView);
+
+        els.togglePublicBtn.classList.toggle("hidden", !hostView);
+        els.togglePublicText.textContent = room.isPublic ? "MAKE PRIVATE" : "MAKE PUBLIC";
+
+        els.deleteBtn.classList.toggle("hidden", !hostView);
+        els.leaveText.textContent = hostView ? "LEAVE (KEEP ROOM)" : "LEAVE";
+
+        // Swap the lock icon to match the action the button will perform.
+        const toggleIcon = els.togglePublicBtn.querySelector("[data-lucide], svg");
+        if (toggleIcon) {
+            const fresh = icon(room.isPublic ? "lock" : "globe");
+            toggleIcon.replaceWith(fresh);
+        }
 
         redraw();
     }
@@ -1561,6 +1580,59 @@ window.loadNotifications = loadNotifications;
         }
     }
 
+    async function togglePublic() {
+        if (busy || !currentRoom || !isHost(currentRoom)) return;
+        busy = true;
+        els.togglePublicBtn.disabled = true;
+
+        const makePublic = !currentRoom.isPublic;
+
+        try {
+            await rpc("set_room_public", { p_room: currentRoom.id, p_public: makePublic });
+            currentRoom.isPublic = makePublic;
+            renderSignature = "";
+            renderLobby(currentRoom);
+            toast(makePublic ? "Room is now public." : "Room is now private.", true);
+        } catch (err) {
+            console.error("set_room_public failed:", err);
+            toast(errMessage(err, "Could not change room visibility."), false);
+        } finally {
+            busy = false;
+            els.togglePublicBtn.disabled = false;
+        }
+    }
+
+    // 1. Open the custom modal instead of the native confirm
+    function deleteRoom() {
+        if (busy || !currentRoom || !isHost(currentRoom)) return;
+        document.getElementById("delete-room-modal").classList.remove("hidden");
+    }
+
+    // 2. Wire up the modal buttons
+    document.getElementById("cancel-delete-btn")?.addEventListener("click", () => {
+        document.getElementById("delete-room-modal").classList.add("hidden");
+    });
+
+    document.getElementById("confirm-delete-btn")?.addEventListener("click", async () => {
+        document.getElementById("delete-room-modal").classList.add("hidden");
+        
+        if (busy || !currentRoom || !isHost(currentRoom)) return;
+        busy = true;
+        els.deleteBtn.disabled = true;
+
+        try {
+            await rpc("delete_room", { p_room: currentRoom.id });
+            leaveToBrowse();
+            toast("Room deleted.", true);
+        } catch (err) {
+            console.error("delete_room failed:", err);
+            toast(errMessage(err, "Could not delete the room."), false);
+        } finally {
+            busy = false;
+            els.deleteBtn.disabled = false;
+        }
+    });
+
     async function changeGame() {
         if (!currentRoom || !isHost(currentRoom)) return;
         const wanted = els.gameSelect.value;
@@ -1635,6 +1707,8 @@ window.loadNotifications = loadNotifications;
     els.createBtn.addEventListener("click", createRoom);
     els.refreshBtn.addEventListener("click", refreshList);
     els.leaveBtn.addEventListener("click", leaveRoom);
+    els.deleteBtn.addEventListener("click", deleteRoom);
+    els.togglePublicBtn.addEventListener("click", togglePublic);
     els.copyBtn.addEventListener("click", copyCode);
     els.launchBtn.addEventListener("click", launchRoomGame);
     els.gameSelect.addEventListener("change", changeGame);
@@ -1683,3 +1757,8 @@ window.loadNotifications = loadNotifications;
         }
     };
 })();
+document.getElementById("delete-room-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "delete-room-modal") {
+        document.getElementById("delete-room-modal").classList.add("hidden");
+    }
+});
