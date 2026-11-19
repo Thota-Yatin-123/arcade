@@ -2766,7 +2766,7 @@ function hideEndScreen() {
 function hideAllNumeraScreens() {
     modeScreen.classList.add("hidden");
     aiScreen.classList.add("hidden");
-    friendsScreen.classList.add("hidden");
+    if (friendsScreen) friendsScreen.classList.add("hidden");
     if (aiSelectScreen) aiSelectScreen.classList.add("hidden");
 }
 
