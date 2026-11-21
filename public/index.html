@@ -83,8 +83,8 @@
                 <!-- NEW VERSION BADGE -->
                 <button class="version-badge" id="version-badge">
                     <div class="version-info">
-                        <span class="version-number" id="version-number">v2.0r</span>
-                        <span class="version-status">2 Games · Release</span>
+                        <span class="version-number" id="version-number">v3.0a</span>
+                        <span class="version-status">2 Games · Ranked</span>
                     </div>
                     <div class="ping-badge" id="ping-dot" data-quality="unknown">
                         <span class="ping-badge-dot"></span>
@@ -746,6 +746,27 @@
             
             <div class="changelog-list">
                 
+                <!-- v3.0a RANKED + SOCIAL UPDATE -->
+                <div class="changelog-entry">
+                    <div class="changelog-header">
+                        <span class="changelog-version">v3.0a</span>
+                        <span class="changelog-date">Nov 21, 2026</span>
+                    </div>
+                    <div class="changelog-tags">
+                        <span class="tag tag-hub">HUB</span>
+                        <span class="tag tag-game">NUMERA</span>
+                        <span class="tag tag-security">SECURITY</span>
+                        <span class="tag tag-ui">UI/UX</span>
+                    </div>
+                    <ul>
+                        <li><strong>Hub & Social:</strong> Game Rooms are live. Create a lobby, share the room code, and launch straight into a match with friends or strangers. Public rooms are discoverable from the Rooms page. Added a notification center and a full profile modal with match history, game filters, and per-game stats.</li>
+                        <li><strong>Numera — Ranked:</strong> The ELO ladder is in. Every Ranked match now moves your rating on a K=32 scale, with a protected peak rating, tier badges (Bronze through Diamond), and an animated rating change on the end-of-match screen. Ratings are read on the server and enforced by row-level security — clients never see or set their own numbers.</li>
+                        <li><strong>Numera — Matchmaking:</strong> Quick Play and Ranked queues are live. Ranked pairs you with opponents near your rating; the search window widens the longer you wait so nobody sits in the queue forever. Quick Play is unrated and instant. Ranked can no longer be created by room code, closing the friend-farming loophole.</li>
+                        <li><strong>Numera — Redesign:</strong> The play-mode menu is now a three-card battle selector (VS AI / Quick Play / Ranked). The multiplayer lobby was rebuilt on a high-tech terminal interface. In-match rules were reorganized into tabbed panels with dedicated sections for operators, functions, statuses, and shortcuts.</li>
+                        <li><strong>Security & System:</strong> All match results are now recorded server-side with verified player identities. Rating columns are locked behind a database trigger so no account can edit its own ELO. Ranked abandon and disconnect states are handled by a timed grace window, and every queue action is rate-limited.</li>
+                    </ul>
+                </div>
+
                 <!-- v2.0r MEGA RELEASE -->
                 <div class="changelog-entry">
                     <div class="changelog-header">

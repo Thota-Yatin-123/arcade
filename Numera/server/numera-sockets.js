@@ -20,15 +20,20 @@
 // The opponent's hand is never sent, only which slots are filled.
 //
 // ── Client → server events ──────────────────────────────────
-//   create-room                 host a friend room (optional payload
-//                               { mode: "pvp" | "ranked" }, default "pvp").
-//                               "ranked" needs a signed-in, non-guest account
-//                               and the finished match updates Elo ratings.
+//   create-room                 host an UNRATED friend room (the payload is
+//                               ignored: friend rooms are always "pvp").
+//                               Ranked can no longer be created by code, so
+//                               friends cannot farm ratings.
 //   join-room(code)             join a friend room
 //   reconnect-room(code)        take your seat back after a refresh / drop
 //   start-match                 host only, once the guest has joined
 //   create-ai-match             solo match against the server AI
 //                               { personality, difficulty }
+//   queue:join { mode }         mode: "quick" | "ranked". Joins matchmaking.
+//                               "ranked" needs a signed-in, non-anonymous
+//                               account; its rating is read from the database,
+//                               never from the client.
+//   queue:leave                 leave whichever queue you are in
 //   join-session(sessionId)     Arcade Hub "Game Session": the server checks
 //                               the Supabase roster (session_participants)
 //                               and seats the player. No room code involved.
@@ -41,6 +46,22 @@
 //
 // ── Server → client events ──────────────────────────────────
 //   room-created {code, mode}   room-joined {code, mode, …}
+//   queue:joined {waitedMs}     you are in the queue
+//   queue:left                  you are no longer in a queue
+//   queue:error reason          reason is a plain string, exactly one of:
+//                               invalid_mode, already_queued, auth_required,
+//                               already_in_match, rating_unavailable, timeout,
+//                               server_error
+//   queue:requeued {mode, waitedMs}
+//                               a match fell apart during setup and you are
+//                               back in the queue (your wait time is kept)
+//   match:found {roomId, seat, mode, opponentElo}
+//                               a queued match was created. mode is the QUEUE
+//                               mode ("quick" | "ranked"). opponentElo is the
+//                               opponent's database rating (ranked) or null.
+//                               room-joined {code, mode} is ALWAYS emitted to
+//                               both players before match:found. match:found
+//                               is never sent if setup failed.
 //   ranked-result {outcome, oldRating, newRating, change}
 //                               ranked rooms only, sent to each player
 //                               once the match is saved and Elo is updated.
@@ -62,6 +83,27 @@
 //        and for AI rooms personality + difficulty.
 //   It is always followed (if a match exists) by a full game-update
 //   snapshot with no events.
+//
+// ── Matchmaking ─────────────────────────────────────────────
+//   Two in-memory queues, quick and ranked. Entries are
+//   { socketId, userId, elo, joinedAt, socket }, kept oldest-first.
+//   * Quick Play ignores rating. Its rooms are mode "pvp" with
+//     room.queued = true, so they are never rated.
+//   * Ranked pairs by rating. The window is ±100 and grows by 50 for every
+//     5 s a player has waited, capped at ±400 (reached at 30 s). A pair is
+//     allowed if the gap fits the wider of the two windows. The longest-waiting
+//     player is served first, with the closest rating available.
+//   * A user is never paired with themselves (two tabs): silently skipped.
+//   * After 3 minutes without a match the entry is removed and the player
+//     gets queue:error "timeout".
+//   * A ranked room is created with mode "ranked" and BOTH userIds set. That
+//     is what routes the finished match through record_match → update_elo
+//     (saveIfOver → applyRankedElo, which also needs two distinct accounts).
+//   * A dropped socket is forgotten silently. If one of two players is gone
+//     at pairing time, the survivor keeps their original joinedAt and gets
+//     queue:requeued; nobody gets match:found.
+//   * A ranked room that is replayed ("rematch") is downgraded to an
+//     unrated "pvp" room, otherwise two players could replay it for rating.
 //
 // ── Game Sessions (Arcade Hub rooms) ────────────────────────
 //   The hub creates a session in Supabase and sends everybody to
@@ -132,6 +174,15 @@ const ROOM_SWEEP_MS = 60 * 1000;
 // How long a vacated seat is held for a refresh / reconnect.
 const RECONNECT_GRACE_MS = 15000;
 
+// Matchmaking.
+const QUEUE_MODES = { quick: "quick", ranked: "ranked" };
+const QUEUE_TIMEOUT_MS = 3 * 60 * 1000;         // give up after this long
+const QUEUE_TICK_MS = 1000;                     // widening windows + timeouts
+const ELO_WINDOW_START = 100;                   // ± rating gap at second 0
+const ELO_WINDOW_STEP = 50;                     // added per step
+const ELO_WINDOW_STEP_MS = 5000;                // one step per this much waiting
+const ELO_WINDOW_MAX = 400;                     // cap (reached after 30 s)
+
 // Game Sessions: where the roster lives in Supabase. If your schema uses
 // other names, change them here.
 const SESSION_PARTICIPANTS_TABLE = "session_participants";
@@ -158,6 +209,8 @@ const RATE_LIMITS = {
     "join-session":    { max: 5,  perMs: 10000 },
     "reconnect-room":  { max: 5,  perMs: 10000 },
     "create-ai-match": { max: 3,  perMs: 10000 },
+    "queue:join":      { max: 3,  perMs: 10000 },
+    "queue:leave":     { max: 5,  perMs: 10000 },
     "start-match":     { max: 5,  perMs: 10000 },
     "request-rematch": { max: 5,  perMs: 10000 },
     "leave-room":      { max: 5,  perMs: 10000 },
@@ -212,6 +265,7 @@ class Room {
         this.isSaved = false;                   // Prevents double-saving the same match
         this.rankedResults = [null, null];      // seat → {outcome, oldRating, newRating, change} (ranked only)
         this.gameSessionId = options.gameSessionId || null;  // Arcade Hub session (null = room-code room)
+        this.queued = Boolean(options.queued);  // created by matchmaking: cannot be joined by code
         this.seated = [false, false];           // seat → has a player ever taken it (session rooms)
         this.seq = 0;
         this.lastActivity = Date.now();
@@ -256,20 +310,14 @@ function makeCode() {
     return `NUM-${raw}`;
 }
 
-// Room modes. "pvp" = unrated friend room, "ranked" = rated human match,
-// "ai" = solo against the server AI. "pvp" and "ranked" share all the
-// two-human room logic; only "ranked" touches ratings.
+// Room modes. "pvp" = unrated human match (friend room or Quick Play),
+// "ranked" = rated human match (matchmaking only), "ai" = solo against the
+// server AI. "pvp" and "ranked" share all the two-human room logic; only
+// "ranked" touches ratings.
 const RANKED_MODE = "ranked";
 
 function isPvpMode(mode) {
     return mode === "pvp" || mode === RANKED_MODE;
-}
-
-// The create-room payload is optional (older clients send nothing) and
-// untrusted. Anything that is not exactly "ranked" is a normal friend room.
-function parseRoomMode(payload) {
-    const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
-    return p.mode === RANKED_MODE ? RANKED_MODE : "pvp";
 }
 
 
@@ -319,6 +367,43 @@ async function fetchSessionRoster(sessionId) {
         .filter(id => typeof id === "string" && id !== "");
 
     return [...new Set(ids)].sort();
+}
+
+
+// =====================================
+// RATING LOOKUP (ranked queue)
+// =====================================
+
+// Reads a player's rating from profiles.elo_rating with the service-role key.
+// The client never supplies a rating. Throws on any failure: the caller must
+// then refuse the queue join (fail closed) instead of guessing a rating.
+async function fetchPlayerRating(userId) {
+    const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+    if (!base || !key) {
+        throw new Error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set.");
+    }
+
+    const res = await fetch(
+        `${base}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=elo_rating`,
+        {
+            headers: { apikey: key, Authorization: `Bearer ${key}` },
+            signal: AbortSignal.timeout(4000)
+        }
+    );
+
+    if (!res.ok) {
+        let detail = "";
+        try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
+        throw new Error(`Supabase responded with status ${res.status}${detail ? `: ${detail}` : ""}`);
+    }
+
+    const rows = await res.json();
+    const rating = Array.isArray(rows) && rows[0] ? rows[0].elo_rating : null;
+
+    if (!Number.isFinite(rating)) throw new Error("No rating found.");
+    return rating;
 }
 
 
@@ -413,6 +498,18 @@ function parseAiOptions(payload) {
     return { aiPersonality: personality, aiDifficulty: difficulty };
 }
 
+// The queue payload is untrusted. Returns "quick" | "ranked" or null.
+function parseQueueMode(payload) {
+    const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+    return typeof p.mode === "string" && Object.hasOwn(QUEUE_MODES, p.mode) ? p.mode : null;
+}
+
+// The client's persistent per-tab id (what reconnect-room matches on).
+function clientSessionId(socket) {
+    const id = socket.handshake.auth && socket.handshake.auth.sessionId;
+    return typeof id === "string" && id ? id : null;
+}
+
 function cleanEmote(value) {
     if (typeof value !== "string") return null;
     if (value.length === 0 || value.length > 24) return null;
@@ -450,6 +547,10 @@ function init(gameIo) {
     const rosterLoads = new Map();      // Game Session id → in-flight roster query
     const finishedSessions = new Map(); // Game Session id → time its match ended
 
+    // Matchmaking queues. Entries: { socketId, userId, elo, joinedAt, socket }.
+    // Kept sorted by joinedAt, oldest first.
+    const queues = { quick: [], ranked: [] };
+
 
     function newRoomCode() {
         let code;
@@ -484,6 +585,16 @@ function init(gameIo) {
     // because the result is written to profiles.
     function rankedAllowed(socket) {
         return Boolean(socket.data.userId) && !socket.data.isAnonymous;
+    }
+
+    // True if this account is in a match that has started and not finished
+    // (including a seat that is only empty because its player is mid-refresh).
+    function userHasActiveMatch(userId) {
+        for (const room of rooms.values()) {
+            if (!room.game || room.game.phase === "over") continue;
+            if (room.userIds.includes(userId)) return true;
+        }
+        return false;
     }
 
     function closeRoom(room) {
@@ -659,14 +770,16 @@ function init(gameIo) {
         if (room.game && room.game.phase === "over" && !room.isSaved) {
             room.isSaved = true;
 
-            // Snapshot now: a rematch can replace room.game while we wait.
+            // Snapshot now: a rematch can replace room.game (or downgrade
+            // room.mode) while we wait for the database.
             const game = room.game;
             const userIds = [...room.userIds];
+            const rated = room.mode === RANKED_MODE;
 
             saveMatchToDatabase(room)
                 .then((saved) => {
                     // Ratings only move for a match that was actually recorded.
-                    if (saved && room.mode === RANKED_MODE) {
+                    if (saved && rated) {
                         return applyRankedElo(room, game, userIds);
                     }
                 })
@@ -898,6 +1011,334 @@ function init(gameIo) {
 
 
     // =====================================
+    // MATCHMAKING QUEUES (Quick Play / Ranked)
+    // =====================================
+    //
+    // Everything below is synchronous after the (ranked) rating lookup, so a
+    // pairing and the room it creates can never interleave with another event.
+
+    function queueError(socket, reason) {
+        socket.emit("queue:error", reason);
+    }
+
+    function inQueue(socketId) {
+        return (
+            queues.quick.some(entry => entry.socketId === socketId) ||
+            queues.ranked.some(entry => entry.socketId === socketId)
+        );
+    }
+
+    // Keeps the queue ordered oldest-first, including for a requeued survivor
+    // (which keeps its original joinedAt, so it does not lose its place).
+    function enqueue(name, entry) {
+        const queue = queues[name];
+        queue.push(entry);
+        queue.sort((a, b) => a.joinedAt - b.joinedAt);
+    }
+
+    function removeEntry(name, entry) {
+        const index = queues[name].indexOf(entry);
+        if (index !== -1) queues[name].splice(index, 1);
+    }
+
+    // Removes a socket from whichever queue holds it. Returns the entry or null.
+    function removeFromQueues(socketId) {
+        for (const name of Object.keys(queues)) {
+            const index = queues[name].findIndex(entry => entry.socketId === socketId);
+            if (index !== -1) return queues[name].splice(index, 1)[0];
+        }
+        return null;
+    }
+
+    // Used when a socket starts something else (friend room, AI match, hub
+    // session): it must not stay in a queue and get paired behind its back.
+    function dequeueSocket(socket) {
+    if (removeFromQueues(socket.id)) socket.emit("queue:left");
+}
+
+// Cancels a queue:join that is still awaiting the ranked rating lookup, so
+// entering a room or AI match cannot leave a spurious "already_in_match"
+// error to fire when the lookup resolves.
+function cancelPendingQueueJoin(socket) {
+    socket.data.queueToken = (socket.data.queueToken || 0) + 1;
+    socket.data.queueJoining = false;
+}
+
+    // A queue entry is only worth pairing while its socket is still connected
+    // and has not been put into a room some other way.
+    function entryIsLive(entry) {
+        const socket = gameIo.sockets.get(entry.socketId);
+        return Boolean(socket) && socket.connected && !socket.data.roomCode;
+    }
+
+    function eloWindow(entry, now) {
+        const steps = Math.floor((now - entry.joinedAt) / ELO_WINDOW_STEP_MS);
+        return Math.min(ELO_WINDOW_MAX, ELO_WINDOW_START + ELO_WINDOW_STEP * steps);
+    }
+
+    // The best opponent for `entry`, or null. The same account is always
+    // skipped silently (no error: telling someone that the other entry is
+    // their own second tab would leak information).
+    function findOpponent(name, entry, now) {
+        let best = null;
+        let bestGap = Infinity;
+
+        for (const other of queues[name]) {
+            if (other === entry) continue;
+            if (!entryIsLive(other)) continue;
+            if (entry.userId && other.userId === entry.userId) continue;
+
+            // Quick Play ignores rating: the longest-waiting other player.
+            if (name === "quick") return other;
+
+            const gap = Math.abs(entry.elo - other.elo);
+            const allowed = Math.max(eloWindow(entry, now), eloWindow(other, now));
+            if (gap > allowed) continue;
+
+            // Strictly closer wins; on a tie the older entry (earlier in the
+            // queue) is kept.
+            if (gap < bestGap) {
+                best = other;
+                bestGap = gap;
+            }
+        }
+
+        return best;
+    }
+
+    // Puts a surviving entry back in its queue, keeping its original joinedAt,
+    // and (when notify is true) tells the client so it reopens its overlay.
+    function requeueEntry(name, entry, notify) {
+        if (!entryIsLive(entry)) return;
+
+        enqueue(name, entry);
+
+        if (notify) {
+            entry.socket.emit("queue:requeued", {
+                mode: name,
+                waitedMs: Date.now() - entry.joinedAt
+            });
+        }
+    }
+
+    // Turns two queue entries into a room and starts the match.
+    // Returns true when the queue made progress, false when pairing should
+    // stop for now (server busy, or setup failed; the next tick retries).
+    //
+    // Order matters: everything that can fail happens first, and match:found
+    // is only sent once the room exists and both players are seated in it.
+    function spawnQueuedMatch(name, a, b) {
+        removeEntry(name, a);
+        removeEntry(name, b);
+
+        // Either player may have dropped between the scan and now. The
+        // survivor keeps their place and is told they are queued again;
+        // nobody gets match:found.
+        const aLive = entryIsLive(a);
+        const bLive = entryIsLive(b);
+
+        if (!aLive || !bLive) {
+            if (aLive) requeueEntry(name, a, true);
+            if (bLive) requeueEntry(name, b, true);
+            return true;
+        }
+
+        if (roomCapacityError(false)) {
+            enqueue(name, a);
+            enqueue(name, b);
+            return false;
+        }
+
+        // Random seats: the host seat should not always go to whoever
+        // queued first.
+        const seatOrder = crypto.randomInt(2) === 0 ? [a, b] : [b, a];
+
+        // "ranked" is THE flag that sends the finished match through
+        // record_match → update_elo. Quick Play stays an unrated "pvp" room.
+        const mode = name === "ranked" ? RANKED_MODE : "pvp";
+        const code = newRoomCode();
+        let room = null;
+
+        try {
+            room = new Room(code, seatOrder[0].socketId, mode, {
+                hostUserId: seatOrder[0].userId,
+                queued: true
+            });
+            room.sockets[1] = seatOrder[1].socketId;
+            room.userIds[1] = seatOrder[1].userId;
+            room.sessionIds[0] = clientSessionId(seatOrder[0].socket);
+            room.sessionIds[1] = clientSessionId(seatOrder[1].socket);
+
+            rooms.set(code, room);
+
+            seatOrder.forEach(entry => {
+                entry.socket.join(code);
+                entry.socket.data.roomCode = code;
+            });
+
+            // A socket may have dropped during setup. Treat that exactly like
+            // a drop before pairing.
+            if (!seatOrder.every(entry => entry.socket.connected)) {
+                throw new Error("a player disconnected during match setup");
+            }
+        } catch (err) {
+            console.error("[queue] match setup failed:", err.message);
+
+            // Tear down whatever was built, then give the survivors their
+            // place back. No match:found has been sent to anyone.
+            seatOrder.forEach(entry => {
+                entry.socket.data.roomCode = null;
+                entry.socket.leave(code);
+            });
+            if (room) closeRoom(room);
+
+            seatOrder.forEach(entry => requeueEntry(name, entry, true));
+            return false;
+        }
+
+        // Setup is done. room-joined goes to BOTH players first: it is what
+        // makes the client store the room code (refresh recovery) and arm its
+        // session. Only then match:found.
+        seatOrder.forEach(entry => {
+            entry.socket.emit("room-joined", { code, mode });
+        });
+
+        seatOrder.forEach((entry, seat) => {
+            entry.socket.emit("match:found", {
+                roomId: code,
+                seat,
+                mode: name,
+                opponentElo: seatOrder[1 - seat].elo
+            });
+        });
+
+        console.log("[room]", code, mode, "matched from the", name, "queue");
+
+        try {
+            startMatch(room);
+        } catch (err) {
+            console.error("[queue] startMatch failed:", err);
+            destroyRoom(room, "Could not start the match.");
+        }
+
+        return true;
+    }
+
+    // Pairs everyone it can in one queue, longest-waiting player first.
+    function pairQueue(name) {
+        const now = Date.now();
+        let progressed = true;
+
+        while (progressed) {
+            progressed = false;
+
+            for (const entry of [...queues[name]]) {
+                const opponent = findOpponent(name, entry, now);
+                if (!opponent) continue;
+
+                if (!spawnQueuedMatch(name, entry, opponent)) return;
+
+                progressed = true;
+                break;                              // the queue changed: rescan
+            }
+        }
+    }
+
+    // Once a second: forget dead entries, time out long waits, and pair
+    // (ranked windows widen as time passes, so a quiet queue still moves).
+    function queueTick() {
+        try {
+            const now = Date.now();
+
+            for (const name of Object.keys(queues)) {
+                queues[name] = queues[name].filter(entry => {
+                    if (!entryIsLive(entry)) return false;
+
+                    if (now - entry.joinedAt >= QUEUE_TIMEOUT_MS) {
+                        queueError(entry.socket, "timeout");
+                        return false;
+                    }
+
+                    return true;
+                });
+            }
+
+            pairQueue("ranked");
+            pairQueue("quick");
+        } catch (err) {
+            console.error("[queue] tick failed:", err);
+        }
+    }
+
+    const queueSweeper = setInterval(queueTick, QUEUE_TICK_MS);
+    queueSweeper.unref();
+
+    async function handleQueueJoin(socket, payload) {
+        const name = parseQueueMode(payload);
+        if (!name) return queueError(socket, "invalid_mode");
+
+        if (socket.data.queueJoining || inQueue(socket.id)) {
+            return queueError(socket, "already_queued");
+        }
+
+        const userId = socket.data.userId || null;
+
+        // Ranked results are written to an account: guests and anonymous
+        // sessions cannot play it. Quick Play allows guests.
+        if (name === "ranked" && !rankedAllowed(socket)) {
+            return queueError(socket, "auth_required");
+        }
+
+        // A match in progress is never abandoned by queueing again. A
+        // finished one (end screen still open) or an unstarted lobby is left.
+        const current = roomOf(socket);
+        if (current && current.game && current.game.phase !== "over") {
+            return queueError(socket, "already_in_match");
+        }
+        if (userId && userHasActiveMatch(userId)) {
+            return queueError(socket, "already_in_match");
+        }
+        if (current) leaveRoom(socket, "opponent-quit");
+
+        socket.data.queueJoining = true;
+        const token = socket.data.queueToken = (socket.data.queueToken || 0) + 1;
+
+        // The rating always comes from the database, never from the client.
+        let elo = null;
+        try {
+            if (name === "ranked") elo = await fetchPlayerRating(userId);
+        } catch (err) {
+            if (socket.data.queueToken === token) socket.data.queueJoining = false;
+            console.error("[queue] rating lookup failed for", userId, "-", err.message);
+            return queueError(socket, "rating_unavailable");
+        }
+
+        // The player may have cancelled or left while we were asking.
+        if (socket.data.queueToken !== token) return;
+        socket.data.queueJoining = false;
+        if (socket.disconnected) return;
+
+        if (socket.data.roomCode || inQueue(socket.id)) {
+            return queueError(socket, "already_in_match");
+        }
+
+        const entry = {
+            socketId: socket.id,
+            userId,
+            elo,
+            joinedAt: Date.now(),
+            socket
+        };
+
+        enqueue(name, entry);
+        socket.emit("queue:joined", { waitedMs: 0 });
+        console.log("[queue]", name, "joined by", socket.id, elo === null ? "" : `(elo ${elo})`);
+
+        pairQueue(name);
+    }
+
+
+    // =====================================
     // SOCKET.IO
     // =====================================
 
@@ -945,34 +1386,33 @@ function init(gameIo) {
         });
 
         // ── create-room ──────────────────────────────────────
+        //
+        // Friend rooms are always unrated. (Ranked used to be creatable here,
+        // which let two friends farm rating by code. Ranked now only comes
+        // from the matchmaking queue.)
 
-        socket.on("create-room", safe(socket, "create-room", (payload) => {
+        socket.on("create-room", safe(socket, "create-room", () => {
             if (!pvpAllowed(socket)) {
                 return socket.emit("error-message", "Please log in to play against other players.");
             }
 
-            const mode = parseRoomMode(payload);
-
-            // Ranked results are written to an account: guests cannot play it.
-            if (mode === RANKED_MODE && !rankedAllowed(socket)) {
-                return socket.emit("error-message", "Please log in to play ranked.");
-            }
-
+            cancelPendingQueueJoin(socket);
+            dequeueSocket(socket);
             leaveRoom(socket, "opponent-quit");
 
             const capacityError = roomCapacityError(false);
             if (capacityError) return socket.emit("error-message", capacityError);
 
             const code = newRoomCode();
-            const room = new Room(code, socket.id, mode, { hostUserId: socket.data.userId });
+            const room = new Room(code, socket.id, "pvp", { hostUserId: socket.data.userId });
             room.sessionIds[0] = socket.handshake.auth.sessionId || null;
 
             rooms.set(code, room);
             socket.join(code);
             socket.data.roomCode = code;
 
-            socket.emit("room-created", { code, mode });
-            console.log("[room]", code, mode, "room created by", socket.id);
+            socket.emit("room-created", { code, mode: "pvp" });
+            console.log("[room]", code, "pvp room created by", socket.id);
         }));
 
         // ── join-room ────────────────────────────────────────
@@ -1000,8 +1440,10 @@ function init(gameIo) {
 
             const room = rooms.get(code);
 
-            // Session rooms are seated from the Supabase roster only.
-            if (!room || !isPvpMode(room.mode) || room.gameSessionId) {
+            // Session rooms are seated from the Supabase roster only, and
+            // matchmaking rooms only ever hold the two players the queue
+            // paired. Neither can be entered by code.
+            if (!room || !isPvpMode(room.mode) || room.gameSessionId || room.queued) {
                 recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Room not found.");
             }
@@ -1022,10 +1464,8 @@ function init(gameIo) {
                 return socket.emit("error-message", "You can't play against yourself.");
             }
 
-            if (room.mode === RANKED_MODE && !rankedAllowed(socket)) {
-                return socket.emit("error-message", "Please log in to play ranked.");
-            }
-
+            cancelPendingQueueJoin(socket);
+            dequeueSocket(socket);
             leaveRoom(socket, "opponent-quit");
 
             // leaveRoom can only close the player's OWN previous room, but be
@@ -1187,6 +1627,9 @@ function init(gameIo) {
                 return denySession(socket, "login-required", "Please log in to join this game.");
             }
 
+            cancelPendingQueueJoin(socket);
+            dequeueSocket(socket);
+
             if (finishedSessions.has(sessionId)) {
                 return denySession(socket, "session-finished", "This game session has already finished.");
             }
@@ -1331,6 +1774,8 @@ function init(gameIo) {
         // ── create-ai-match ──────────────────────────────────
 
         socket.on("create-ai-match", safe(socket, "create-ai-match", (payload) => {
+            cancelPendingQueueJoin(socket);
+            dequeueSocket(socket);
             leaveRoom(socket, "opponent-quit");
 
             const capacityError = roomCapacityError(true);
@@ -1365,9 +1810,33 @@ function init(gameIo) {
             startMatch(room);
         }));
 
+        // ── queue:join / queue:leave (matchmaking) ──────────
+        //
+        // queue:join is async (a ranked join reads the rating from the
+        // database first), so it is not wrapped in safe(): the promise
+        // rejection is caught here instead.
+
+        socket.on("queue:join", (payload) => {
+            handleQueueJoin(socket, payload).catch((err) => {
+                console.error('[numera] "queue:join" handler failed:', err);
+                socket.data.queueJoining = false;
+                queueError(socket, "server_error");
+            });
+        });
+
+        socket.on("queue:leave", safe(socket, "queue:leave", () => {
+            // Also cancels a join that is still waiting for the rating lookup.
+            socket.data.queueToken = (socket.data.queueToken || 0) + 1;
+            socket.data.queueJoining = false;
+
+            removeFromQueues(socket.id);
+            socket.emit("queue:left");
+        }));
+
         // ── start-match ──────────────────────────────────────
 
         socket.on("start-match", safe(socket, "start-match", () => {
+            cancelPendingQueueJoin(socket);
             const room = roomOf(socket);
             if (!room) return;
 
@@ -1426,6 +1895,13 @@ function init(gameIo) {
             room.rematchVotes.add(seat);
 
             if (room.rematchVotes.size === 2) {
+                // A rated pairing is not replayed for rating: the same two
+                // players could otherwise trade wins back and forth. The
+                // replay is a normal unrated match; to play ranked again,
+                // both players queue again. (Delete this line to allow
+                // rated rematches.)
+                if (room.mode === RANKED_MODE) room.mode = "pvp";
+
                 return startMatch(room);
             }
 
@@ -1466,6 +1942,10 @@ function init(gameIo) {
 
         socket.on("disconnect", () => {
             console.log("[-]", socket.id);
+
+            // A queued player who drops is simply forgotten: no event, and
+            // the other entries are untouched and stay queued.
+            removeFromQueues(socket.id);
 
             const room = roomOf(socket);
             if (!room) return;

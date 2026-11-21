@@ -820,6 +820,51 @@
 
     </div>
 
+
+    <!-- =====================================
+         MATCHMAKING: SEARCHING OVERLAY
+         Quick Play and Ranked share this one element. numera-multiplayer.js
+         shows and hides it with the "hidden" class, sets the mode label and
+         the elapsed timer, and adds "is-ranked" for the ranked look.
+         (It sits above the scripts so they can find it when they load.)
+    ===================================== -->
+
+    <div
+        class="queue-overlay hidden"
+        id="numera-queue-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="queue-title"
+        aria-describedby="queue-status"
+    >
+
+        <div class="queue-panel">
+
+            <div class="queue-radar" aria-hidden="true">
+                <span class="queue-radar-ring"></span>
+                <span class="queue-radar-ring"></span>
+                <span class="queue-radar-ring"></span>
+                <span class="queue-radar-core">∑</span>
+            </div>
+
+            <p class="eyebrow" id="queue-mode-label">QUICK PLAY</p>
+
+            <h2 id="queue-title">SEARCHING FOR <span>OPPONENT…</span></h2>
+
+            <p class="queue-timer" id="queue-timer" role="timer">00:00</p>
+
+            <p class="queue-status" id="queue-status" aria-live="polite">
+                Matching you with the next available player...
+            </p>
+
+            <button type="button" class="queue-cancel-button" id="queue-cancel-button">
+                CANCEL
+            </button>
+
+        </div>
+
+    </div>
+
     <!-- Supabase SDK — same publishable key the Arcade Hub uses (safe to expose; RLS enforces access) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
