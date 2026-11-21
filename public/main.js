@@ -850,20 +850,9 @@ window.refreshHubData = function() {
         }, 1200);
     });
 
-// =====================================
+    // =====================================
 // CHANGELOG MODAL
 // =====================================
-
-const alphaAccordion = document.getElementById("alpha-accordion");
-const toggleAlpha = document.getElementById("toggle-alpha");
-const alphaDropdown = document.getElementById("alpha-dropdown");
-
-if (toggleAlpha && alphaDropdown && alphaAccordion) {
-    toggleAlpha.addEventListener("click", () => {
-        const isOpen = alphaDropdown.classList.toggle("hidden");
-        alphaAccordion.classList.toggle("open", !isOpen);
-    });
-}
 
 const versionBadge = document.getElementById("version-badge");
 const versionNumberEl = document.getElementById("version-number");

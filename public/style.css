@@ -1406,57 +1406,6 @@ section {
     padding: 16px;
 }
 
-/* Accordion Styles */
-.changelog-header.clickable {
-    cursor: pointer;
-    user-select: none;
-    margin-bottom: 0; /* Remove bottom margin when acting as a toggle */
-    border-bottom: none; /* Remove border when acting as a toggle */
-    transition: opacity 0.2s ease;
-}
-
-.changelog-header.clickable:hover {
-    opacity: 0.8;
-}
-
-.version-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.accordion-icon {
-    width: 18px;
-    height: 18px;
-    color: var(--text-faint);
-    transition: transform 0.3s ease;
-}
-
-.changelog-entry.accordion.open .accordion-icon {
-    transform: rotate(180deg);
-}
-
-.changelog-entry.accordion.open .changelog-header.clickable {
-    border-bottom: 1px solid var(--border-color);
-    padding-bottom: 10px;
-    margin-bottom: 12px;
-}
-
-/* The Dropdown Content */
-.changelog-dropdown {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    animation: dropdown-fade 0.2s ease;
-}
-
-.inner-changelog-entry {
-    background: var(--bg-main);
-    border: 1px solid var(--border-faint);
-    border-radius: 6px;
-    padding: 14px;
-}
-
 @keyframes dropdown-fade {
     from { opacity: 0; transform: translateY(-5px); }
     to { opacity: 1; transform: translateY(0); }
@@ -1541,6 +1490,75 @@ section {
 .changelog-entry li strong {
     color: var(--text-strong);
     font-weight: 600;
+}
+
+/* =====================================
+   CHANGELOG — NESTED RELEASE / PATCH ACCORDION
+===================================== */
+
+/* Release line (clickable summary) */
+.changelog-release-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.changelog-release-summary::-webkit-details-marker {
+    display: none;
+}
+
+.changelog-release-summary::after {
+    content: "▾";
+    color: var(--text-faint);
+    font-size: 16px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+}
+
+.changelog-release[open] > .changelog-release-summary::after {
+    transform: rotate(180deg);
+}
+
+/* Divider under the release line only while expanded */
+.changelog-release[open] > .changelog-release-summary {
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+}
+
+/* Patches nested under the release line */
+.changelog-patches {
+    margin-top: 12px;
+    padding-left: 14px;
+    border-left: 1px solid var(--border-faint);
+}
+
+.changelog-patch {
+    border-top: 1px solid var(--border-color);
+    margin-top: 14px;
+    padding-top: 14px;
+}
+
+.changelog-patch:first-child {
+    border-top: none;
+    margin-top: 0;
+    padding-top: 0;
+}
+
+.changelog-patch-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+}
+
+.changelog-patch-version {
+    color: var(--text-main);
+    font-weight: 700;
+    letter-spacing: 0.5px;
 }
 
 /* =====================================

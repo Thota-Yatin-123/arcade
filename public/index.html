@@ -84,7 +84,7 @@
                 <button class="version-badge" id="version-badge">
                     <div class="version-info">
                         <span class="version-number" id="version-number">v3.0a</span>
-                    <span class="version-status">2 Games · Ranked</span>
+                <span class="version-status">2 Games · Ranked</span>
                     </div>
                     <div class="ping-badge" id="ping-dot" data-quality="unknown">
                         <span class="ping-badge-dot"></span>
@@ -737,6 +737,8 @@
 
     <!-- =====================================
          CHANGELOG MODAL
+         Structure: release line (<details>) > patches (.changelog-patch).
+         Newest first. Release-line rows carry no date; each patch carries its own.
     ===================================== -->
     <div class="modal-overlay hidden" id="changelog-modal">
         <div class="modal" style="max-width: 550px;">
@@ -744,36 +746,39 @@
             <p class="eyebrow">SYSTEM LOG</p>
             <h2>ARCADE <span>CHANGELOG</span></h2>
             
-            <div class="changelog-list">
+                        <div class="changelog-list">
 
-                <!-- v3.0a ACCORDION -->
-                <details class="changelog-entry" open>
-                    <summary class="changelog-header">
+                <!-- v3.0a — COLLAPSIBLE RELEASE (open by default, has v3.1a patch inside) -->
+                <details class="changelog-entry changelog-release" open>
+                    <summary class="changelog-release-summary">
                         <span class="changelog-version">v3.0a</span>
-                        <span class="changelog-date">Nov 21, 2026</span>
                     </summary>
 
-                    <!-- v3.1a -->
-                    <div class="changelog-subentry">
-                        <div class="changelog-subheader">
-                            <span class="changelog-subversion">v3.1a</span>
-                        </div>
-                        <div class="changelog-tags">
-                            <span class="tag tag-hub">HUB</span>
-                            <span class="tag tag-game">NUMERA</span>
-                            <span class="tag tag-ui">UI/UX</span>
-                        </div>
-                        <ul>
-                            <li><strong>Rooms:</strong> Create a lobby, share the code, and launch a match with friends. Public rooms are listed on the Rooms page.</li>
-                            <li><strong>Numera Ranked and Quick Play:</strong> Ranked matches now change your rating. Tiers run from Bronze to Diamond, and your peak rating is kept. Quick Play and Ranked both have matchmaking queues — Ranked pairs you with opponents near your level, Quick Play is instant and unrated.</li>
-                            <li><strong>Numera Redesign:</strong> New play-mode menu, rebuilt multiplayer lobby, and a cleaner in-match rules panel.</li>
-                            <li><strong>Profiles &amp; Notifications:</strong> View your stats and match history from your profile, and get notified when something happens.</li>
-                        </ul>
-                    </div>
+                    <div class="changelog-patches">
 
+                        <!-- v3.1a -->
+                        <div class="changelog-patch">
+                            <div class="changelog-patch-header">
+                                <span class="changelog-patch-version">v3.1a</span>
+                                <span class="changelog-date">Nov 21, 2026</span>
+                            </div>
+                            <div class="changelog-tags">
+                                <span class="tag tag-hub">HUB</span>
+                                <span class="tag tag-game">NUMERA</span>
+                                <span class="tag tag-ui">UI/UX</span>
+                            </div>
+                            <ul>
+                                <li><strong>Rooms:</strong> Create a lobby, share the code, and launch a match with friends. Public rooms are listed on the Rooms page.</li>
+                                <li><strong>Numera Ranked and Quick Play:</strong> Ranked matches now change your rating. Tiers run from Bronze to Diamond, and your peak rating is kept. Quick Play and Ranked both have matchmaking queues — Ranked pairs you with opponents near your level, Quick Play is instant and unrated.</li>
+                                <li><strong>Numera Redesign:</strong> New play-mode menu, rebuilt multiplayer lobby, and a cleaner in-match rules panel.</li>
+                                <li><strong>Profiles &amp; Notifications:</strong> View your stats and match history from your profile, and get notified when something happens.</li>
+                            </ul>
+                        </div>
+
+                    </div>
                 </details>
 
-                <!-- v2.0r MEGA RELEASE -->
+                <!-- v2.0r — STATIC, always visible -->
                 <div class="changelog-entry">
                     <div class="changelog-header">
                         <span class="changelog-version">v2.0r</span>
@@ -794,7 +799,7 @@
                     </ul>
                 </div>
 
-                <!-- v1.0r RELEASE -->
+                <!-- v1.0r — STATIC, always visible -->
                 <div class="changelog-entry">
                     <div class="changelog-header">
                         <span class="changelog-version">v1.0r</span>
@@ -810,7 +815,7 @@
                     </ul>
                 </div>
 
-                <!-- v0.0r INITIAL LAUNCH -->
+                <!-- v0.0r — STATIC, always visible -->
                 <div class="changelog-entry">
                     <div class="changelog-header">
                         <span class="changelog-version">v0.0r</span>
@@ -823,6 +828,9 @@
                         <li><strong>UI & Experience:</strong> Arcade officially goes live. Welcome to your personal game library.</li>
                     </ul>
                 </div>
+
+            </div>
+                </details>
 
             </div>
         </div>
