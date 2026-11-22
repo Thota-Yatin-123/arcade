@@ -153,6 +153,7 @@ if (closeProfileBtn) {
 
 // Global state
 window.allProfileMatches = [];
+window.profileElo = { current: null, peak: null };
 
 // =====================================
 // THE ADAPTER: Scalable Game Configs
@@ -160,12 +161,7 @@ window.allProfileMatches = [];
 const GAME_CONFIGS = {
     "numera": {
         name: "NUMERA",
-        summary: [
-            { label: "Total Matches", key: "total", color: "main" },
-            { label: "Wins", key: "wins", color: "success" },
-            { label: "Losses", key: "losses", color: "danger" },
-            { label: "Win Rate", key: "winrate", color: "accent", suffix: "%" }
-        ],
+        layout: "competitive", // Total | Won / Lost / Win rate | ELO
         formatMatchStats: (stats) => `${stats.damageDealt || 0} DMG · ${stats.cardsPlayed || 0} Cards`
     },
     "axiom": {
@@ -180,66 +176,109 @@ const GAME_CONFIGS = {
     }
 };
 
+// ---------- Match-mode helpers ----------
+// Normalises whatever is stored in matches.match_type into one of:
+// "ai" | "ranked" | "friend" | "quick"
+function normalizeMatchMode(matchType, stats) {
+    const t = String(matchType || "").toLowerCase();
+    if (t === "ai" || t === "bot" || t === "computer" || stats.aiName || stats.ai_name) return "ai";
+    if (t === "ranked" || t === "rated" || t === "competitive") return "ranked";
+    if (t === "friend" || t === "friends" || t === "private" || t === "room" || t === "custom") return "friend";
+    return "quick"; // quick / casual / public / anything else
+}
+
+const MODE_LABELS = {
+    ai: "VS AI",
+    ranked: "RANKED",
+    friend: "FRIEND MATCH",
+    quick: "QUICK GAME"
+};
+
+function capitalize(s) {
+    s = String(s || "");
+    return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+function describeOpponent(mode, row) {
+    const stats = row.stats || {};
+    if (mode === "ai") {
+        const name = stats.aiName || stats.ai_name || "AI";
+        const diff = stats.aiDifficulty || stats.ai_difficulty;
+        return diff ? `${name} (${capitalize(diff)})` : name;
+    }
+    return row.opponent_username || "Unknown player";
+}
+
 async function openProfileModal() {
     if (!window.currentUser) return;
-    
+
     const modal = document.getElementById("profile-modal");
     const list = document.getElementById("profile-match-list");
     const filterDropdown = document.getElementById("profile-game-filter");
-    
+
     modal.classList.remove("hidden");
-    
+
     document.getElementById("profile-modal-username").textContent = window.currentUsername;
     document.getElementById("profile-modal-avatar").textContent = window.currentUsername.charAt(0);
     document.getElementById("profile-modal-joined").textContent = `Joined: ${new Date(window.currentUser.created_at).toLocaleDateString()}`;
-    
+
     list.innerHTML = `
         <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div></div>
         <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div></div>
     `;
 
     try {
-        const { data: participations, error: pError } = await supabaseClient
-            .from("match_participants")
-            .select("match_id, outcome, stats, created_at")
-            .eq("user_id", window.currentUser.id)
-            .order("created_at", { ascending: false })
-            .limit(100);
+        // ELO lives on the profile row
+        const [eloRes, historyRes] = await Promise.all([
+            supabaseClient
+                .from("profiles")
+                .select("elo_rating, peak_elo")
+                .eq("id", window.currentUser.id)
+                .maybeSingle(),
+            supabaseClient.rpc("get_my_match_history", { p_limit: 100 })
+        ]);
 
-        if (pError) throw pError;
+        window.profileElo = {
+            current: eloRes.data ? eloRes.data.elo_rating : null,
+            peak: eloRes.data ? eloRes.data.peak_elo : null
+        };
 
-        const matchIds = participations.map(p => p.match_id);
-        let matchesData = [];
-        
-        if (matchIds.length > 0) {
-            const { data: mData, error: mError } = await supabaseClient
-                .from("matches")
-                .select("id, game_id, match_type, created_at")
-                .in("id", matchIds);
-            if (mError) throw mError;
-            matchesData = mData;
+        let rows;
+        if (historyRes.error) {
+            // Fallback if the SQL function hasn't been created yet:
+            // still show history, just without opponent usernames.
+            console.warn("get_my_match_history unavailable, using fallback:", historyRes.error);
+            rows = await loadMatchHistoryFallback();
+        } else {
+            rows = historyRes.data || [];
         }
 
-        window.allProfileMatches = participations.map(p => {
-            const match = matchesData.find(m => m.id === p.match_id);
+        window.allProfileMatches = rows.map(r => {
+            const stats = r.stats || {};
             return {
-                outcome: p.outcome,
-                stats: p.stats || {},
-                matches: match || { game_id: "numera", match_type: "ai", created_at: p.created_at }
+                outcome: r.outcome,
+                stats,
+                opponentUsername: r.opponent_username || null,
+                mode: normalizeMatchMode(r.match_type, stats),
+                matches: {
+                    game_id: r.game_id || "numera",
+                    match_type: r.match_type || "ai",
+                    created_at: r.created_at
+                }
             };
         });
 
         const uniqueGames = [...new Set(window.allProfileMatches.map(m => m.matches.game_id))];
         let dropdownHTML = `<option value="all">ALL GAMES</option>`;
-        
+
         uniqueGames.forEach(gameId => {
             const config = GAME_CONFIGS[gameId];
             const displayName = config ? config.name : gameId.toUpperCase();
-            dropdownHTML += `<option value="${gameId}">${displayName}</option>`;
+            dropdownHTML += `<option value="${escapeHTML(gameId)}">${escapeHTML(displayName)}</option>`;
         });
-        
+
         filterDropdown.innerHTML = dropdownHTML;
-        
+
         filterDropdown.onchange = (e) => {
             const selectedGame = e.target.value;
             updateProfileStats(selectedGame);
@@ -255,52 +294,92 @@ async function openProfileModal() {
     }
 }
 
+// Old-style query (no opponent usernames). Only used if the RPC is missing.
+async function loadMatchHistoryFallback() {
+    const { data: participations, error: pError } = await supabaseClient
+        .from("match_participants")
+        .select("match_id, outcome, stats, created_at")
+        .eq("user_id", window.currentUser.id)
+        .order("created_at", { ascending: false })
+        .limit(100);
+    if (pError) throw pError;
+
+    const matchIds = participations.map(p => p.match_id);
+    let matchesData = [];
+    if (matchIds.length > 0) {
+        const { data: mData, error: mError } = await supabaseClient
+            .from("matches")
+            .select("id, game_id, match_type, created_at")
+            .in("id", matchIds);
+        if (mError) throw mError;
+        matchesData = mData;
+    }
+
+    return participations.map(p => {
+        const m = matchesData.find(x => x.id === p.match_id) || {};
+        return {
+            outcome: p.outcome,
+            stats: p.stats,
+            game_id: m.game_id,
+            match_type: m.match_type,
+            created_at: m.created_at || p.created_at,
+            opponent_username: null
+        };
+    });
+}
+
 function updateProfileStats(gameId) {
     const grid = document.getElementById("profile-stats-grid");
-    
-    const matches = gameId === "all" 
-        ? window.allProfileMatches 
+
+    const matches = gameId === "all"
+        ? window.allProfileMatches
         : window.allProfileMatches.filter(m => m.matches.game_id === gameId);
 
-    if (gameId === "all") {
-        const total = matches.length;
-        const wins = matches.filter(m => m.outcome === "win").length;
-        const winrate = total > 0 ? Math.round((wins / total) * 100) : 0;
-        
+    const config = GAME_CONFIGS[gameId];
+    const total = matches.length;
+    const wins = matches.filter(m => m.outcome === "win").length;
+    const losses = matches.filter(m => m.outcome === "loss").length;
+    const winrate = total > 0 ? Math.round((wins / total) * 100) : 0;
+
+    // Numera / All Games: Total | Won-Lost-Win rate | ELO
+    if (gameId === "all" || (config && config.layout === "competitive")) {
+        const elo = window.profileElo.current;
+        const peak = window.profileElo.peak;
+
+        grid.classList.add("profile-stats-competitive");
         grid.innerHTML = `
             <div class="profile-stat-box">
-                <p class="profile-stat-label">Total Games</p>
+                <p class="profile-stat-label">Total Games Played</p>
                 <p class="profile-stat-value">${total}</p>
             </div>
-            <div class="profile-stat-box">
-                <p class="profile-stat-label">Games Won</p>
-                <p class="profile-stat-value text-success">${wins}</p>
+            <div class="profile-stat-box profile-stat-record">
+                <div class="record-cell">
+                    <p class="profile-stat-label">Won</p>
+                    <p class="profile-stat-value text-success">${wins}</p>
+                </div>
+                <div class="record-cell">
+                    <p class="profile-stat-label">Lost</p>
+                    <p class="profile-stat-value text-danger">${losses}</p>
+                </div>
+                <div class="record-cell">
+                    <p class="profile-stat-label">Win Rate</p>
+                    <p class="profile-stat-value text-accent">${winrate}%</p>
+                </div>
             </div>
             <div class="profile-stat-box">
-                <p class="profile-stat-label">Win Rate</p>
-                <p class="profile-stat-value text-accent">${winrate}%</p>
-            </div>
-            <div class="profile-stat-box">
-                <p class="profile-stat-label">Games Played</p>
-                <p class="profile-stat-value">${new Set(matches.map(m => m.matches.game_id)).size}</p>
+                <p class="profile-stat-label">ELO</p>
+                <p class="profile-stat-value text-accent">${elo !== null && elo !== undefined ? elo : "—"}</p>
+                ${peak ? `<p class="profile-stat-sub">Peak ${peak}</p>` : ""}
             </div>
         `;
         return;
     }
 
-    const config = GAME_CONFIGS[gameId];
-    if (!config) return;
+    // Other games (e.g. AXIOM) keep their own summary grid
+    grid.classList.remove("profile-stats-competitive");
+    if (!config || !config.summary) return;
 
-    const calculatedStats = {};
-    
-    const total = matches.length;
-    const wins = matches.filter(m => m.outcome === "win").length;
-    const losses = matches.filter(m => m.outcome === "loss").length;
-
-    calculatedStats.total = total;
-    calculatedStats.wins = wins;
-    calculatedStats.losses = losses;
-    calculatedStats.winrate = total > 0 ? Math.round((wins / total) * 100) : 0;
+    const calculatedStats = { total, wins, losses, winrate };
 
     if (gameId === "axiom") {
         calculatedStats.bestScore = Math.max(0, ...matches.map(m => m.stats.score || 0));
@@ -312,7 +391,7 @@ function updateProfileStats(gameId) {
         const value = calculatedStats[stat.key] !== undefined ? calculatedStats[stat.key] : 0;
         const suffix = stat.suffix || "";
         const colorClass = `text-${stat.color}`;
-        
+
         return `
             <div class="profile-stat-box">
                 <p class="profile-stat-label">${stat.label}</p>
@@ -324,9 +403,9 @@ function updateProfileStats(gameId) {
 
 function renderProfileMatchList(gameId) {
     const list = document.getElementById("profile-match-list");
-    
-    const filteredMatches = gameId === "all" 
-        ? window.allProfileMatches 
+
+    const filteredMatches = gameId === "all"
+        ? window.allProfileMatches
         : window.allProfileMatches.filter(m => m.matches.game_id === gameId);
 
     if (filteredMatches.length === 0) {
@@ -337,23 +416,37 @@ function renderProfileMatchList(gameId) {
     list.innerHTML = filteredMatches.map(match => {
         const m = match.matches;
         const date = new Date(m.created_at).toLocaleDateString();
-        const type = m.match_type === 'ai' ? 'vs AI' : 'vs Player';
-        
+
         const config = GAME_CONFIGS[m.game_id] || {
-            name: m.game_id.toUpperCase(),
+            name: String(m.game_id).toUpperCase(),
             formatMatchStats: () => "Stats unavailable"
         };
 
-        const outcomeClass = match.outcome === 'win' ? 'win' : (match.outcome === 'loss' ? 'loss' : 'draw');
-        const outcomeText = match.outcome === 'draw' ? 'DRAW' : match.outcome.toUpperCase();
+        const outcome = String(match.outcome || "draw").toLowerCase();
+        const outcomeClass = outcome === "win" ? "win" : (outcome === "loss" ? "loss" : "draw");
+        const verdict = outcome === "win" ? "VICTORY" : (outcome === "loss" ? "DEFEAT" : "DRAW");
+
+        const modeLabel = MODE_LABELS[match.mode];
+        const opponent = describeOpponent(match.mode, {
+            stats: match.stats,
+            opponent_username: match.opponentUsername
+        });
+
+        // Show ELO change on ranked games if the game reported it
+        let eloChange = "";
+        if (match.mode === "ranked" && typeof match.stats.eloChange === "number") {
+            const d = match.stats.eloChange;
+            eloChange = ` · ${d >= 0 ? "+" : ""}${d} ELO`;
+        }
 
         return `
             <div class="match-card ${outcomeClass}">
                 <div class="match-info">
-                    <h4>${config.name} <span style="color:var(--text-faint); font-size:10px; margin-left:5px;">(${type})</span></h4>
-                    <p>${date} · ${config.formatMatchStats(match.stats)}</p>
+                    <h4>${escapeHTML(config.name)} <span class="match-mode-badge mode-${match.mode}">${modeLabel}</span></h4>
+                    <p class="match-opponent">vs ${escapeHTML(opponent)}</p>
+                    <p>${date} · ${escapeHTML(config.formatMatchStats(match.stats))}${eloChange}</p>
                 </div>
-                <div class="match-outcome">${outcomeText}</div>
+                <div class="match-outcome">${verdict}</div>
             </div>
         `;
     }).join("");

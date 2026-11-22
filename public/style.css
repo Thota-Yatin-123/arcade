@@ -2659,8 +2659,50 @@ html.light-theme .skeleton-card::before {
 .match-card.loss .match-outcome { color: var(--danger); }
 .match-card.draw .match-outcome { color: var(--info); }
 
+/* Competitive layout: Total | Won / Lost / Win rate | ELO */
+.profile-stats-grid.profile-stats-competitive {
+    grid-template-columns: 1fr 2fr 1fr;
+}
+
+.profile-stat-record {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    align-items: center;
+}
+
+.profile-stat-sub {
+    font-size: 9px;
+    color: var(--text-faint);
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+}
+
+.match-opponent {
+    color: var(--text-main) !important;
+    margin-bottom: 2px;
+}
+
+.match-mode-badge {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    padding: 2px 6px;
+    margin-left: 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    vertical-align: middle;
+}
+.match-mode-badge.mode-ranked { color: var(--accent-text); border-color: var(--accent-text); }
+.match-mode-badge.mode-friend { color: var(--success); border-color: var(--success); }
+.match-mode-badge.mode-ai { color: var(--info); border-color: var(--info); }
+
 @media (max-width: 500px) {
     .profile-stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .profile-stats-grid.profile-stats-competitive { grid-template-columns: 1fr 1fr; }
+    .profile-stats-grid.profile-stats-competitive .profile-stat-record { grid-column: 1 / -1; order: 3; }
 }
 
 /* =====================================
