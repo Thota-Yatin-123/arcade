@@ -5246,3 +5246,547 @@ html.light-theme .pm-ranked .pm-title {
         animation: none !important;
     }
 }
+
+/* =====================================================================
+   MATCHMAKING — QUEUE OVERLAY, MATCH PANEL, TOASTS, RANKED MODAL
+   ---------------------------------------------------------------------
+   Markup contract (numera.html / numera-multiplayer.js use these names):
+
+   #numera-queue-overlay.queue-overlay   (.hidden = closed,
+                                          .is-ranked = ranked look,
+                                          .is-matched = MATCH FOUND panel)
+     .queue-panel
+       .queue-searching                  (shown until .is-matched)
+         .queue-radar > .queue-radar-ring x3 + .queue-radar-core
+         .eyebrow#queue-mode-label
+         h2#queue-title
+         .queue-timer#queue-timer
+         .queue-status#queue-status
+         button.queue-cancel-button#queue-cancel-button
+       .queue-matched                    (shown only with .is-matched)
+         .queue-match-check > svg
+         .eyebrow
+         h2.queue-match-title
+         .queue-match-opponent
+           .queue-match-opponent-name
+           .queue-match-opponent-rating
+         .queue-match-bar > span
+
+   #toast-container > .hub-toast (.success | .error) (.show)
+
+   .ranked-modal-backdrop#numera-ranked-modal
+     .ranked-modal-card
+       .ranked-modal-label / .ranked-modal-rating / .ranked-modal-tier[data-tier]
+       .ranked-modal-actions > .ranked-modal-btn (.is-primary)
+===================================================================== */
+
+:root {
+    /* Hub toast colour names, aliased to Numera's existing status colours */
+    --success: var(--success-text);
+    --danger: var(--danger-text);
+
+    /* Text on solid accent buttons */
+    --btn-primary-text: #ffffff;
+
+    /* Ranked tier colours (used by .ranked-modal-tier[data-tier]) */
+    --tier-diamond: #67e8f9;
+    --tier-platinum: #5eead4;
+    --tier-gold: #facc15;
+    --tier-silver: #d4d4d8;
+    --tier-bronze: #d97706;
+}
+
+html.light-theme {
+    --tier-diamond: #0891b2;
+    --tier-platinum: #0d9488;
+    --tier-gold: #ca8a04;
+    --tier-silver: #64748b;
+    --tier-bronze: #b45309;
+}
+
+
+/* ---------- Queue overlay ---------- */
+
+.queue-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 25000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    background: var(--overlay-end);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    animation: queue-fade-in 0.2s ease both;
+}
+
+.queue-overlay.hidden {
+    display: none !important;
+}
+
+@keyframes queue-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes queue-panel-in {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.queue-panel {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    padding: 40px 32px 32px;
+    border-radius: 16px;
+    border: 1px solid var(--modal-border);
+    background: var(--bg-modal);
+    color: var(--text-main);
+    text-align: center;
+    box-shadow:
+        0 0 40px var(--cyan-glow),
+        0 24px 60px var(--shadow-strong);
+    animation: queue-panel-in 0.28s var(--ease-out, ease-out) both;
+}
+
+.queue-overlay.is-ranked .queue-panel {
+    border-color: color-mix(in srgb, var(--gold) 45%, var(--border-color));
+    box-shadow:
+        0 0 40px color-mix(in srgb, var(--gold) 22%, transparent),
+        0 24px 60px var(--shadow-strong);
+}
+
+.queue-searching,
+.queue-matched {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.queue-matched {
+    display: none;
+}
+
+.queue-overlay.is-matched .queue-searching {
+    display: none;
+}
+
+.queue-overlay.is-matched .queue-matched {
+    display: flex;
+}
+
+.queue-panel .eyebrow {
+    margin: 22px 0 0;
+    color: var(--accent-label);
+    letter-spacing: 3px;
+}
+
+.queue-overlay.is-ranked .queue-panel .eyebrow {
+    color: var(--gold);
+}
+
+.queue-panel h2 {
+    margin: 10px 0 0;
+    color: var(--text-heading);
+    font-size: 21px;
+    line-height: 1.3;
+}
+
+.queue-panel h2 span {
+    color: var(--accent-text);
+}
+
+.queue-overlay.is-ranked .queue-panel h2 span {
+    color: var(--gold);
+}
+
+.queue-timer {
+    margin: 22px 0 0;
+    font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+    font-size: 44px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-text);
+    text-shadow: 0 0 22px var(--symbol-glow);
+}
+
+.queue-overlay.is-ranked .queue-timer {
+    color: var(--gold);
+    text-shadow: 0 0 22px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.queue-status {
+    margin: 16px 0 0;
+    color: var(--text-body);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.queue-cancel-button {
+    width: 100%;
+    margin-top: 28px;
+    padding: 16px 24px;
+    border-radius: 10px;
+    border: 1px solid var(--danger-btn-border);
+    background: var(--danger-btn-tint);
+    color: var(--danger-text);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        background 0.2s ease,
+        color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.15s ease;
+}
+
+.queue-cancel-button:hover {
+    background: var(--danger-btn-bg);
+    color: var(--btn-primary-text);
+    box-shadow: 0 0 22px var(--danger-glow);
+}
+
+.queue-cancel-button:active {
+    transform: scale(0.98);
+}
+
+.queue-cancel-button:focus-visible {
+    outline: 2px solid var(--danger-hover-border);
+    outline-offset: 3px;
+}
+
+
+/* ---------- Queue radar ---------- */
+
+.queue-radar {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.queue-radar-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid var(--accent-highlight);
+    opacity: 0;
+    animation: queue-radar-pulse 2.4s ease-out infinite;
+}
+
+.queue-radar-ring:nth-child(2) { animation-delay: 0.8s; }
+.queue-radar-ring:nth-child(3) { animation-delay: 1.6s; }
+
+.queue-overlay.is-ranked .queue-radar-ring {
+    border-color: var(--gold);
+}
+
+.queue-radar-core {
+    position: relative;
+    width: 52px;
+    height: 52px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--accent-highlight);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-family: var(--font-display, "Orbitron", sans-serif);
+    font-size: 24px;
+    font-weight: 700;
+    box-shadow: 0 0 24px var(--primary-glow);
+}
+
+.queue-overlay.is-ranked .queue-radar-core {
+    border-color: var(--gold);
+    background: color-mix(in srgb, var(--gold) 14%, var(--bg-panel));
+    color: var(--gold);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--gold) 40%, transparent);
+}
+
+@keyframes queue-radar-pulse {
+    0%   { transform: scale(0.5); opacity: 0.7; }
+    100% { transform: scale(1.25); opacity: 0; }
+}
+
+
+/* ---------- Match found panel ---------- */
+
+.queue-match-check {
+    width: 84px;
+    height: 84px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    border: 2px solid var(--success);
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+    color: var(--success);
+    box-shadow: 0 0 32px color-mix(in srgb, var(--success) 35%, transparent);
+    animation: queue-match-pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+.queue-match-check svg {
+    width: 42px;
+    height: 42px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@keyframes queue-match-pop {
+    from { transform: scale(0.4); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+}
+
+.queue-matched .eyebrow {
+    color: var(--success);
+}
+
+.queue-match-title {
+    color: var(--text-heading);
+}
+
+.queue-match-opponent {
+    margin-top: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-height: 20px;
+}
+
+.queue-match-opponent-name {
+    color: var(--text-strong);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    word-break: break-word;
+}
+
+.queue-match-opponent-rating {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+}
+
+.queue-match-bar {
+    width: 100%;
+    height: 4px;
+    margin-top: 26px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--border-divider);
+}
+
+.queue-match-bar > span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--success);
+    transform-origin: left center;
+    animation: queue-match-fill 1.2s linear both;
+}
+
+@keyframes queue-match-fill {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+}
+
+
+/* ---------- Mode screen is inert while a search is running ---------- */
+
+body.numera-queued #numera-mode-screen {
+    pointer-events: none;
+    user-select: none;
+}
+
+
+/* ---------- Toasts (match the Arcade Hub's #toast-container / .hub-toast) ---------- */
+
+#toast-container {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.hub-toast {
+    background: var(--bg-modal);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--success);
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    transform: translateX(120%);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.hub-toast.success {
+    border-left: 4px solid var(--success);
+}
+
+.hub-toast.error {
+    border-left: 4px solid var(--danger);
+}
+
+.hub-toast.show {
+    transform: translateX(0);
+    opacity: 1;
+}
+
+
+/* ---------- Ranked rating modal ---------- */
+
+.ranked-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    background: var(--overlay-bg);
+}
+
+.ranked-modal-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 32px 28px;
+    border-radius: 16px;
+    border: 1px solid var(--modal-border);
+    background: var(--bg-modal);
+    color: var(--text-main);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+}
+
+.ranked-modal-label {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+}
+
+.ranked-modal-rating {
+    font-family: var(--font-display, "Orbitron", "Inter", sans-serif);
+    font-size: 3.25rem;
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--text-value);
+}
+
+.ranked-modal-tier {
+    --tier-color: var(--text-muted);
+    padding: 6px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--tier-color);
+    color: var(--tier-color);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.ranked-modal-tier[data-tier="diamond"]  { --tier-color: var(--tier-diamond); }
+.ranked-modal-tier[data-tier="platinum"] { --tier-color: var(--tier-platinum); }
+.ranked-modal-tier[data-tier="gold"]     { --tier-color: var(--tier-gold); }
+.ranked-modal-tier[data-tier="silver"]   { --tier-color: var(--tier-silver); }
+.ranked-modal-tier[data-tier="bronze"]   { --tier-color: var(--tier-bronze); }
+
+.ranked-modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 10px;
+}
+
+.ranked-modal-btn {
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--border-button);
+    background: transparent;
+    color: var(--text-main);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.ranked-modal-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent-border-soft);
+}
+
+.ranked-modal-btn.is-primary {
+    border: 0;
+    background: var(--accent-primary);
+    color: var(--btn-primary-text);
+}
+
+.ranked-modal-btn.is-primary:hover {
+    background: var(--accent-hover);
+    box-shadow: 0 0 18px var(--primary-glow);
+}
+
+.ranked-modal-btn:focus-visible {
+    outline: 2px solid var(--accent-highlight);
+    outline-offset: 2px;
+}
+
+
+/* ---------- Matchmaking: small screens + reduced motion ---------- */
+
+@media (max-width: 480px) {
+    .queue-panel { padding: 32px 20px 24px; }
+    .queue-timer { font-size: 36px; }
+    #toast-container { right: 16px; bottom: 16px; left: 16px; align-items: flex-end; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .queue-overlay,
+    .queue-panel,
+    .queue-match-check {
+        animation: none !important;
+    }
+
+    .queue-radar-ring {
+        animation: none !important;
+        opacity: 0.25;
+        transform: scale(1);
+    }
+
+    .queue-match-bar > span {
+        animation-duration: 1.2s !important;
+    }
+}

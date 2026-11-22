@@ -29,7 +29,12 @@
 // ── Contract with numera-multiplayer.js (lobby only) ────────────────
 //   Provided here:  socket, connectSocket(), gameMode, aiScreen,
 //                   hideAllNumeraScreens(), showNumeraModeSelect(),
-//                   leaveServerRoom(), showToast(text)
+//                   leaveServerRoom(), showToast(text, isSuccess = true)
+//   Matchmaking:    setQueueActive(bool) / isQueueActive() — while a search is
+//                   running, leaveServerRoom() will not emit "leave-room" (the
+//                   server treats that as a silent queue cancel).
+//                   setQueuedMatchKind(kind) — "quick" | "ranked" picks the
+//                   battle-screen label for matches that came from the queue.
 //   Optional hook:  resetLobbyUI()  — called when the friends screen opens
 //                                     or the player returns to the menu
 //   Lobby events (room-created, room-joined, peer-joined, error-message)
@@ -173,6 +178,15 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let socket = null;
 
 let gameMode = "ai";            // "ai" | "online" — only picks screen labels
+
+// Matchmaking bookkeeping (set by numera-multiplayer.js).
+//   queueActive      — a Quick Play / Ranked search is running right now
+//   queuedMatchKind  — "quick" | "ranked" | "rematch" for a match that came
+//                      from the queue; null for friend rooms and AI matches.
+//                      "rematch" = the unrated replay of a ranked match.
+let queueActive = false;
+let queuedMatchKind = null;
+const QUEUED_KINDS = ["quick", "ranked", "rematch"];
 let sessionActive = false;      // false once the player leaves to the menu
 
 // The AI opponent for the next / current solo match. Set from the AI select
@@ -290,42 +304,128 @@ function cancelAnimations() {
 // TOAST
 // =====================================
 
-let toastTimer = null;
+// Same structure and look as the Arcade Hub's toasts: a fixed
+// #toast-container (bottom-right) holding .hub-toast elements that slide in
+// when ".show" is added. The CSS lives in numera.css. Text is only ever set
+// with textContent.
 
-function showToast(message) {
-    let toast = byId("numera-toast");
+const TOAST_VISIBLE_MS = 3000;
+const TOAST_EXIT_MS = 300;
+const TOAST_MAX_STACK = 4;
 
-    if (!toast) {
-        toast = document.createElement("div");
-        toast.id = "numera-toast";
-        toast.setAttribute("role", "status");
-        toast.setAttribute("aria-live", "polite");
-        toast.style.cssText = `
-            position: fixed;
-            left: 50%;
-            top: 24px;
-            transform: translateX(-50%);
-            z-index: 30000;
-            padding: 10px 18px;
-            border-radius: 10px;
-            background: #09090b;
-            color: #fafafa;
-            border: 1px solid #3b82f6;
-            box-shadow: 0 0 18px #3b82f655;
-            font: 600 0.85rem/1.3 system-ui, sans-serif;
-            letter-spacing: 0.04em;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.2s ease;
-        `;
-        document.body.appendChild(toast);
+function getToastContainer() {
+    let container = byId("toast-container");
+
+    if (!container) {
+        container = document.createElement("div");
+        container.id = "toast-container";
+        container.setAttribute("role", "status");
+        container.setAttribute("aria-live", "polite");
+        document.body.appendChild(container);
     }
 
-    toast.textContent = message;
-    toast.style.opacity = "1";
+    return container;
+}
 
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.style.opacity = "0"; }, 2400);
+function dismissToast(toast) {
+    if (!toast || toast.dataset.leaving === "1") return;
+
+    toast.dataset.leaving = "1";
+    clearTimeout(toast._hideTimer);
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), TOAST_EXIT_MS);
+}
+
+// isSuccess defaults to true, so older call sites keep working unchanged.
+// Pass false for errors and warnings (red edge instead of green).
+function showToast(message, isSuccess = true) {
+    const text = message === undefined || message === null ? "" : String(message);
+    if (!text) return;
+
+    const container = getToastContainer();
+    const kind = isSuccess === false ? "error" : "success";
+
+    // The same message again replaces the one still on screen.
+    for (const existing of Array.from(container.children)) {
+        if (existing.textContent === text) existing.remove();
+    }
+
+    // Keep the stack short: the oldest toast makes room.
+    while (container.children.length >= TOAST_MAX_STACK) {
+        container.firstElementChild.remove();
+    }
+
+    const toast = document.createElement("div");
+    toast.className = `hub-toast ${kind}`;
+    toast.textContent = text;
+    container.appendChild(toast);
+
+    // Two frames, so the browser paints the off-screen start before ".show".
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => toast.classList.add("show"));
+    });
+
+    toast._hideTimer = setTimeout(() => dismissToast(toast), TOAST_VISIBLE_MS);
+}
+
+
+// =====================================
+// MATCHMAKING STATE (used by numera-multiplayer.js)
+// =====================================
+
+function isQueueActive() {
+    return queueActive;
+}
+
+// While true: the mode screen is inert (body.numera-queued) and
+// leaveServerRoom() will not emit "leave-room", which the server would
+// treat as a silent queue cancel.
+function setQueueActive(active) {
+    queueActive = Boolean(active);
+    document.body.classList.toggle("numera-queued", queueActive);
+}
+
+function isQueueOverlayOpen() {
+    const overlay = byId("numera-queue-overlay");
+    return Boolean(overlay) && !overlay.classList.contains("hidden");
+}
+
+function clearQueuedMatchKind() {
+    queuedMatchKind = null;
+    sessionStorage.removeItem("numera_queue_kind");
+}
+
+function setQueuedMatchKind(kind) {
+    if (!QUEUED_KINDS.includes(kind)) {
+        clearQueuedMatchKind();
+        return;
+    }
+
+    queuedMatchKind = kind;
+    sessionStorage.setItem("numera_queue_kind", kind);
+
+    // The battle screen may already be up (room-joined arrives first).
+    if (aiScreen && !aiScreen.classList.contains("hidden")) applyModeLabels(gameMode);
+}
+
+// Works out the label kind for a room-joined payload.
+function syncQueuedKindFromRoom(mode, resumed) {
+    if (mode === "ranked") {
+        setQueuedMatchKind("ranked");
+        return;
+    }
+
+    if (mode === "pvp" && resumed) {
+        const stored = sessionStorage.getItem("numera_queue_kind");
+        if (stored === "ranked") queuedMatchKind = "rematch";   // a ranked pairing replays unrated
+        else if (QUEUED_KINDS.includes(stored)) queuedMatchKind = stored;
+        else queuedMatchKind = null;
+        return;
+    }
+
+    // Friend rooms, AI rooms and fresh (non-resumed) pvp rooms. A queued
+    // match sets its kind from "match:found", which arrives right after.
+    clearQueuedMatchKind();
 }
 
 
@@ -1246,7 +1346,14 @@ const AI_DISPLAY_NAMES = {
 };
 const DIFFICULTY_LABELS = { 1: "EASY", 2: "NORMAL", 3: "HARD" };
 
-// Labels differ between a solo match and a match against a friend.
+// Matches that came from the queue say so; friend rooms keep "VS FRIEND".
+const QUEUED_LABELS = {
+    quick: "MULTIPLAYER · QUICK PLAY",
+    ranked: "RANKED · RATING MATCH",
+    rematch: "MULTIPLAYER · UNRATED REMATCH"
+};
+
+// Labels differ between a solo match, a queued match and a match against a friend.
 function applyModeLabels(mode) {
     const online = mode === "online";
     const name = AI_DISPLAY_NAMES[currentAIPersonality] || "AI";
@@ -1259,7 +1366,7 @@ function applyModeLabels(mode) {
 
     if (label) {
         if (online) {
-            label.textContent = "MULTIPLAYER · VS FRIEND";
+            label.textContent = QUEUED_LABELS[queuedMatchKind] || "MULTIPLAYER · VS FRIEND";
             label.style.color = "";
         } else {
             label.textContent = diff
@@ -2000,7 +2107,7 @@ function abandonResume(message) {
     sessionStorage.removeItem("numera_room_mode");
 
     showNumeraModeSelect();
-    if (message) showToast(message);
+    if (message) showToast(message, false);
 }
 
 function attemptResumeOnLoad() {
@@ -2058,7 +2165,7 @@ function connectSocket() {
 
     if (typeof io !== "function") {
         console.error("NUMERA: socket.io client is not loaded.");
-        showToast("Cannot reach the game server.");
+        showToast("Cannot reach the game server.", false);
         return null;
     }
 
@@ -2093,7 +2200,7 @@ function connectSocket() {
 
     socket.on("connect_error", () => {
         if (sessionActive && !aiScreen.classList.contains("hidden")) {
-            showToast("Cannot reach the game server.");
+            showToast("Cannot reach the game server.", false);
         }
     });
 
@@ -2129,6 +2236,9 @@ function connectSocket() {
         sessionActive = true;
         lastSeq = 0;
 
+        // A room we created ourselves is never a queued match.
+        clearQueuedMatchKind();
+
         // The server may normalise what we asked for, so trust its answer.
         if (mode === "ai") {
             if (typeof personality === "string" && personality) {
@@ -2151,6 +2261,8 @@ function connectSocket() {
         gameMode = modeFromServer(mode);
         sessionActive = true;
         lastSeq = 0;
+
+        syncQueuedKindFromRoom(mode, Boolean(resumed));
 
         if (!resumed) return;
 
@@ -2203,7 +2315,7 @@ function connectSocket() {
         awaitingTimer = null;
         awaitingServer = false;
 
-        showToast(reason || "That move is not allowed.");
+        showToast(reason || "That move is not allowed.", false);
         refreshInteractivity();
     });
 
@@ -2228,7 +2340,7 @@ function connectSocket() {
     socket.on("peer-disconnect", () => {
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
-        showToast("Opponent disconnected. Waiting for them to rejoin…");
+        showToast("Opponent disconnected. Waiting for them to rejoin…", false);
     });
 
     socket.on("peer-reconnected", () => {
@@ -2255,6 +2367,10 @@ function connectSocket() {
 }
 
 function leaveServerRoom() {
+    // "leave-room" makes the server drop us from the queue without a word.
+    // While a search is running the only way out is the CANCEL button.
+    if (queueActive) return;
+
     if (socket && socket.connected) socket.emit("leave-room");
 }
 
@@ -2326,7 +2442,7 @@ function canDiscardNow() {
 // with a "game-update" (or "action-rejected").
 function sendAction(action) {
     if (!socket || !socket.connected) {
-        showToast("Not connected to the game server.");
+        showToast("Not connected to the game server.", false);
         return false;
     }
 
@@ -2867,6 +2983,7 @@ function endLocalSession() {
 function showNumeraModeSelect() {
     sessionStorage.removeItem("numera_room_code");
     sessionStorage.removeItem("numera_room_mode");
+    clearQueuedMatchKind();
     endLocalSession();
 
     // Pause and reset BGM when returning to menu
@@ -3212,6 +3329,9 @@ document.addEventListener("keydown", event => {
     const dialog = getOpenDialog();
 
     if (event.key === "Escape") {
+        // The queue overlay owns Escape (numera-multiplayer.js cancels the search).
+        if (isQueueOverlayOpen()) return;
+
         if (dialog === quitConfirmationModal) {
             cancelQuit();
         } else if (dialog === rulesModal) {
@@ -3321,6 +3441,9 @@ numeraOn(endScreenRematchButton, "click", () => {
     socket.emit("request-rematch");
 
     if (gameMode === "online") rematchRequestedByMe = true;
+
+    // The server replays a ranked pairing as a normal, unrated match.
+    if (queuedMatchKind === "ranked") setQueuedMatchKind("rematch");
 
     endScreenRematchButton.disabled = true;
     endScreenRematchButton.textContent =

@@ -822,10 +822,14 @@
 
 
     <!-- =====================================
-         MATCHMAKING: SEARCHING OVERLAY
+         MATCHMAKING: QUEUE OVERLAY
          Quick Play and Ranked share this one element. numera-multiplayer.js
          shows and hides it with the "hidden" class, sets the mode label and
-         the elapsed timer, and adds "is-ranked" for the ranked look.
+         the elapsed timer, adds "is-ranked" for the ranked look, and adds
+         "is-matched" to swap the SEARCHING panel for the MATCH FOUND panel
+         (the same element, never a second overlay).
+         It opens when the server answers queue:joined. CANCEL SEARCH and
+         Escape both leave the queue.
          (It sits above the scripts so they can find it when they load.)
     ===================================== -->
 
@@ -840,26 +844,56 @@
 
         <div class="queue-panel">
 
-            <div class="queue-radar" aria-hidden="true">
-                <span class="queue-radar-ring"></span>
-                <span class="queue-radar-ring"></span>
-                <span class="queue-radar-ring"></span>
-                <span class="queue-radar-core">∑</span>
+            <!-- SEARCHING -->
+            <div class="queue-searching">
+
+                <div class="queue-radar" aria-hidden="true">
+                    <span class="queue-radar-ring"></span>
+                    <span class="queue-radar-ring"></span>
+                    <span class="queue-radar-ring"></span>
+                    <span class="queue-radar-core">∑</span>
+                </div>
+
+                <p class="eyebrow" id="queue-mode-label">QUICK PLAY</p>
+
+                <h2 id="queue-title">SEARCHING FOR <span>OPPONENT…</span></h2>
+
+                <p class="queue-timer" id="queue-timer" role="timer">00:00</p>
+
+                <p class="queue-status" id="queue-status" aria-live="polite">
+                    Matching you with the next available player...
+                </p>
+
+                <button type="button" class="queue-cancel-button" id="queue-cancel-button">
+                    CANCEL SEARCH
+                </button>
+
             </div>
 
-            <p class="eyebrow" id="queue-mode-label">QUICK PLAY</p>
+            <!-- MATCH FOUND (shown instead of the searching panel while the
+                 overlay has .is-matched; closes by itself after ~1.2 s) -->
+            <div class="queue-matched" aria-live="polite">
 
-            <h2 id="queue-title">SEARCHING FOR <span>OPPONENT…</span></h2>
+                <div class="queue-match-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                        <polyline points="5 12.5 10 17.5 19 7.5"></polyline>
+                    </svg>
+                </div>
 
-            <p class="queue-timer" id="queue-timer" role="timer">00:00</p>
+                <p class="eyebrow">OPPONENT FOUND</p>
 
-            <p class="queue-status" id="queue-status" aria-live="polite">
-                Matching you with the next available player...
-            </p>
+                <h2 class="queue-match-title">MATCH <span>FOUND</span></h2>
 
-            <button type="button" class="queue-cancel-button" id="queue-cancel-button">
-                CANCEL
-            </button>
+                <div class="queue-match-opponent">
+                    <span class="queue-match-opponent-name"></span>
+                    <span class="queue-match-opponent-rating hidden"></span>
+                </div>
+
+                <div class="queue-match-bar" aria-hidden="true">
+                    <span></span>
+                </div>
+
+            </div>
 
         </div>
 

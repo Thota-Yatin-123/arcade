@@ -34,6 +34,12 @@
 //                               account; its rating is read from the database,
 //                               never from the client.
 //   queue:leave                 leave whichever queue you are in
+//                               (the ONLY way out of a search besides a
+//                               disconnect or join-session: create-room,
+//                               join-room and create-ai-match are refused
+//                               with queue:error "already_queued" while the
+//                               socket is queued or waiting on its rating
+//                               lookup, so nothing cancels a search silently)
 //   join-session(sessionId)     Arcade Hub "Game Session": the server checks
 //                               the Supabase roster (session_participants)
 //                               and seats the player. No room code involved.
@@ -1017,7 +1023,30 @@ function init(gameIo) {
     // Everything below is synchronous after the (ranked) rating lookup, so a
     // pairing and the room it creates can never interleave with another event.
 
-    function queueError(socket, reason) {
+    // One format for every [queue] line:
+    //   [queue] <EVENT>  mode=<mode>  socket=<id>  user=<uid|guest>  <context>
+    function queueLog(event, mode, socket, context) {
+        console.log(
+            `[queue] ${event}  mode=${mode || "-"}  socket=${socket ? socket.id : "-"}  ` +
+            `user=${(socket && socket.data && socket.data.userId) || "guest"}` +
+            (context ? `  ${context}` : "")
+        );
+    }
+
+    // Which queue this socket is in (or is still joining), or "-".
+    function queueModeOf(socket) {
+        for (const name of Object.keys(queues)) {
+            if (queues[name].some(entry => entry.socketId === socket.id)) return name;
+        }
+        return socket.data.queueJoining && socket.data.queueJoinMode
+            ? socket.data.queueJoinMode
+            : "-";
+    }
+
+    // `mode` is passed when the caller knows it (a join that never reached
+    // the queue); otherwise it is looked up.
+    function queueError(socket, reason, mode) {
+        queueLog("ERROR", mode || queueModeOf(socket), socket, `reason=${reason}`);
         socket.emit("queue:error", reason);
     }
 
@@ -1026,6 +1055,19 @@ function init(gameIo) {
             queues.quick.some(entry => entry.socketId === socketId) ||
             queues.ranked.some(entry => entry.socketId === socketId)
         );
+    }
+
+    // True while this socket is in a queue or still waiting on its ranked
+    // rating lookup. Starting anything else must not silently cancel that:
+    // it is refused instead and the player cancels explicitly (queue:leave).
+    function isSearching(socket) {
+        return Boolean(socket.data.queueJoining) || inQueue(socket.id);
+    }
+
+    function rejectIfSearching(socket) {
+        if (!isSearching(socket)) return false;
+        queueError(socket, "already_queued");
+        return true;
     }
 
     // Keeps the queue ordered oldest-first, including for a requeued survivor
@@ -1050,19 +1092,25 @@ function init(gameIo) {
         return null;
     }
 
-    // Used when a socket starts something else (friend room, AI match, hub
-    // session): it must not stay in a queue and get paired behind its back.
+    // Used by join-session (a hub game session replaces any search): the
+    // socket must not stay in a queue and get paired behind its back. Friend
+    // rooms and AI matches do NOT use this: they are refused while searching.
     function dequeueSocket(socket) {
-    if (removeFromQueues(socket.id)) socket.emit("queue:left");
-}
+        const mode = queueModeOf(socket);
 
-// Cancels a queue:join that is still awaiting the ranked rating lookup, so
-// entering a room or AI match cannot leave a spurious "already_in_match"
-// error to fire when the lookup resolves.
-function cancelPendingQueueJoin(socket) {
-    socket.data.queueToken = (socket.data.queueToken || 0) + 1;
-    socket.data.queueJoining = false;
-}
+        if (removeFromQueues(socket.id)) {
+            queueLog("LEAVE", mode, socket, `wasIn=yes  via=join-session  quick=${queues.quick.length}  ranked=${queues.ranked.length}`);
+            socket.emit("queue:left");
+        }
+    }
+
+    // Cancels a queue:join that is still awaiting the ranked rating lookup, so
+    // entering a hub session cannot leave a spurious "already_in_match"
+    // error to fire when the lookup resolves.
+    function cancelPendingQueueJoin(socket) {
+        socket.data.queueToken = (socket.data.queueToken || 0) + 1;
+        socket.data.queueJoining = false;
+    }
 
     // A queue entry is only worth pairing while its socket is still connected
     // and has not been put into a room some other way.
@@ -1270,11 +1318,18 @@ function cancelPendingQueueJoin(socket) {
             pairQueue("ranked");
             pairQueue("quick");
 
-            // Heartbeat: only when something is waiting, so idle server stays quiet.
-            const qQuick = queues.quick.length;
-            const qRanked = queues.ranked.length;
-            if (qQuick || qRanked) {
-                console.log(`[queue] TICK  quick=${qQuick}  ranked=${qRanked}`);
+            // Heartbeat: one line per queue that has someone waiting, so an
+            // idle server stays quiet. socket= / user= name the longest waiter.
+            for (const name of Object.keys(queues)) {
+                const oldest = queues[name][0];
+                if (!oldest) continue;
+
+                queueLog(
+                    "TICK",
+                    name,
+                    oldest.socket,
+                    `len=${queues[name].length}  oldestWaitMs=${now - oldest.joinedAt}`
+                );
             }
         } catch (err) {
             console.error("[queue] tick failed:", err);
@@ -1289,7 +1344,7 @@ function cancelPendingQueueJoin(socket) {
         if (!name) return queueError(socket, "invalid_mode");
 
         if (socket.data.queueJoining || inQueue(socket.id)) {
-            return queueError(socket, "already_queued");
+            return queueError(socket, "already_queued", name);
         }
 
         const userId = socket.data.userId || null;
@@ -1297,21 +1352,22 @@ function cancelPendingQueueJoin(socket) {
         // Ranked results are written to an account: guests and anonymous
         // sessions cannot play it. Quick Play allows guests.
         if (name === "ranked" && !rankedAllowed(socket)) {
-            return queueError(socket, "auth_required");
+            return queueError(socket, "auth_required", name);
         }
 
         // A match in progress is never abandoned by queueing again. A
         // finished one (end screen still open) or an unstarted lobby is left.
         const current = roomOf(socket);
         if (current && current.game && current.game.phase !== "over") {
-            return queueError(socket, "already_in_match");
+            return queueError(socket, "already_in_match", name);
         }
         if (userId && userHasActiveMatch(userId)) {
-            return queueError(socket, "already_in_match");
+            return queueError(socket, "already_in_match", name);
         }
         if (current) leaveRoom(socket, "opponent-quit");
 
         socket.data.queueJoining = true;
+        socket.data.queueJoinMode = name;
         const token = socket.data.queueToken = (socket.data.queueToken || 0) + 1;
 
         // The rating always comes from the database, never from the client.
@@ -1321,7 +1377,7 @@ function cancelPendingQueueJoin(socket) {
         } catch (err) {
             if (socket.data.queueToken === token) socket.data.queueJoining = false;
             console.error("[queue] rating lookup failed for", userId, "-", err.message);
-            return queueError(socket, "rating_unavailable");
+            return queueError(socket, "rating_unavailable", name);
         }
 
         // The player may have cancelled or left while we were asking.
@@ -1330,7 +1386,7 @@ function cancelPendingQueueJoin(socket) {
         if (socket.disconnected) return;
 
         if (socket.data.roomCode || inQueue(socket.id)) {
-            return queueError(socket, "already_in_match");
+            return queueError(socket, "already_in_match", name);
         }
 
         const entry = {
@@ -1405,12 +1461,12 @@ function cancelPendingQueueJoin(socket) {
         // from the matchmaking queue.)
 
         socket.on("create-room", safe(socket, "create-room", () => {
+            if (rejectIfSearching(socket)) return;
+
             if (!pvpAllowed(socket)) {
                 return socket.emit("error-message", "Please log in to play against other players.");
             }
 
-            cancelPendingQueueJoin(socket);
-            dequeueSocket(socket);
             leaveRoom(socket, "opponent-quit");
 
             const capacityError = roomCapacityError(false);
@@ -1431,6 +1487,8 @@ function cancelPendingQueueJoin(socket) {
         // ── join-room ────────────────────────────────────────
 
         socket.on("join-room", safe(socket, "join-room", (rawCode) => {
+            if (rejectIfSearching(socket)) return;
+
             if (!pvpAllowed(socket)) {
                 return socket.emit("error-message", "Please log in to play against other players.");
             }
@@ -1477,8 +1535,6 @@ function cancelPendingQueueJoin(socket) {
                 return socket.emit("error-message", "You can't play against yourself.");
             }
 
-            cancelPendingQueueJoin(socket);
-            dequeueSocket(socket);
             leaveRoom(socket, "opponent-quit");
 
             // leaveRoom can only close the player's OWN previous room, but be
@@ -1787,8 +1843,8 @@ function cancelPendingQueueJoin(socket) {
         // ── create-ai-match ──────────────────────────────────
 
         socket.on("create-ai-match", safe(socket, "create-ai-match", (payload) => {
-            cancelPendingQueueJoin(socket);
-            dequeueSocket(socket);
+            if (rejectIfSearching(socket)) return;
+
             leaveRoom(socket, "opponent-quit");
 
             const capacityError = roomCapacityError(true);
@@ -1838,14 +1894,18 @@ function cancelPendingQueueJoin(socket) {
         });
 
         socket.on("queue:leave", safe(socket, "queue:leave", () => {
+            const mode = queueModeOf(socket);
+
             // Also cancels a join that is still waiting for the rating lookup.
             socket.data.queueToken = (socket.data.queueToken || 0) + 1;
             socket.data.queueJoining = false;
 
             const removed = removeFromQueues(socket.id);
             socket.emit("queue:left");
-            console.log(
-                `[queue] LEAVE  socket=${socket.id}  user=${socket.data.userId || "guest"}  ` +
+            queueLog(
+                "LEAVE",
+                mode,
+                socket,
                 `wasIn=${removed ? "yes" : "no"}  quick=${queues.quick.length}  ranked=${queues.ranked.length}`
             );
         }));
@@ -1853,9 +1913,10 @@ function cancelPendingQueueJoin(socket) {
         // ── start-match ──────────────────────────────────────
 
         socket.on("start-match", safe(socket, "start-match", () => {
-            cancelPendingQueueJoin(socket);
             const room = roomOf(socket);
             if (!room) return;
+
+            cancelPendingQueueJoin(socket);
 
             if (room.seatOf(socket.id) !== 0) {
                 return socket.emit("error-message", "Only the host can start the match.");
@@ -1962,10 +2023,13 @@ function cancelPendingQueueJoin(socket) {
 
             // A queued player who drops is simply forgotten: no event, and
             // the other entries are untouched and stay queued.
+            const dropMode = queueModeOf(socket);
             const removedOnDisconnect = removeFromQueues(socket.id);
             if (removedOnDisconnect) {
-                console.log(
-                    `[queue] DROP  socket=${socket.id}  user=${socket.data.userId || "guest"}  ` +
+                queueLog(
+                    "DROP",
+                    dropMode,
+                    socket,
                     `quick=${queues.quick.length}  ranked=${queues.ranked.length}`
                 );
             }
