@@ -1212,7 +1212,11 @@ function cancelPendingQueueJoin(socket) {
             });
         });
 
-        console.log("[room]", code, mode, "matched from the", name, "queue");
+        console.log(
+            `[queue] MATCH mode=${name}  room=${code}  ` +
+            `p0(user=${seatOrder[0].userId || "guest"},elo=${seatOrder[0].elo ?? "-"})  ` +
+            `p1(user=${seatOrder[1].userId || "guest"},elo=${seatOrder[1].elo ?? "-"})`
+        );
 
         try {
             startMatch(room);
@@ -1265,6 +1269,13 @@ function cancelPendingQueueJoin(socket) {
 
             pairQueue("ranked");
             pairQueue("quick");
+
+            // Heartbeat: only when something is waiting, so idle server stays quiet.
+            const qQuick = queues.quick.length;
+            const qRanked = queues.ranked.length;
+            if (qQuick || qRanked) {
+                console.log(`[queue] TICK  quick=${qQuick}  ranked=${qRanked}`);
+            }
         } catch (err) {
             console.error("[queue] tick failed:", err);
         }
@@ -1332,7 +1343,9 @@ function cancelPendingQueueJoin(socket) {
 
         enqueue(name, entry);
         socket.emit("queue:joined", { waitedMs: 0 });
-        console.log("[queue]", name, "joined by", socket.id, elo === null ? "" : `(elo ${elo})`);
+        console.log(
+            `[queue] JOIN  mode=${name}  socket=${socket.id}  user=${userId || "guest"}  elo=${elo === null ? "-" : elo}  queueLen=${queues[name].length}`
+        );
 
         pairQueue(name);
     }
@@ -1829,8 +1842,12 @@ function cancelPendingQueueJoin(socket) {
             socket.data.queueToken = (socket.data.queueToken || 0) + 1;
             socket.data.queueJoining = false;
 
-            removeFromQueues(socket.id);
+            const removed = removeFromQueues(socket.id);
             socket.emit("queue:left");
+            console.log(
+                `[queue] LEAVE  socket=${socket.id}  user=${socket.data.userId || "guest"}  ` +
+                `wasIn=${removed ? "yes" : "no"}  quick=${queues.quick.length}  ranked=${queues.ranked.length}`
+            );
         }));
 
         // ── start-match ──────────────────────────────────────
@@ -1945,7 +1962,13 @@ function cancelPendingQueueJoin(socket) {
 
             // A queued player who drops is simply forgotten: no event, and
             // the other entries are untouched and stay queued.
-            removeFromQueues(socket.id);
+            const removedOnDisconnect = removeFromQueues(socket.id);
+            if (removedOnDisconnect) {
+                console.log(
+                    `[queue] DROP  socket=${socket.id}  user=${socket.data.userId || "guest"}  ` +
+                    `quick=${queues.quick.length}  ranked=${queues.ranked.length}`
+                );
+            }
 
             const room = roomOf(socket);
             if (!room) return;
