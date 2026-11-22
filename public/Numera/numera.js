@@ -3102,9 +3102,10 @@ function hideRulesModalIfOpen() {
 // instead of failing somewhere in the middle of a match.
 (function checkRequiredElements() {
     const requiredIds = [
-        "numera-mode-screen", "numera-ai-screen", "numera-friends-screen",
-        "mode-back-button", "play-ai-button", "play-friends-button",
-        "ai-back-button", "friends-back-button", "friends-return-button",
+        "numera-mode-screen", "numera-ai-screen", "numera-ai-select-screen",
+        "mode-back-button", "mode-ai-button", "mode-quick-button", "mode-ranked-button",
+        "play-mode-grid", "ai-select-back-button",
+        "ai-back-button",
         "quit-confirmation-modal", "confirm-quit-button", "cancel-quit-button",
         "end-screen-modal", "end-screen-box", "end-screen-icon",
         "end-screen-eyebrow", "end-screen-title",

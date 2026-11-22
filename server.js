@@ -409,9 +409,9 @@ app.use((_req, res, next) => {
         "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net",
         "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://unpkg.com https://cdn.jsdelivr.net wss://arcade-wqg2.onrender.com ws://localhost:3000",
         "img-src 'self' data:",
-        "style-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "media-src 'self'",
-        "font-src 'self'",
+        "font-src 'self' https://fonts.gstatic.com data:",
         "frame-ancestors 'none'"
     ].join("; ");
 
