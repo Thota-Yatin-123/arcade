@@ -11,6 +11,10 @@
 //
 // Seats: 0 = host, 1 = guest (or the built-in AI in "ai" rooms).
 //
+// Forfeit: forfeit(seat, reason) ends a live match immediately with the
+// other seat as the winner. The Room calls it when a player quits or their
+// reconnect grace period runs out.
+//
 // =====================================
 
 "use strict";
@@ -204,7 +208,7 @@ function roundTenths(x) {
 //   action      the current seat may play / discard
 //   resolving   the turn's cards have been played; next step resolves them
 //   round-end   both turns done; next step deals the next round
-//   over        someone reached 0 HP
+//   over        someone reached 0 HP, or someone forfeited
 //
 // Pure game logic: no sockets, no timers. The Room drives it by calling
 // step() when a phase's delay has elapsed.
@@ -284,6 +288,42 @@ class NumeraGame {
             default:
                 break;
         }
+    }
+
+    // Ends a live match at once: the OTHER seat wins. Used when a player
+    // quits or does not return within the reconnect grace period.
+    //
+    // Only a match that is actually in progress can be forfeited. An idle
+    // game has nothing to lose and an "over" game already has its result,
+    // so both are refused and the caller should do nothing.
+    //
+    // Stats are left exactly as they were at the moment of forfeit.
+    // Emits "forfeit" { seat, reason } followed by "match-end"
+    // { winner, forfeit: true } so clients can tell this from a knockout.
+    forfeit(seat, reason = "quit") {
+        if (seat !== 0 && seat !== 1) {
+            return { ok: false, error: "Invalid seat." };
+        }
+        if (this.phase === "idle" || this.phase === "over") {
+            return { ok: false, error: "The match is not in progress." };
+        }
+
+        // Nothing half-played may resolve after the match is decided.
+        this.players.forEach(p => {
+            p.movesRemaining = 0;
+            p.pendingBuffer = [];
+            p.inSquareTurn = false;
+        });
+
+        this.winner = 1 - seat;
+        this.phase = "over";
+        this.currentSeat = null;
+        this.endedAt = Date.now();
+
+        this.emit("forfeit", { seat, reason });
+        this.emit("match-end", { winner: this.winner, forfeit: true });
+
+        return { ok: true };
     }
 
     // ── player actions ──────────────

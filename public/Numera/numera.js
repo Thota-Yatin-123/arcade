@@ -26,6 +26,17 @@
 //   If the room is gone ("reconnect-failed", or no answer in 8 s) the
 //   client goes back to the menu instead of sitting on an empty board.
 //
+// ── Forfeits ────────────────────────────────────────────────────────
+//   If the opponent leaves a LIVE match (quit, or a dropped connection that
+//   did not come back in time) the server ends it with this player as the
+//   winner. The survivor receives, in order:
+//     1. a normal "game-update" (phase "over", winner "you", events
+//        "forfeit" + "match-end"), which shows the usual VICTORY screen
+//     2. "opponent-forfeit" { reason }, which only adds the banner text,
+//        hides PLAY AGAIN (the room is already closed) and, once any
+//        ranked-result has arrived, closes the socket cleanly.
+//   The survivor never gets "opponent-quit" for a forfeit.
+//
 // ── Contract with numera-multiplayer.js (lobby only) ────────────────
 //   Provided here:  socket, connectSocket(), gameMode, aiScreen,
 //                   hideAllNumeraScreens(), showNumeraModeSelect(),
@@ -42,6 +53,9 @@
 //   room-created / room-joined, only to know which mode the session is.
 //   When the match starts, the first "game-update" switches to the
 //   battle screen automatically — the lobby never has to do it.
+//   After a forfeit this file closes the socket; connectSocket() reopens it
+//   (same object, same listeners) the next time it is called, so anything
+//   that starts a match or a search must go through connectSocket().
 // =====================================
 
 "use strict";
@@ -218,6 +232,17 @@ let rematchOffered = false;         // the opponent asked for a rematch
 let rematchRequestedByMe = false;   // we asked (online only)
 let pendingRankedResult = null;     // last valid ranked-result for this match
 let shownRankedKey = "";            // stops a reconnect re-send replaying the animation
+
+// Forfeit: set when the opponent left a live match and we won by default.
+//   forfeitInfo            — null, or { reason: "quit" | "timeout" | "disconnect" }
+//   forfeitDisconnectTimer — pending "close the socket" timer (see below)
+// The socket is closed AFTER the ranked-result has had time to arrive: the
+// server sends it once the match is saved, which is after "opponent-forfeit".
+let forfeitInfo = null;
+let forfeitDisconnectTimer = null;
+const FORFEIT_CLOSE_DELAY_MS = 500;         // unrated: nothing more is coming
+const FORFEIT_RANKED_WAIT_MS = 8000;        // ranked: safety net if no result arrives
+const FORFEIT_AFTER_RESULT_MS = 1000;       // ranked: grace after the result lands
 
 // Quick emotes: true while your own bubble is on screen (see EMOTES below).
 let isEmoteCooldown = false;
@@ -1941,6 +1966,17 @@ async function handleHeal(event, ctx) {
     await wait(350, ctx);
 }
 
+// The opponent forfeited: remember it so the end screen can say so. Nothing
+// to animate (the VICTORY screen comes from the snapshot, like any other
+// finish). The "opponent-forfeit" socket event does the same job and is the
+// one that also tears the connection down; this just means the banner is
+// right even if the update is replayed from the queue first.
+async function handleForfeitEvent(event, ctx) {
+    if (event.seat !== "opponent") return;
+
+    forfeitInfo = { reason: normaliseForfeitReason(event.reason) };
+}
+
 const eventHandlers = {
     "match-start": handleMatchStart,
     "deal": handleDeal,
@@ -1953,7 +1989,8 @@ const eventHandlers = {
     "divide-by-zero": handleDivideByZero,
     "derivative-applied": handleDerivativeApplied,
     "damage": handleDamage,
-    "heal": handleHeal
+    "heal": handleHeal,
+    "forfeit": handleForfeitEvent
     // "turn-end", "round-start" and "match-end" need no animation of their
     // own: the round number and the end screen come from the snapshot.
 };
@@ -2054,8 +2091,99 @@ function applyUpdateInstantly(update) {
         prepareNewMatch(update.state);
     }
 
+    // Skipped animations must not skip the forfeit banner.
+    const forfeit = events.find(event => event.type === "forfeit" && event.seat === "opponent");
+    if (forfeit) forfeitInfo = { reason: normaliseForfeitReason(forfeit.reason) };
+
     clearFlyers();
     reconcile(update.state);
+}
+
+
+// =====================================
+// FORFEIT (the opponent left a live match)
+// =====================================
+
+const FORFEIT_REASONS = ["quit", "timeout", "disconnect"];
+
+function normaliseForfeitReason(reason) {
+    return FORFEIT_REASONS.includes(reason) ? reason : "quit";
+}
+
+// "quit" is a deliberate exit; anything else is a lost connection.
+function forfeitEyebrowText(reason) {
+    return reason === "quit" ? "OPPONENT FORFEITED" : "OPPONENT DISCONNECTED";
+}
+
+// Adds the forfeit banner text and removes PLAY AGAIN from the end screen.
+// The outcome stays whatever the snapshot said (VICTORY). Safe to call more
+// than once, and before or after the end screen is shown.
+function applyForfeitToEndScreen() {
+    if (!forfeitInfo) return;
+
+    if (endScreenEyebrow) {
+        endScreenEyebrow.textContent = forfeitEyebrowText(forfeitInfo.reason);
+    }
+
+    // The room is already closed on the server: a rematch could never start.
+    if (endScreenRematchButton) {
+        endScreenRematchButton.disabled = true;
+        endScreenRematchButton.classList.add("hidden");
+        endScreenRematchButton.setAttribute("aria-hidden", "true");
+    }
+}
+
+function clearForfeitDisconnectTimer() {
+    clearTimeout(forfeitDisconnectTimer);
+    forfeitDisconnectTimer = null;
+}
+
+// Closes the socket once the forfeit has been fully delivered. Reopening is
+// automatic: connectSocket() calls socket.connect() on a disconnected socket.
+// The "disconnect" handler ignores a client-initiated close, so this shows no
+// "connection lost" dialog.
+function closeSocketAfterForfeit() {
+    forfeitDisconnectTimer = null;
+
+    if (!forfeitInfo) return;
+    if (socket && socket.connected) socket.disconnect();
+}
+
+// Ranked: wait for the ranked-result (sent after the match is saved) before
+// closing. Unrated: nothing more is coming, so close almost at once.
+function scheduleForfeitDisconnect() {
+    clearForfeitDisconnectTimer();
+
+    const ranked = queuedMatchKind === "ranked";
+
+    forfeitDisconnectTimer = setTimeout(
+        closeSocketAfterForfeit,
+        ranked ? FORFEIT_RANKED_WAIT_MS : FORFEIT_CLOSE_DELAY_MS
+    );
+}
+
+function onOpponentForfeit(payload) {
+    if (!sessionActive || aiScreen.classList.contains("hidden")) return;
+
+    const data = payload && typeof payload === "object" ? payload : {};
+    forfeitInfo = { reason: normaliseForfeitReason(data.reason) };
+
+    // The room no longer exists: a refresh must go to the menu, not try to
+    // rejoin it ("Room has ended").
+    sessionStorage.removeItem("numera_room_code");
+    sessionStorage.removeItem("numera_room_mode");
+    finishResume();
+
+    // A pending action can never be answered now.
+    clearTimeout(awaitingTimer);
+    awaitingTimer = null;
+    awaitingServer = false;
+
+    // The end screen may already be up (the snapshot got there first).
+    if (endScreenVisible) applyForfeitToEndScreen();
+
+    scheduleForfeitDisconnect();
+    refreshInteractivity();
 }
 
 
@@ -2209,6 +2337,7 @@ function connectSocket() {
 
         // The server keeps the room for a short grace period, so a
         // reconnect can still bring the match back (see "room-joined").
+        // A close WE asked for (after a forfeit, say) is not a lost connection.
         if (reason === "io client disconnect") return;
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
@@ -2219,6 +2348,10 @@ function connectSocket() {
 
     // The server's source of truth: events to animate, state to render.
     socket.on("game-update", onGameUpdate);
+
+    // The opponent left a live match: we win by forfeit. (The VICTORY screen
+    // itself comes from the game-update that arrives just before this.)
+    socket.on("opponent-forfeit", onOpponentForfeit);
 
     // The other player's quick emote.
     socket.on("opponent-emote", data => {
@@ -2320,7 +2453,8 @@ function connectSocket() {
     });
 
     // The room is gone for good (the other player quit, or the server closed
-    // it after the grace period / idle timeout).
+    // it after the grace period / idle timeout). A FORFEIT never comes
+    // through here: the survivor gets "opponent-forfeit" instead.
     socket.on("opponent-quit", () => {
         sessionStorage.removeItem("numera_room_code");
         sessionStorage.removeItem("numera_room_mode");
@@ -2335,8 +2469,9 @@ function connectSocket() {
 
     // The opponent's connection dropped — most likely a page refresh. The
     // server holds their seat for a short grace period, so the match is NOT
-    // over yet: keep the session. If they never come back the server sends
-    // "opponent-quit" and the dialog appears then.
+    // over yet: keep the session. If they never come back the server ends
+    // the match (a forfeit win for us, sent as "opponent-forfeit"; or
+    // "opponent-quit" if there was no live match to forfeit).
     socket.on("peer-disconnect", () => {
         if (!sessionActive || aiScreen.classList.contains("hidden")) return;
 
@@ -2361,6 +2496,12 @@ function connectSocket() {
 
         pendingRankedResult = result;
         renderRankedResult();
+
+        // After a forfeit the socket was only being kept open for this.
+        if (forfeitInfo && forfeitDisconnectTimer) {
+            clearForfeitDisconnectTimer();
+            forfeitDisconnectTimer = setTimeout(closeSocketAfterForfeit, FORFEIT_AFTER_RESULT_MS);
+        }
     });
 
     return socket;
@@ -2757,10 +2898,13 @@ function scheduleEndScreen() {
     }, 900);
 }
 
+// Puts PLAY AGAIN back to its normal, usable state (a forfeit hides it).
 function resetRematchButton() {
     if (!endScreenRematchButton) return;
 
     endScreenRematchButton.disabled = false;
+    endScreenRematchButton.classList.remove("hidden");
+    endScreenRematchButton.removeAttribute("aria-hidden");
     endScreenRematchButton.textContent = "PLAY AGAIN";
 }
 
@@ -2896,6 +3040,8 @@ function showEndScreen(state) {
     if (playerHpBlock) playerHpBlock.classList.toggle("defeated", state.you.health <= 0);
     if (opponentHpBlock) opponentHpBlock.classList.toggle("defeated", state.opponent.health <= 0);
 
+    // Whatever this player had at the moment the match ended; after a forfeit
+    // that is simply their stats at the moment the opponent left.
     const stats = state.you.stats;
 
     endStatDamageDealt.textContent = stats.damageDealt;
@@ -2932,6 +3078,13 @@ function showEndScreen(state) {
     }
 
     if (rematchOffered) showRematchOffer();
+
+    // Forfeit win: banner text instead of "BATTLE COMPLETE", and no PLAY AGAIN
+    // (the room is closed). Applied last so nothing above can undo it.
+    if (forfeitInfo && outcome === "victory") {
+        applyForfeitToEndScreen();
+        if (endScreenMenuButton) endScreenMenuButton.focus();
+    }
 }
 
 function hideEndScreen() {
@@ -2940,6 +3093,7 @@ function hideEndScreen() {
 
     rematchOffered = false;
     rematchRequestedByMe = false;
+    forfeitInfo = null;
     resetRematchButton();
     resetEloBadge();
 
@@ -2968,6 +3122,11 @@ function hideAllNumeraScreens() {
 function endLocalSession() {
     cancelAnimations();
     finishResume();
+
+    // A pending "close the socket after a forfeit" must never reach a NEW
+    // match started from here (it would disconnect the new session).
+    clearForfeitDisconnectTimer();
+    forfeitInfo = null;
 
     sessionActive = false;
     renderedState = null;
@@ -3136,6 +3295,8 @@ function cancelQuit() {
     if (aiBackButton) aiBackButton.focus();
 }
 
+// Confirming a quit sends "leave-room" (via showNumeraModeSelect). In a live
+// human match the server treats that as a FORFEIT, so the dialog says so.
 function confirmQuit() {
     hideQuitConfirmation();
     showNumeraModeSelect();
@@ -3432,7 +3593,13 @@ if (rulesModal) initRulesTabs();
 
 // The server restarts the match (immediately vs the AI, once both players
 // agree online). The end screen closes when the new "match-start" arrives.
+// After a forfeit this button is hidden: the room is already closed.
 numeraOn(endScreenRematchButton, "click", () => {
+    if (forfeitInfo) {
+        showNumeraModeSelect();
+        return;
+    }
+
     if (!socket || !socket.connected) {
         showNumeraModeSelect();
         return;
