@@ -164,16 +164,6 @@ const GAME_CONFIGS = {
         layout: "competitive", // Total | Won / Lost / Win rate | ELO
         formatMatchStats: (stats) => `${stats.damageDealt || 0} DMG · ${stats.cardsPlayed || 0} Cards`
     },
-    "axiom": {
-        name: "AXIOM",
-        summary: [
-            { label: "Total Runs", key: "total", color: "main" },
-            { label: "Best Score", key: "bestScore", color: "accent" },
-            { label: "Levels Beaten", key: "levels", color: "success" },
-            { label: "Deaths", key: "deaths", color: "danger" }
-        ],
-        formatMatchStats: (stats) => `${stats.score || 0} PTS · ${stats.timeTaken || 0}s`
-    }
 };
 
 // ---------- Match-mode helpers ----------
@@ -214,7 +204,6 @@ async function openProfileModal() {
 
     const modal = document.getElementById("profile-modal");
     const list = document.getElementById("profile-match-list");
-    const filterDropdown = document.getElementById("profile-game-filter");
 
     modal.classList.remove("hidden");
 
@@ -268,25 +257,8 @@ async function openProfileModal() {
             };
         });
 
-        const uniqueGames = [...new Set(window.allProfileMatches.map(m => m.matches.game_id))];
-        let dropdownHTML = `<option value="all">ALL GAMES</option>`;
-
-        uniqueGames.forEach(gameId => {
-            const config = GAME_CONFIGS[gameId];
-            const displayName = config ? config.name : gameId.toUpperCase();
-            dropdownHTML += `<option value="${escapeHTML(gameId)}">${escapeHTML(displayName)}</option>`;
-        });
-
-        filterDropdown.innerHTML = dropdownHTML;
-
-        filterDropdown.onchange = (e) => {
-            const selectedGame = e.target.value;
-            updateProfileStats(selectedGame);
-            renderProfileMatchList(selectedGame);
-        };
-
-        updateProfileStats("all");
-        renderProfileMatchList("all");
+        updateProfileStats("numera");
+        renderProfileMatchList("numera");
 
     } catch (err) {
         console.error("Failed to load profile:", err);
