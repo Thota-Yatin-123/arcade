@@ -73,16 +73,21 @@
 //                               ranked rooms only, sent to each player
 //                               once the match is saved and Elo is updated.
 //                               outcome: "win" | "loss" | "draw"
-//                               After a forfeit only the SURVIVOR gets it
-//                               (the room is already closed by then).
+//                               After a forfeit only the SURVIVOR gets it, and it
+//                               is sent BEFORE the room is closed: the room is
+//                               held open until the save has finished.
 //   peer-joined                 peer-disconnect       peer-reconnected
 //   opponent-quit               rematch-requested     reconnect-failed
 //   opponent-forfeit {reason}   the opponent forfeited a live match. Sent to
 //                               the survivor right after the final
 //                               game-update (which already says phase "over",
 //                               winner "you"). reason: "quit" | "timeout" |
-//                               "disconnect". The room is closed straight
-//                               afterwards: no opponent-quit, no rematch.
+//                               "disconnect". The room stays open (survivor
+//                               still seated) until the result is saved and, if
+//                               ranked, ranked-result has been sent, for at most
+//                               FORFEIT_SETTLE_MS. Then it is closed: no
+//                               opponent-quit, no rematch. The survivor's own
+//                               leave-room / disconnect closes it sooner.
 //   opponent-emote(text)
 //   session-waiting             you are seated, the opponent has not arrived
 //   session-denied {reason, message}
@@ -104,6 +109,11 @@
 //   other seat wins, the result is saved (record_match) and, in a ranked
 //   room, Elo is updated (applyRankedElo). All of that goes through
 //   saveIfOver, exactly like a normal finish.
+//
+//   The room is NOT closed until that save has finished (room.closing is true
+//   meanwhile). While closing it accepts nothing new: reconnects, rematches,
+//   actions and joins are refused, and a leave / disconnect by the survivor
+//   just finishes the close early (the database writes carry on regardless).
 //
 //   What counts as leaving:
 //     * leave-room, and any other event that would drop you from your
@@ -214,6 +224,13 @@ const ROOM_SWEEP_MS = 60 * 1000;
 // How long a vacated seat is held for a refresh / reconnect.
 const RECONNECT_GRACE_MS = 15000;
 
+// After a forfeit the room is held open for the database writes (record_match
+// and, if ranked, update_elo) so the survivor receives game-update,
+// opponent-forfeit and ranked-result before they are detached. This caps the
+// wait so a hung database cannot pin the room. Keep it below the client's own
+// ranked-result wait.
+const FORFEIT_SETTLE_MS = 6000;
+
 // Matchmaking.
 const QUEUE_MODES = { quick: "quick", ranked: "ranked" };
 const QUEUE_TIMEOUT_MS = 3 * 60 * 1000;         // give up after this long
@@ -304,7 +321,9 @@ class Room {
         this.rematchVotes = new Set();
         this.isSaved = false;                   // Prevents double-saving the same match
         this.rankedResults = [null, null];      // seat → {outcome, oldRating, newRating, change} (ranked only)
-        this.resultRecipients = [null, null];   // seat → socket id to send a ranked-result to AFTER the room is closed (forfeits)
+        this.resultRecipients = [null, null];   // seat → socket id that gets a ranked-result while a forfeited room is closing
+        this.savePromise = null;                // resolves (never rejects) when record_match + update_elo have finished
+        this.closing = false;                   // forfeited: held open until the save is done, then closed
         this.gameSessionId = options.gameSessionId || null;  // Arcade Hub session (null = room-code room)
         this.queued = Boolean(options.queued);  // created by matchmaking: cannot be joined by code
         this.seated = [false, false];           // seat → has a player ever taken it (session rooms)
@@ -647,6 +666,7 @@ function init(gameIo) {
     function closeRoom(room) {
         room.clearTimer();
         room.clearAllGrace();
+        room.resultRecipients = [null, null];       // nobody is left to receive a late ranked-result
         rooms.delete(room.code);
 
         if (room.gameSessionId) {
@@ -673,6 +693,13 @@ function init(gameIo) {
         const room = rooms.get(code);
         if (!room) return;
 
+        // A forfeited room is only waiting for its save. The survivor leaving
+        // just ends that wait: no opponent-quit, nobody else is in there.
+        if (room.closing) {
+            finishForfeitRoom(room);
+            return;
+        }
+
         room.sockets.forEach(id => {
             if (!id || id === socket.id) return;
 
@@ -692,6 +719,13 @@ function init(gameIo) {
     // credit). Everyone still connected is told and returned to the menu using
     // the existing events. This is NOT a forfeit: nothing is saved.
     function destroyRoom(room, message) {
+        // A forfeited room is closed by finishForfeitRoom, quietly: telling
+        // the survivor "opponent-quit" would bury their victory screen.
+        if (room.closing) {
+            finishForfeitRoom(room);
+            return;
+        }
+
         room.sockets.forEach(id => {
             if (!id) return;
 
@@ -736,20 +770,39 @@ function init(gameIo) {
         unseat(room, 1);
     }
 
+    // Closes a forfeited room once there is nothing left to wait for: detaches
+    // whoever is still seated and removes the room. Idempotent. The settle
+    // timer, the end of the save and the survivor leaving can all get here;
+    // only the first call does anything.
+    function finishForfeitRoom(room) {
+        if (rooms.get(room.code) !== room) return;
+        unseatAll(room);
+        closeRoom(room);
+    }
+
     // Ends a live human match with `forfeitingSeat` as the loser.
     // Returns true if it handled the room (forfeited, or silently closed an
-    // AI room), false if there was nothing to forfeit (caller falls back).
+    // AI room), false if there was nothing to forfeit (caller falls back to
+    // closing the room the old way; nothing is saved).
     //
     // Order matters:
     //   1. the engine ends the match (phase "over", winner = other seat)
-    //   2. the survivor's socket id is snapshotted for the ranked-result
+    //   2. the survivor's socket id is snapshotted
     //   3. the forfeiter is detached, so the final broadcast reaches only
     //      the survivor (a stale update must never hit a client that has
     //      already moved on to another room)
-    //   4. saveIfOver records the match and, if ranked, updates Elo
+    //   4. saveIfOver starts record_match and, if ranked, update_elo, and
+    //      hands back a promise for the whole chain
     //   5. the survivor gets the final game-update + "opponent-forfeit"
-    //   6. everyone is unseated and the room is closed directly. The survivor
-    //      is NOT sent "opponent-quit": that would bury the victory screen.
+    //   6. the survivor stays SEATED and the room stays open (room.closing)
+    //      until that promise settles, or FORFEIT_SETTLE_MS passes. That is
+    //      what lets "ranked-result" reach them. Only then is the room closed.
+    //      The survivor is NOT sent "opponent-quit": that would bury the
+    //      victory screen.
+    //
+    // Closing the room never cancels the database writes (saveIfOver
+    // snapshots everything it needs); it only decides whether the survivor is
+    // still reachable when they finish.
     function handleForfeit(room, forfeitingSeat, reason) {
         if (!matchIsLive(room)) return false;
         if (forfeitingSeat !== 0 && forfeitingSeat !== 1) return false;
@@ -775,29 +828,50 @@ function init(gameIo) {
         room.clearTimer();          // no pending game.step() may fire on a finished match
         room.clearAllGrace();
 
-        // The room is about to close, but the (async) save may still produce
-        // a ranked-result. Only the survivor gets it: the forfeiter has
-        // already left and a late badge would just linger on their menu.
+        // Only the survivor gets a ranked-result: the forfeiter has already
+        // left and a late badge would just linger on their menu.
         room.resultRecipients = [null, null];
         room.resultRecipients[survivorSeat] = survivorId || null;
 
         unseat(room, forfeitingSeat);
+        room.sessionIds[forfeitingSeat] = null;     // the forfeiter cannot reclaim the seat
 
-        saveIfOver(room);           // record_match → (ranked) update_elo
-        broadcast(room);            // final snapshot + forfeit / match-end events
+        // With nobody connected to wait for there is no reason to hold the
+        // room open (the save below carries on without it).
+        room.closing = Boolean(survivorId);
 
-        if (survivorId) {
-            gameIo.to(survivorId).emit("opponent-forfeit", { reason });
-        }
-
-        unseat(room, survivorSeat);
-        closeRoom(room);
+        const settled = saveIfOver(room);   // record_match → (ranked) update_elo
+        broadcast(room);                    // final snapshot + forfeit / match-end events
 
         console.log(
             "[room]", room.code, "forfeit:",
             "seat", forfeitingSeat, "left (" + reason + "),",
             "seat", survivorSeat, "wins"
         );
+
+        if (!survivorId) {
+            finishForfeitRoom(room);
+            return true;
+        }
+
+        gameIo.to(survivorId).emit("opponent-forfeit", { reason });
+
+        // Close once the save (and the ranked-result that rides on it) is
+        // done, or when the timeout fires, whichever comes first.
+        let timer = null;
+        const timeout = new Promise(resolve => {
+            timer = setTimeout(() => {
+                console.warn("[room]", room.code, "save still pending after", FORFEIT_SETTLE_MS, "ms, closing anyway");
+                resolve();
+            }, FORFEIT_SETTLE_MS);
+        });
+
+        Promise.race([settled, timeout])
+            .catch(err => console.error("[room]", room.code, "forfeit settle failed:", err))
+            .finally(() => {
+                clearTimeout(timer);
+                finishForfeitRoom(room);
+            });
 
         return true;
     }
@@ -883,6 +957,7 @@ function init(gameIo) {
         const now = Date.now();
 
         for (const room of [...rooms.values()]) {
+            if (room.closing) continue;             // a forfeit is already closing it
             if (now - room.lastActivity > ROOM_IDLE_TTL_MS) {
                 console.log("[room]", room.code, "closing: idle");
                 destroyRoom(room, "Room closed due to inactivity.");
@@ -931,6 +1006,7 @@ function init(gameIo) {
         room.clearTimer();
         room.rematchVotes.clear();
         room.isSaved = false;                       // a rematch is a new match to record
+        room.savePromise = null;
         room.rankedResults = [null, null];
         room.resultRecipients = [null, null];
         room.touch();
@@ -945,26 +1021,36 @@ function init(gameIo) {
     }
 
     // Records the match once, the first time it is seen to be over.
+    //
+    // Returns a promise for the whole chain (record_match, then update_elo for
+    // a ranked match). It NEVER rejects and resolves only after both writes
+    // have finished and any ranked-result has been sent, so a caller may await
+    // it before closing the room. Called again for a match that is already
+    // being saved (or was saved), it returns the same promise. Existing
+    // callers that ignore the return value behave exactly as before.
     function saveIfOver(room) {
-        if (room.game && room.game.phase === "over" && !room.isSaved) {
-            room.isSaved = true;
+        if (!room.game || room.game.phase !== "over") return Promise.resolve();
+        if (room.isSaved) return room.savePromise || Promise.resolve();
 
-            // Snapshot now: a rematch can replace room.game (or downgrade
-            // room.mode) while we wait for the database, and a forfeit closes
-            // the room straight after this call.
-            const game = room.game;
-            const userIds = [...room.userIds];
-            const rated = room.mode === RANKED_MODE;
+        room.isSaved = true;
 
-            saveMatchToDatabase(room)
-                .then((saved) => {
-                    // Ratings only move for a match that was actually recorded.
-                    if (saved && rated) {
-                        return applyRankedElo(room, game, userIds);
-                    }
-                })
-                .catch((err) => console.error("[elo] unexpected failure:", err));
-        }
+        // Snapshot now: a rematch can replace room.game (or downgrade
+        // room.mode) while we wait for the database.
+        const game = room.game;
+        const userIds = [...room.userIds];
+        const rated = room.mode === RANKED_MODE;
+
+        const chain = saveMatchToDatabase(room)
+            .then((saved) => {
+                // Ratings only move for a match that was actually recorded.
+                if (saved && rated) {
+                    return applyRankedElo(room, game, userIds);
+                }
+            })
+            .catch((err) => console.error("[elo] unexpected failure:", err));
+
+        room.savePromise = chain;
+        return chain;
     }
 
     // Looks at the game's phase and, if the server should act next, schedules it.
@@ -1100,7 +1186,8 @@ function init(gameIo) {
                     p_p2_id: p2Id,
                     p_p2_outcome: p2Outcome,
                     p_p2_stats: p2Stats
-                })
+                }),
+                signal: AbortSignal.timeout(5000)
             });
 
             if (!res.ok) {
@@ -1182,8 +1269,9 @@ function init(gameIo) {
     }
 
     // Sends one seat its ranked result (the stored one if none is passed).
-    // After a forfeit the room is already closed and unseated, so the
-    // snapshotted survivor socket id (resultRecipients) is used instead.
+    // After a forfeit the forfeiter is unseated but the survivor stays seated
+    // until the save has finished, so the result reaches them through
+    // room.sockets. resultRecipients is only a fallback.
     function sendRankedResult(room, seat, result) {
         const payload = result || room.rankedResults[seat];
         const socketId = room.sockets[seat] || room.resultRecipients[seat];
@@ -1691,7 +1779,7 @@ function init(gameIo) {
             // Session rooms are seated from the Supabase roster only, and
             // matchmaking rooms only ever hold the two players the queue
             // paired. Neither can be entered by code.
-            if (!room || !isPvpMode(room.mode) || room.gameSessionId || room.queued) {
+            if (!room || room.closing || !isPvpMode(room.mode) || room.gameSessionId || room.queued) {
                 recordFailedJoin(ip, now);
                 return socket.emit("error-message", "Room not found.");
             }
@@ -1751,6 +1839,13 @@ function init(gameIo) {
 
             const room = rooms.get(code);
             if (!room) {
+                socket.emit("error-message", "Room has ended.");
+                return fail("ended");
+            }
+
+            // A forfeited room is only waiting for its save: nobody may take
+            // a seat in it any more.
+            if (room.closing) {
                 socket.emit("error-message", "Room has ended.");
                 return fail("ended");
             }
@@ -1925,6 +2020,12 @@ function init(gameIo) {
                     sessionRooms.set(sessionId, room);
                     console.log("[room]", room.code, "created for session", sessionId);
                 }
+            }
+
+            // A forfeited room is only waiting for its save: treat the session
+            // as finished (the same answer it gets a moment later).
+            if (room.closing) {
+                return denySession(socket, "session-finished", "This game session has already finished.");
             }
 
             // Every later arrival is checked against the roster saved on the room.
@@ -2112,7 +2213,7 @@ function init(gameIo) {
 
         socket.on("action", safe(socket, "action", (rawAction) => {
             const room = roomOf(socket);
-            if (!room || !room.game) return;
+            if (!room || !room.game || room.closing) return;
 
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
@@ -2139,7 +2240,7 @@ function init(gameIo) {
 
         socket.on("request-rematch", safe(socket, "request-rematch", () => {
             const room = roomOf(socket);
-            if (!room || !room.game || room.game.phase !== "over") return;
+            if (!room || room.closing || !room.game || room.game.phase !== "over") return;
 
             if (room.mode === "ai") {
                 return startMatch(room);
@@ -2226,6 +2327,15 @@ function init(gameIo) {
             // by leaveRoom) no longer owns a seat: nothing to do.
             const seat = room.seatOf(socket.id);
             if (seat === -1) return;
+
+            // A forfeited room waiting for its save: the survivor dropping
+            // (often the client closing its socket after the result) means
+            // there is nothing left to wait for. No grace period, no events.
+            if (room.closing) {
+                socket.data.roomCode = null;
+                finishForfeitRoom(room);
+                return;
+            }
 
             room.sockets[seat] = null;
             socket.data.roomCode = null;
