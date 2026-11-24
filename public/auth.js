@@ -216,6 +216,9 @@ async function openProfileModal() {
         <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-text"></div></div>
     `;
 
+    // ADD THIS LINE: Wipe any old cached matches from a previous session
+    window.allProfileMatches = [];
+
     try {
         // ELO lives on the profile row
         const [eloRes, historyRes] = await Promise.all([
