@@ -521,14 +521,13 @@ const mobileReportsDot = document.getElementById("mobile-row-reports-dot");
 
 const mobileSheetUser = document.getElementById("mobile-sheet-user");
 const mobileSheetAvatar = document.getElementById("mobile-sheet-avatar");
+const mobileNavAvatar = document.getElementById("mobile-nav-avatar");
 const mobileSheetName = document.getElementById("mobile-sheet-name");
 const mobileSheetEmail = document.getElementById("mobile-sheet-email");
 const mobileSheetLogin = document.getElementById("mobile-sheet-login");
 const mobileSheetAccount = document.getElementById("mobile-sheet-account");
 const mobileSheetLogoutGroup = document.getElementById("mobile-sheet-logout-group");
 const mobileAdminRow = document.getElementById("mobile-row-admin");
-const mobileThemeRow = document.getElementById("mobile-row-theme");
-const mobileThemeMeta = document.getElementById("mobile-theme-meta");
 const mobileChangelogRow = document.getElementById("mobile-row-changelog");
 const mobileVersionMeta = document.getElementById("mobile-version-meta");
 
@@ -560,24 +559,9 @@ function syncMobileSheet(patch) {
     if (mobileSheetName) mobileSheetName.textContent = name || "User";
     if (mobileSheetEmail) mobileSheetEmail.textContent = email || "";
     if (mobileSheetAvatar) mobileSheetAvatar.textContent = (name || "U").charAt(0).toUpperCase();
+    if (mobileNavAvatar) mobileNavAvatar.textContent = loggedIn && name ? name.charAt(0).toUpperCase() : "U";
 
     if (!loggedIn) setReportDots(false);
-}
-
-// Keeps the Theme row's label + icon in step with the real theme.
-function syncMobileTheme() {
-    if (!mobileThemeRow || !mobileThemeMeta) return;
-
-    const isLight = document.documentElement.classList.contains("light-theme");
-    mobileThemeMeta.textContent = isLight ? "LIGHT" : "DARK";
-
-    const oldIcon = mobileThemeRow.querySelector("[data-lucide], svg");
-    if (oldIcon) {
-        const fresh = document.createElement("i");
-        fresh.setAttribute("data-lucide", isLight ? "sun" : "moon");
-        oldIcon.replaceWith(fresh);
-        if (window.lucide) window.lucide.createIcons();
-    }
 }
 
 function syncMobileVersion() {
@@ -596,7 +580,6 @@ function openMobileSheet() {
     if (!mobileSheet || !mobileSheetQuery.matches) return;
 
     syncMobileVersion();
-    syncMobileTheme();
     mobileSheet.classList.remove("hidden");
     document.body.classList.add("sheet-open");
 
@@ -702,23 +685,10 @@ if (mobileSheet) {
     sheetAction("mobile-row-logout", () => supabaseClient.auth.signOut());
 
     // Username edits happen inside the sheet, so it stays open
-    const usernameRow = document.getElementById("mobile-row-username");
-    if (usernameRow) usernameRow.addEventListener("click", startMobileUsernameEdit);
+    const editUsernameBtnMobile = document.getElementById("mobile-edit-username-btn");
+    if (editUsernameBtnMobile) editUsernameBtnMobile.addEventListener("click", startMobileUsernameEdit);
 
     // App rows
-    const themeRow = document.getElementById("mobile-row-theme");
-    if (themeRow) {
-        // Theme changes live, so the sheet stays open and the label updates.
-        themeRow.addEventListener("click", () => {
-            const toggle = document.getElementById("theme-toggle");
-            if (toggle) toggle.click();
-        });
-    }
-
-    sheetAction("mobile-row-share", () => {
-        const share = document.getElementById("share-btn");
-        if (share) share.click();
-    });
     sheetAction("mobile-row-bug", () => {
         const bug = document.getElementById("feedback-button");
         if (bug) bug.click();
@@ -751,8 +721,6 @@ function applyTheme(isLight) {
     }
     if (window.lucide) window.lucide.createIcons();
 
-    // Keep the mobile sheet's Theme row in sync
-    syncMobileTheme();
 }
 
 // 1. Initial load (from LocalStorage, to prevent flash)

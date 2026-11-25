@@ -77,7 +77,7 @@
 
                 <!-- MOBILE ONLY: Profile tab (opens the bottom sheet). No data-page on purpose. -->
                 <button class="nav-item mobile-only" id="mobile-profile-btn" aria-label="Profile and settings" aria-haspopup="dialog">
-                    <span class="nav-icon"><i data-lucide="user"></i></span>
+                    <span class="nav-icon"><div class="nav-avatar" id="mobile-nav-avatar">U</div></span>
                     <span>Profile</span>
                     <div class="nav-dot hidden" id="mobile-profile-dot"></div>
                 </button>
@@ -455,7 +455,7 @@
             <div class="mobile-sheet-user hidden" id="mobile-sheet-user">
                 <div class="mobile-sheet-avatar" id="mobile-sheet-avatar">U</div>
                 <div class="mobile-sheet-user-info">
-                    <span class="mobile-sheet-name" id="mobile-sheet-name">User</span>
+                    <div style="display:flex; align-items:center; gap:6px;"><span class="mobile-sheet-name" id="mobile-sheet-name">User</span><button class="edit-username-btn" id="mobile-edit-username-btn" aria-label="Edit username"><i data-lucide="pencil" style="width:12px;height:12px;"></i></button></div>
                     <span class="mobile-sheet-email" id="mobile-sheet-email">user@example.com</span>
                 </div>
             </div>
@@ -480,11 +480,6 @@
                     <span class="mobile-sheet-dot hidden" id="mobile-row-reports-dot"></span>
                 </button>
 
-                <button type="button" class="mobile-sheet-row" id="mobile-row-username">
-                    <i data-lucide="pencil"></i>
-                    <span class="mobile-sheet-row-label">Edit Username</span>
-                </button>
-
                 <button type="button" class="mobile-sheet-row is-admin hidden" id="mobile-row-admin">
                     <i data-lucide="shield-alert"></i>
                     <span class="mobile-sheet-row-label">Admin Panel</span>
@@ -499,17 +494,6 @@
             <!-- App rows (always available) -->
             <div class="mobile-sheet-group">
                 <p class="mobile-sheet-label">APP</p>
-
-                <button type="button" class="mobile-sheet-row" id="mobile-row-theme">
-                    <i data-lucide="moon" id="mobile-theme-icon"></i>
-                    <span class="mobile-sheet-row-label">Theme</span>
-                    <span class="mobile-sheet-row-meta" id="mobile-theme-meta">DARK</span>
-                </button>
-
-                <button type="button" class="mobile-sheet-row" id="mobile-row-share">
-                    <i data-lucide="share-2"></i>
-                    <span class="mobile-sheet-row-label">Share Arcade</span>
-                </button>
 
                 <button type="button" class="mobile-sheet-row" id="mobile-row-bug">
                     <i data-lucide="bug"></i>

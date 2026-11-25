@@ -3823,6 +3823,20 @@ html.light-theme .lobby-warning {
      body.sheet-open              locks page scroll while the sheet is open
 ===================================================================== */
 
+/* Initial letter shown in the Profile tab (bottom nav) */
+.nav-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: bold;
+}
+
 /* Hidden everywhere by default. The mobile block below turns them on. */
 .mobile-only {
     display: none;
@@ -4072,7 +4086,7 @@ html.light-theme .lobby-warning {
     }
 
 
-    /* ===== 4. TOPBAR: title + bell only ===== */
+    /* ===== 4. TOPBAR: title + share + theme + bell ===== */
 
     .topbar {
         position: sticky;
@@ -4085,10 +4099,21 @@ html.light-theme .lobby-warning {
     }
 
     .topbar .eyebrow,
-    #share-btn,
-    #theme-toggle,
     .profile-container {
         display: none;
+    }
+
+    #share-btn,
+    #theme-toggle {
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+    }
+
+    #share-btn svg,
+    #theme-toggle svg {
+        width: 16px;
+        height: 16px;
     }
 
     .topbar h1 {
@@ -4156,8 +4181,8 @@ html.light-theme .lobby-warning {
 
     .recent-track {
         display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
         overflow: visible;
         padding: 4px 0;
         scroll-behavior: auto;
@@ -4170,19 +4195,53 @@ html.light-theme .lobby-warning {
     }
 
     .recent-art {
-        height: 200px;
+        height: 140px;
     }
 
     .recent-details {
-        padding: 14px 16px;
+        padding: 10px 12px;
     }
 
     .recent-details h3 {
-        font-size: 17px;
+        font-size: 14px;
+        letter-spacing: 0.5px;
+        margin-bottom: 4px;
     }
 
     .recent-details p {
-        font-size: 12px;
+        font-size: 11px;
+    }
+
+    /* Art scaled to fit ~half-width cards */
+    .recent-art .numera-logo,
+    .game-art .numera-logo {
+        font-size: 20px;
+        letter-spacing: 2px;
+    }
+
+    .recent-art .art-subtitle,
+    .game-art .art-subtitle {
+        margin-top: 6px;
+        font-size: 6px;
+        letter-spacing: 1px;
+    }
+
+    .game-art .math-symbol,
+    .recent-art .math-symbol {
+        font-size: 26px;
+    }
+
+    .game-art .axiom-logo,
+    .recent-art .axiom-logo {
+        font-size: 20px;
+        letter-spacing: 2px;
+    }
+
+    .game-art .axiom-subtitle,
+    .recent-art .axiom-subtitle {
+        margin-top: 6px;
+        font-size: 6px;
+        letter-spacing: 1.5px;
     }
 
     /* nothing left to scroll */
@@ -4199,22 +4258,60 @@ html.light-theme .lobby-warning {
     /* ===== GAMES PAGE ===== */
 
     .game-grid {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 18px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
         padding: 4px 0;
     }
 
     .game-art {
-        height: 200px;
+        height: 140px;
     }
 
     .game-info {
-        padding: 18px;
+        padding: 12px;
+    }
+
+    .game-category {
+        font-size: 8px;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
+    }
+
+    .game-info h3 {
+        font-size: 14px;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
     }
 
     .game-description {
         min-height: 0;
-        font-size: 13px;
+        font-size: 11px;
+        line-height: 1.45;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+
+    /* Play + "?" stay side by side, shrunk to fit the narrow card */
+    .game-actions {
+        gap: 6px;
+        margin-top: 10px;
+    }
+
+    .game-actions .play-button {
+        min-width: 0;
+        min-height: 40px;
+        padding: 8px 6px;
+        font-size: 10px;
+        letter-spacing: 0.5px;
+    }
+
+    .game-actions .rules-button {
+        flex: 0 0 40px;
+        min-height: 40px;
+        font-size: 16px;
     }
 
 
@@ -4633,6 +4730,16 @@ html.light-theme .lobby-warning {
         display: flex;
         flex-direction: column;
         gap: 2px;
+    }
+
+    .mobile-sheet-user-info > div {
+        min-width: 0;
+    }
+
+    .mobile-sheet-user .edit-username-btn {
+        flex-shrink: 0;
+        min-width: 32px;
+        min-height: 32px;
     }
 
     .mobile-sheet-name {
