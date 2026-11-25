@@ -1764,3 +1764,594 @@ body {
     color: rgba(60, 40, 10, 0.4);
     pointer-events: none;
 }
+
+/* =========================================================
+   UNSENT — MOBILE "NATIVE APP" LAYER (<= 768px)
+   Append to the very bottom of unsent.css.
+
+   Markup contract for the next two files:
+   - #taskbar-notes  : taskbar Notes button, ships with the `hidden` attribute
+   - #notes-overlay  : full-screen notes sheet, ships with `hidden`;
+                       JS toggles the `.open` class
+       .notes-header > .notes-title, .notes-add, .notes-close
+       #notes-list.notes-body : holds the .sticky-note cards
+   - .mail-layout.reading : added by JS to show the email reader full-screen
+   - .mail-back           : back button inside the reader, ships with `hidden`
+   The `hidden` attributes keep these invisible on desktop, so no base CSS is needed.
+   ========================================================= */
+@media (max-width: 768px) {
+
+    :root {
+        --taskbar-h: calc(56px + env(safe-area-inset-bottom, 0px));
+    }
+
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+    body {
+        height: 100dvh;
+        width: 100%;
+        position: fixed;
+        inset: 0;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Kill double-tap zoom delay on everything tappable */
+    .desktop-icon, .win-btn, .file-item, .crumb, .mail-item, .mail-folder,
+    .photo-thumb, .disk-item, .trash-item, .cl-contact, .evidence-item,
+    button, select, input, textarea, #taskbar-notes {
+        touch-action: manipulation;
+    }
+
+    /* Text stays selectable where it matters */
+    input, textarea, .notepad-text, .nl .lt, .mail-reader-body, .log-table {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    /* Lighter atmosphere for phone GPUs */
+    .crt-noise, .crt-roll, .desktop-hud { display: none; }
+
+    /* =====================================================
+       HOME SCREEN — ICON GRID
+       ===================================================== */
+    #desktop {
+        height: calc(100dvh - var(--taskbar-h));
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-rows: max-content;
+        align-content: start;
+        justify-items: center;
+        gap: 8px 4px;
+        padding: max(28px, calc(env(safe-area-inset-top, 0px) + 6dvh)) 14px 16px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    /* Both columns dissolve so all 12 icons flow into one grid */
+    .icon-column,
+    .left-column,
+    .right-column { display: contents; }
+
+    .desktop-icon {
+        width: 100%;
+        max-width: 112px;
+        min-height: 96px;
+        padding: 10px 4px 8px;
+        border-radius: 14px;
+    }
+    .desktop-icon:hover { background: transparent; border-color: transparent; }
+    .desktop-icon:focus { background: transparent; border-color: transparent; }
+    .desktop-icon:focus-visible { background: rgba(90, 169, 255, 0.14); border-color: rgba(90, 169, 255, 0.35); }
+    .desktop-icon:active { background: rgba(120, 170, 255, 0.12); }
+    .desktop-icon:hover .icon-tile { transform: none; }
+
+    .icon-tile {
+        width: 62px;
+        height: 62px;
+        border-radius: 18px;
+        margin-bottom: 8px;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    .icon-label {
+        font-size: 12.5px;
+        line-height: 1.25;
+        text-align: center;
+    }
+
+    @media (min-width: 480px) {
+        #desktop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+        #desktop {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+            padding-left: max(14px, env(safe-area-inset-left, 0px));
+            padding-right: max(14px, env(safe-area-inset-right, 0px));
+        }
+    }
+
+    /* =====================================================
+       APPS — FULL-SCREEN OVERLAYS
+       ===================================================== */
+    #window-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        z-index: 11000;           /* above the taskbar */
+        pointer-events: none;
+    }
+
+    /* !important beats the inline top/left/width/height JS sets on desktop */
+    .window {
+        position: fixed !important;
+        inset: 0 !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        /* Subtract the taskbar height so the app doesn't hide behind it */
+        height: calc(100dvh - var(--taskbar-h)) !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #0b0e14;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        animation: mWinIn 0.26s var(--ease-out);
+    }
+    .window.closing,
+    .window.minimizing { animation: mWinOut 0.18s ease-in forwards; }
+
+    @keyframes mWinIn  { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+    @keyframes mWinOut { to { opacity: 0; transform: translateY(28px); } }
+
+    /* Header: stays pinned at the top of the full-screen window */
+    .win-header {
+        height: calc(56px + env(safe-area-inset-top, 0px));
+        padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
+        cursor: default;
+        touch-action: manipulation;
+    }
+    .win-title { flex: 1; min-width: 0; font-size: 15px; gap: 10px; }
+    .t-ico { width: 18px; height: 18px; }
+
+    .win-controls { margin-left: 8px; gap: 0; }
+    .win-min, .win-max { display: none !important; }
+
+    .win-close {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: rgba(255, 84, 104, 0.16) !important;
+        border: 1px solid rgba(255, 84, 104, 0.5);
+        box-shadow: none;
+        transform: none !important;
+    }
+    .win-close::after {
+        content: '×';
+        position: static;
+        opacity: 1 !important;
+        font-size: 30px;
+        font-weight: 300;
+        line-height: 1;
+        color: #ff5468;
+        transform: none;
+    }
+    .win-close:active { background: rgba(255, 84, 104, 0.32) !important; }
+
+    .win-body {
+        padding: 16px;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+    }
+    .win-body.flush { padding: 0; }
+
+    /* =====================================================
+       TASKBAR — SLIM BOTTOM BAR
+       ===================================================== */
+    #taskbar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: var(--taskbar-h);
+        padding: 0 max(12px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(12px, env(safe-area-inset-left, 0px));
+        gap: 10px;
+        justify-content: space-between;
+    }
+    /* Apps are full-screen now: no clock, tray, dividers or window buttons */
+    .taskbar-clock,
+    .taskbar-tray,
+    .taskbar-divider,
+    #taskbar-apps { display: none !important; }
+
+    .taskbar-start { height: 44px; cursor: default; pointer-events: none; }
+    .taskbar-start:hover { background: inherit; border-color: inherit; }
+
+    #taskbar-notes {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        min-width: 44px;
+        margin-left: auto;
+        padding: 0 16px;
+        border-radius: 12px;
+        background: var(--accent-soft);
+        border: 1px solid rgba(90, 169, 255, 0.35);
+        color: var(--text-main);
+        font: 600 14px var(--font-ui);
+        cursor: pointer;
+    }
+    #taskbar-notes:active { background: rgba(90, 169, 255, 0.28); transform: scale(0.97); }
+    #taskbar-notes .t-ico { width: 18px; height: 18px; background: var(--amber); }
+    #taskbar-notes .tn-count {
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: var(--amber);
+        color: #1a1305;
+        font: 700 11px var(--font-mono);
+    }
+    #taskbar-notes .tn-count:empty,
+    #taskbar-notes .tn-count[data-n="0"] { display: none; }
+
+    /* Toasts drop to the top so they never hide under the taskbar */
+    #toast-container {
+        left: 12px;
+        right: 12px;
+        /* Move to the bottom, above the taskbar */
+        bottom: calc(var(--taskbar-h) + 12px); 
+        top: auto;
+        z-index: 13000;
+    }
+    .toast { font-size: 13px; padding: 12px 14px; }
+
+    /* =====================================================
+       NOTES OVERLAY
+       Floating stickies are hidden; JS re-parents each
+       .sticky-note into #notes-list.
+       ===================================================== */
+    #sticky-notes-container { display: none; }
+
+    #notes-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 12000;
+        display: flex;
+        flex-direction: column;
+        background: #0b0e14;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        transform: translateY(100%);
+        visibility: hidden;
+        transition: transform 0.28s var(--ease-out), visibility 0s linear 0.28s;
+    }
+    #notes-overlay.open {
+        transform: none;
+        visibility: visible;
+        transition: transform 0.28s var(--ease-out), visibility 0s;
+    }
+    .notes-header {
+        flex-shrink: 0;
+        height: calc(56px + env(safe-area-inset-top, 0px));
+        padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: linear-gradient(180deg, rgba(38, 45, 60, 0.96), rgba(25, 30, 41, 0.96));
+        border-bottom: 1px solid rgba(0, 0, 0, 0.55);
+    }
+    .notes-title {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-main);
+    }
+    .notes-title .t-ico { width: 18px; height: 18px; background: var(--amber); }
+    .notes-add {
+        height: 44px;
+        padding: 0 16px;
+        border-radius: 12px;
+        background: var(--accent-soft);
+        border: 1px solid rgba(90, 169, 255, 0.4);
+        color: var(--accent);
+        font: 600 14px var(--font-ui);
+        cursor: pointer;
+    }
+    .notes-add:active { background: rgba(90, 169, 255, 0.28); }
+    .notes-close {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: rgba(255, 84, 104, 0.16);
+        border: 1px solid rgba(255, 84, 104, 0.5);
+        color: #ff5468;
+        font-size: 30px;
+        font-weight: 300;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .notes-close:active { background: rgba(255, 84, 104, 0.32); }
+
+    .notes-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding: 18px 16px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+    .notes-body:empty::before {
+        content: 'No notes yet. Tap “+ New” to write one.';
+        margin-top: 22dvh;
+        text-align: center;
+        font-family: var(--font-mono);
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: var(--text-dim);
+    }
+
+    /* Sticky notes become stacked cards inside the overlay */
+    #notes-overlay .sticky-note {
+        position: relative !important;
+        top: auto !important;
+        left: auto !important;
+        width: 100%;
+        max-width: 520px;
+        height: auto;
+        min-height: 230px;
+        margin: 0 auto;
+        flex-shrink: 0;
+        transform: none;
+        animation: none;
+        pointer-events: auto;
+    }
+    #notes-overlay .sticky-note-header { cursor: default; }
+    #notes-overlay .sticky-close {
+        position: absolute;
+        top: 2px;
+        right: 4px;
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        font-size: 26px;
+        opacity: 1;
+        z-index: 3;
+    }
+    #notes-overlay .sticky-note textarea {
+        flex: 1;
+        min-height: 160px;
+        font-size: 18px;
+        line-height: 1.5;
+    }
+
+    /* =====================================================
+       FORM CONTROLS — 16px stops iOS auto-zoom, 44px+ targets
+       ===================================================== */
+    input, select, textarea,
+    .mail-search, .cl-select, .password-input,
+    .submission-form select, .submission-form textarea,
+    .sticky-note textarea {
+        font-size: 16px !important;
+    }
+    .mail-search, .cl-select, .password-input,
+    .submission-form select { min-height: 48px; }
+    .submission-form textarea { min-height: 110px; }
+    .password-input { padding: 12px 14px; }
+
+    .properties-btn, .submit-btn, .cl-send-btn {
+        min-height: 48px;
+        padding-left: 20px;
+        padding-right: 20px;
+        font-size: 15px;
+    }
+    .submit-btn { width: 100%; min-height: 52px; }
+
+    /* =====================================================
+       FILE EXPLORER — one tap opens, no double-click
+       ===================================================== */
+    .explorer-bar {
+        overflow-x: auto;
+        white-space: nowrap;
+        -webkit-overflow-scrolling: touch;
+    }
+    .crumb { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; }
+    .crumb-sep { font-size: 16px; }
+
+    .file-list { padding: 6px; gap: 4px; }
+    .file-head, .file-item { grid-template-columns: 1fr auto; gap: 10px; }
+    .file-head span:nth-child(2),
+    .fi-type { display: none; }
+    .file-item { min-height: 52px; padding: 12px; font-size: 15px; }
+    .file-item:hover { background: transparent; }
+    .file-item:hover::before { opacity: 0; }
+    .file-item:active { background: rgba(90, 169, 255, 0.16); }
+    .file-icon { width: 22px; height: 22px; }
+    .fi-size { font-size: 12.5px; }
+    .explorer-status { font-size: 11px; padding: 10px 12px; }
+
+    /* Documents */
+    .notepad-text, .nl .lt { font-size: 15px; line-height: 1.65; }
+    .nl { gap: 10px; }
+    .nl .ln { font-size: 11px; opacity: 0.55; }
+    .notepad-status { font-size: 11px; }
+
+    .brief { max-width: none; }
+    .brief h3 { font-size: 19px; }
+    .brief p { font-size: 16px; line-height: 1.65; }
+
+    /* =====================================================
+       MAIL — list → full-screen reader
+       ===================================================== */
+    .mail-layout { flex-direction: column; }
+
+    .mail-sidebar {
+        width: 100%;
+        flex-direction: row;
+        gap: 6px;
+        padding: 8px;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        overflow-x: auto;
+    }
+    .mail-sidebar-title { display: none; }
+    .mail-folder {
+        flex: 1;
+        min-height: 44px;
+        justify-content: center;
+        border-left-width: 0;
+        border-radius: 10px;
+        font-size: 14px;
+    }
+    .mf-icon { width: 17px; height: 17px; }
+
+    .mail-main { width: 100%; flex: 1; border-right: none; }
+    .mail-toolbar { padding: 10px; }
+    .mail-search { padding: 12px 12px 12px 38px; background-position: 13px center; border-radius: 10px; }
+
+    .mail-item { min-height: 76px; padding: 14px; gap: 12px; }
+    .mail-item:hover { background: transparent; }
+    .mail-item:active { background: rgba(90, 169, 255, 0.14); }
+    .mail-avatar { width: 40px; height: 40px; }
+    .mail-item-header { font-size: 14.5px; }
+    .mail-item-date { font-size: 11.5px; }
+    .mail-item-subject { font-size: 14px; }
+    .mail-item-preview { font-size: 13px; }
+
+    .mail-reader { display: none; width: 100%; padding: 16px; }
+    .mail-layout.reading .mail-sidebar,
+    .mail-layout.reading .mail-main { display: none; }
+    .mail-layout.reading .mail-reader { display: block; flex: 1; }
+
+    .mail-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        margin: 0 0 14px;
+        padding: 0 16px 0 10px;
+        background: var(--accent-soft);
+        border: 1px solid rgba(90, 169, 255, 0.35);
+        border-radius: 10px;
+        color: var(--accent);
+        font: 600 15px var(--font-ui);
+        cursor: pointer;
+    }
+    .mail-back:active { background: rgba(90, 169, 255, 0.28); }
+
+    .mail-reader-subject { font-size: 20px; }
+    .mail-reader-meta { font-size: 13px; }
+    .mail-reader-body { font-size: 16px; line-height: 1.7; }
+
+    /* =====================================================
+       PHOTOS + EXIF
+       ===================================================== */
+    .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .photo-thumb:hover { transform: none; }
+    .thumb-name { font-size: 12.5px; }
+
+    .photo-viewer-toolbar { padding: 10px 14px; gap: 10px; }
+    .pv-meta { font-size: 11.5px; }
+
+    .exif-panel { font-size: 12.5px; }
+    .exif-panel.visible { max-height: 55dvh; overflow-y: auto; }
+    .exif-cols { flex-direction: column; height: auto; }
+    .exif-hex { display: none; }
+    .exif-row { flex-wrap: wrap; white-space: normal; gap: 6px; }
+    .exif-row .k { min-width: 92px; }
+    .exif-row .v { overflow: visible; word-break: break-all; }
+
+    /* =====================================================
+       TRASH, DISK ANALYZER, LOGS
+       ===================================================== */
+    .trash-item, .disk-item { min-height: 52px; padding: 12px 14px; font-size: 14.5px; }
+    .trash-item { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .trash-meta { font-size: 12px; }
+    .disk-item { flex-wrap: wrap; }
+    .disk-item:hover { transform: none; }
+    .disk-name { width: 100%; font-size: 13px; }
+    .disk-bar-container { flex: 1; min-width: 90px; }
+    .disk-size { width: auto; font-size: 13px; }
+    .disk-warn { font-size: 12.5px; }
+    .pane-note { font-size: 12.5px; }
+
+    .log-table { display: block; overflow-x: auto; font-size: 13px; -webkit-overflow-scrolling: touch; }
+    .log-table th, .log-table td { padding: 10px 8px; vertical-align: top; }
+    .log-time { width: auto; white-space: nowrap; }
+
+    /* =====================================================
+       CASELINE — contacts bar on top, chat below
+       ===================================================== */
+    .cl-layout { flex-direction: column; }
+    .cl-sidebar {
+        width: 100%;
+        flex-direction: row;
+        flex-shrink: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .cl-contact {
+        flex: 0 0 auto;
+        min-height: 56px;
+        padding: 8px 16px;
+        border-bottom: 3px solid transparent;
+    }
+    .cl-contact:hover { background: transparent; }
+    .cl-contact.active { border-left: none; border-bottom: 3px solid var(--accent); }
+    .cl-avatar { width: 36px; height: 36px; font-size: 13px; }
+
+    .cl-main { min-height: 0; flex: 1; }
+    .cl-messages { padding: 14px; gap: 12px; }
+    .cl-msg { max-width: 88%; font-size: 15px; padding: 11px 14px; }
+    .cl-input-area { padding: 10px; gap: 8px; }
+    .cl-send-btn { min-width: 76px; }
+
+    /* =====================================================
+       NOTEBOOK, PASSWORD PROMPTS, SUBMISSION, ENDING
+       ===================================================== */
+    .notebook-item { font-size: 15px; padding: 14px; }
+    .notebook-date { font-size: 11.5px; }
+
+    .password-prompt p { font-size: 14px; }
+    .pass-error { font-size: 13px; }
+
+    .submission-form { gap: 16px; }
+    .submission-form label { font-size: 11.5px; }
+    .submit-error { font-size: 12.5px; }
+    .evidence-checklist { max-height: 40dvh; padding: 6px; }
+    .evidence-item { min-height: 52px; padding: 12px 10px; gap: 12px; align-items: center; }
+    .evidence-item input[type="checkbox"] { width: 24px; height: 24px; margin-top: 0; flex-shrink: 0; }
+    .ev-name { font-size: 13px; }
+    .ev-desc { font-size: 12.5px; }
+
+    .epilogue .ending { font-size: 16px; }
+    .reboot-container { padding-bottom: 20px; }
+}

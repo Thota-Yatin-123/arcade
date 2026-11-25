@@ -1,4 +1,6 @@
 // --- WINDOW MANAGER LOGIC ---
+const MOBILE_MAX = 768;
+function isMobile() { return window.innerWidth <= MOBILE_MAX; }
 let zIndexCounter = 10;
 const TASKBAR_H = 44; // keep in sync with --taskbar-h in unsent.css
 let isRebooting = false; // Prevents saving during a reboot
@@ -111,7 +113,7 @@ function loadGame() {
                     <div class="sticky-char-count">0/120</div>
                 `;
                 note.querySelector('textarea').value = noteData.text;
-                document.getElementById('sticky-notes-container').appendChild(note);
+                getNotesHost().appendChild(note);
             });
         }
 
@@ -395,7 +397,7 @@ function openWindow(id, title, iconClass) {
                 <div class="mail-list" id="mail-list-container"></div>
             </div>
             <div class="mail-reader" id="mail-reader-container">
-                <div class="mail-reader-empty icon-mail"><div class="empty-ico"></div><span>Select a message to read.</span></div>
+                ${mailEmptyReaderHTML()}
             </div>
         </div>`;
         setTimeout(() => filterMail('Inbox'), 0);
@@ -572,6 +574,7 @@ function maximizeWindow(id) {
 // Draggable Logic (rAF-throttled, no drift, listeners cleaned up properly)
 function makeDraggable(elmnt, handle) {
     handle.addEventListener('mousedown', (e) => {
+        if (isMobile()) return; // windows are full-screen on mobile
         if (e.button !== 0) return;
         if (e.target.closest('.win-btn')) return;
         e.preventDefault();
@@ -667,6 +670,7 @@ function updateTaskbar() {
 // Welcome Sequence
 window.onload = () => {
     const hasSave = loadGame();
+    initMobileNotes();
 
     if (hasSave) {
         setTimeout(() => {
@@ -1089,12 +1093,31 @@ function renderMailList() {
     }).join('');
 }
 
+function mailBackBtnHTML() {
+    return '<button class="mail-back" type="button" onclick="mailBack()" aria-label="Back to inbox"><span aria-hidden="true">‹</span> Inbox</button>';
+}
+
+function mailEmptyReaderHTML() {
+    return `${mailBackBtnHTML()}<div class="mail-reader-empty icon-mail"><div class="empty-ico"></div><span>Select a message to read.</span></div>`;
+}
+
+function mailBack() {
+    selectedMailId = null;
+    const layout = document.querySelector('.mail-layout');
+    if (layout) layout.classList.remove('reading');
+    const reader = document.getElementById('mail-reader-container');
+    if (reader) reader.innerHTML = mailEmptyReaderHTML();
+    renderMailList();
+}
+
 function readEmail(id) {
     const email = mailData.find(e => e.id === id);
     if (!email) return;
 
     email.read = true;
     selectedMailId = id;
+    const mailLayout = document.querySelector('.mail-layout');
+    if (mailLayout) mailLayout.classList.add('reading');
     renderMailList();
 
     logEvidence(email.subject, `Read email from ${email.from}`);
@@ -1102,6 +1125,7 @@ function readEmail(id) {
 
     const reader = document.getElementById('mail-reader-container');
     reader.innerHTML = `
+        ${mailBackBtnHTML()}
         <div class="mail-reader-content">
             <div class="mail-reader-header">
                 <div class="mail-reader-subject">${email.subject}</div>
@@ -1275,12 +1299,6 @@ function spawnStickyNote() {
     if (stickyCount >= MAX_STICKIES) {
         console.warn("Maximum sticky notes reached.");
         showToast(`SYSTEM: Maximum of ${MAX_STICKIES} notes reached.`);
-        const icon = document.getElementById('icon-newnote');
-        if (icon) {
-            icon.classList.remove('shake');
-            void icon.offsetWidth;
-            icon.classList.add('shake');
-        }
         return;
     }
 
@@ -1310,8 +1328,87 @@ function spawnStickyNote() {
         <div class="sticky-char-count">0/120</div>
     `;
 
-    document.getElementById('sticky-notes-container').appendChild(note);
+    getNotesHost().appendChild(note);
     saveGame();
+    updateNotesButton();
+
+    if (isMobile()) {
+        openNotesOverlay();
+        note.scrollIntoView({ block: 'nearest' });
+    }
+}
+
+// --- MOBILE NOTES OVERLAY ---
+function getNotesHost() {
+    return document.getElementById(isMobile() ? 'notes-list' : 'sticky-notes-container');
+}
+
+function updateNotesButton() {
+    const btn = document.getElementById('taskbar-notes');
+    if (!btn) return;
+    const n = document.querySelectorAll('.sticky-note:not([data-closing="true"])').length;
+    btn.dataset.count = n;
+}
+
+function openNotesOverlay() {
+    const overlay = document.getElementById('notes-overlay');
+    const btn = document.getElementById('taskbar-notes');
+    if (!overlay) return;
+    overlay.classList.remove('hidden');
+    // ADD THIS LINE: Triggers the CSS slide-up animation
+    overlay.classList.add('open');
+    if (btn) { btn.classList.add('active'); btn.setAttribute('aria-expanded', 'true'); }
+}
+
+function closeNotesOverlay() {
+    const overlay = document.getElementById('notes-overlay');
+    const btn = document.getElementById('taskbar-notes');
+    if (overlay) {
+        // ADD THIS LINE: Triggers the CSS slide-down animation
+        overlay.classList.remove('open');
+        overlay.classList.add('hidden');
+    }
+    if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); }
+}
+
+function toggleNotesOverlay() {
+    const overlay = document.getElementById('notes-overlay');
+    if (overlay && overlay.classList.contains('hidden')) openNotesOverlay();
+    else closeNotesOverlay();
+}
+
+// Moves notes between the desktop layer and the overlay list depending on viewport
+function syncNotesLayout() {
+    const desk = document.getElementById('sticky-notes-container');
+    const list = document.getElementById('notes-list');
+    const btn = document.getElementById('taskbar-notes');
+    if (!desk || !list) return;
+
+    const mobile = isMobile();
+    const from = mobile ? desk : list;
+    const to = mobile ? list : desk;
+    from.querySelectorAll('.sticky-note').forEach(n => to.appendChild(n));
+
+    if (btn) btn.classList.toggle('hidden', !mobile);
+    if (!mobile) closeNotesOverlay();
+    updateNotesButton();
+}
+
+let notesWired = false;
+function initMobileNotes() {
+    if (!notesWired) {
+        notesWired = true;
+        const btn = document.getElementById('taskbar-notes');
+        const add = document.querySelector('#notes-overlay .notes-add');
+        const close = document.querySelector('#notes-overlay .notes-close');
+        if (btn) btn.addEventListener('click', toggleNotesOverlay);
+        if (add) add.addEventListener('click', () => spawnStickyNote());
+        if (close) close.addEventListener('click', closeNotesOverlay);
+        window.addEventListener('resize', syncNotesLayout);
+        window.addEventListener('orientationchange', syncNotesLayout);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNotesOverlay(); });
+    }
+    syncNotesLayout();
 }
 
 function closeSticky(id) {
@@ -1320,11 +1417,12 @@ function closeSticky(id) {
     note.dataset.closing = 'true';
     stickyCount--;
     note.classList.add('discard');
-    setTimeout(() => note.remove(), 260);
+    setTimeout(() => { note.remove(); updateNotesButton(); }, 260);
     saveGame();
 }
 
 function makeStickyDraggable(id, e) {
+    if (isMobile()) return;
     if (e.target.closest('.sticky-close')) return;
     const elmnt = document.getElementById(id);
     if (!elmnt) return;

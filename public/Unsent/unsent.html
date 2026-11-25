@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>UNSENT</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2307090d'/><path d='M40 60 L15 85 L25 95 L50 70 Z' fill='%238a97ab'/><circle cx='60' cy='40' r='25' fill='none' stroke='%235aa9ff' stroke-width='8'/><circle cx='60' cy='40' r='15' fill='%235aa9ff' opacity='0.3'/></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +22,7 @@
             <div>SOURCE&nbsp;&nbsp;CLIENT-SUPPLIED CLONE &nbsp;//&nbsp; WRITE-BLOCK ENGAGED</div>
         </div>
 
+        <!-- Icon columns: .icon-column + .left-column/.right-column (3-col grid on mobile via CSS) -->
         <!-- Left Column Icons -->
         <div class="icon-column left-column">
             <div class="desktop-icon" tabindex="0" style="--i:0" onkeydown="if(event.key==='Enter')this.click()" onclick="openWindow('files', 'Documents', 'icon-doc')">
@@ -93,6 +94,9 @@
         </div>
         <div class="taskbar-divider"></div>
         <div id="taskbar-apps"></div>
+        <button id="taskbar-notes" class="hidden" type="button" aria-label="Open notes" aria-expanded="false" aria-controls="notes-overlay">
+            <span class="tbn-icon icon-note"></span><span class="tbn-label">Notes</span>
+        </button>
         <div class="taskbar-tray">
             <span class="tray-chip" title="Evidence image is mounted read-only"><i class="tray-lock icon-lock"></i>WRITE-BLOCK</span>
             <span class="tray-rec" title="Imaging verified"><i></i>VERIFIED</span>
@@ -105,6 +109,16 @@
     </div>
 
     <div id="toast-container"></div>
+
+    <!-- Mobile notes overlay (sticky notes are relocated here on mobile) -->
+    <div id="notes-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Notes">
+        <div class="notes-header">
+            <div class="notes-title">Notes</div>
+            <button class="notes-add" type="button" aria-label="Add note">+ New</button>
+            <button class="notes-close" type="button" aria-label="Close notes">&times;</button>
+        </div>
+        <div id="notes-list" class="notes-body"></div>
+    </div>
 
     <!-- CRT / forensic monitor overlay -->
     <div id="crt-overlay" aria-hidden="true">
