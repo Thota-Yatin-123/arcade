@@ -3113,3 +3113,1683 @@ html.light-theme .axiom-cursor {
     color: var(--text-muted);
     font-size: 12px;
 }
+
+/* =====================================
+   ROOMS PAGE
+   Tactical lobby. Uses only theme variables, so it follows
+   both the true-black and light themes automatically.
+===================================== */
+
+.rooms-container,
+.rooms-lobby {
+    max-width: 900px;
+}
+
+/* ---------- Header ---------- */
+.rooms-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.rooms-title {
+    font-size: 22px;
+    letter-spacing: 1px;
+    margin-top: 8px;
+}
+
+.rooms-header-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.rooms-subtitle {
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 22px;
+}
+
+.rooms-section-label {
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin: 26px 0 12px;
+}
+
+/* ---------- Buttons ---------- */
+.rooms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 18px;
+    border-radius: 6px;
+    border: 1px solid var(--border-button);
+    background: var(--bg-panel);
+    color: var(--btn-secondary-text);
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    transition: 0.2s ease;
+}
+
+.rooms-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.rooms-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.rooms-btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.rooms-btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    box-shadow: 0 0 20px var(--accent-glow);
+}
+
+.rooms-btn-ghost {
+    padding: 11px;
+}
+
+.rooms-btn-ghost:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+.rooms-btn-danger:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.rooms-btn:focus-visible,
+.lobby-select:focus-visible,
+.rooms-code-input:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-shadow);
+}
+
+.rooms-btn.is-spinning svg {
+    animation: rooms-spin 0.8s linear infinite;
+}
+
+@keyframes rooms-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- Join by code ---------- */
+.rooms-join-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+}
+
+.rooms-join-label {
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+    white-space: nowrap;
+}
+
+.rooms-code-input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rooms-code-input::placeholder {
+    color: var(--text-placeholder);
+    letter-spacing: 2px;
+    font-weight: 400;
+}
+
+.rooms-code-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-shadow);
+}
+
+/* ---------- Public / private toggle ---------- */
+.rooms-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.rooms-toggle input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.rooms-toggle-track {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 20px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-strong);
+    transition: 0.2s ease;
+}
+
+.rooms-toggle-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    transition: 0.2s ease;
+}
+
+.rooms-toggle input:checked + .rooms-toggle-track {
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+}
+
+.rooms-toggle input:checked + .rooms-toggle-track .rooms-toggle-thumb {
+    transform: translateX(16px);
+    background: var(--accent);
+}
+
+.rooms-toggle input:focus-visible + .rooms-toggle-track {
+    box-shadow: var(--focus-shadow);
+}
+
+.rooms-toggle-text {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* ---------- Public room cards ---------- */
+.rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+
+.room-card {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 18px 18px 20px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: 0.2s ease;
+}
+
+.room-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    opacity: 0.35;
+    transition: opacity 0.2s ease;
+}
+
+.room-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: var(--focus-shadow);
+}
+
+.room-card:hover::before {
+    opacity: 1;
+}
+
+.room-card-info {
+    min-width: 0;
+}
+
+.room-code {
+    font-size: 22px;
+    font-weight: 900;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--accent-text);
+    margin-bottom: 6px;
+    letter-spacing: 3px;
+}
+
+.room-host {
+    font-size: 12px;
+    color: var(--text-main);
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.room-meta {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.room-chip {
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-faint);
+    font-size: 9px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.room-chip.is-accent {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+/* ---------- Lobby shell ---------- */
+.rooms-lobby {
+    animation: lobby-in 0.35s ease both;
+}
+
+@keyframes lobby-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.lobby-topline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.lobby-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--accent-text);
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.lobby-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
+    animation: lobby-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes lobby-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+.lobby-visibility {
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+    font-size: 9px;
+    letter-spacing: 2px;
+}
+
+/* ---------- Code panel ---------- */
+.lobby-code-panel {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+/* tactical corner brackets */
+.lobby-code-panel::before,
+.lobby-code-panel::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+}
+
+.lobby-code-panel::before {
+    top: -1px;
+    left: -1px;
+    border-right: none;
+    border-bottom: none;
+    border-top-left-radius: 12px;
+}
+
+.lobby-code-panel::after {
+    bottom: -1px;
+    right: -1px;
+    border-left: none;
+    border-top: none;
+    border-bottom-right-radius: 12px;
+}
+
+.lobby-code {
+    margin-top: 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: clamp(30px, 6vw, 46px);
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: var(--accent-text);
+    text-shadow: 0 0 22px var(--accent-glow);
+    user-select: all;
+}
+
+.lobby-code-actions {
+    display: flex;
+    gap: 10px;
+}
+
+/* ---------- Panels ---------- */
+.lobby-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 18px;
+}
+
+.lobby-panel {
+    padding: 20px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+.lobby-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px dashed var(--border-strong);
+}
+
+.lobby-count {
+    min-width: 28px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+}
+
+/* ---------- Player list ---------- */
+.lobby-players {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lobby-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-faint);
+    border-radius: 8px;
+    transition: border-color 0.2s ease;
+}
+
+.lobby-player:hover {
+    border-color: var(--border-strong);
+}
+
+.lobby-player.is-me {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+}
+
+.lobby-avatar {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-strong);
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.lobby-player-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.lobby-tag {
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.lobby-tag.host {
+    background: var(--warning-bg);
+    color: var(--warning);
+}
+
+.lobby-tag.you {
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+}
+
+.lobby-kick-btn {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-faint);
+    transition: 0.2s ease;
+}
+
+.lobby-kick-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.lobby-kick-btn:hover {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+/* ---------- Mission panel ---------- */
+.lobby-field-label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text-faint);
+    font-size: 10px;
+    letter-spacing: 2px;
+}
+
+.lobby-select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lobby-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--focus-shadow);
+}
+
+.lobby-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.lobby-host-note {
+    margin-top: 10px;
+    color: var(--text-faint);
+    font-size: 11px;
+    text-align: center;
+}
+
+.lobby-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--warning);
+    background: var(--warning-bg);
+    color: var(--warning);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.lobby-warning svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.lobby-launch {
+    width: 100%;
+    margin-top: 16px;
+    padding: 14px;
+    font-size: 12px;
+}
+
+/* ---------- Host controls ---------- */
+.lobby-topline-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rooms-btn-compact {
+    padding: 6px 12px;
+    font-size: 10px;
+}
+
+.rooms-btn-compact svg {
+    width: 13px;
+    height: 13px;
+}
+
+/* Darker, solid danger button for destructive room deletion */
+.rooms-btn-delete {
+    background: color-mix(in srgb, var(--danger) 70%, black);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
+.rooms-btn-delete:hover:not(:disabled) {
+    background: var(--danger);
+    border-color: var(--danger);
+    box-shadow: 0 0 20px var(--danger-bg);
+}
+
+.rooms-btn-delete:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--danger-bg);
+}
+
+/* ---------- Light theme tweaks ---------- */
+html.light-theme .lobby-code {
+    text-shadow: none;
+}
+
+html.light-theme .lobby-tag.host,
+html.light-theme .lobby-warning {
+    color: #a16207;
+    border-color: #ca8a04;
+}
+
+/* ---------- Mobile ---------- */
+@media (max-width: 760px) {
+    .lobby-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rooms-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .rooms-join-bar {
+        flex-wrap: wrap;
+    }
+
+    .rooms-join-label {
+        width: 100%;
+    }
+
+    .lobby-code {
+        letter-spacing: 4px;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE LAYER
+   Everything below only affects small screens / touch devices.
+   Desktop (above 768px with a mouse) is untouched by any rule here.
+
+   Class contract used by the new HTML / JS:
+     .mobile-only                 hidden on desktop, shown in the bottom nav
+     #mobile-profile-btn          5th bottom-nav tab (.nav-item.mobile-only)
+     .nav-dot                     unread dot on that tab
+     .mobile-sheet-overlay        full-screen dim layer (#mobile-sheet)
+     .mobile-sheet                the bottom sheet panel itself
+     .mobile-sheet-handle         little grab bar at the top
+     .mobile-sheet-user           avatar + name + email header
+     .mobile-sheet-avatar / -user-info / -name / -email
+     .mobile-sheet-login          big "Log in" button (logged-out state)
+     .mobile-sheet-group          a vertical stack of rows
+     .mobile-sheet-label          small section label
+     .mobile-sheet-row            one tappable row (button)
+       .is-danger  .is-admin  .has-update   (row modifiers)
+     .mobile-sheet-row-label / -row-meta / .mobile-sheet-dot
+     body.sheet-open              locks page scroll while the sheet is open
+===================================================================== */
+
+/* Hidden everywhere by default. The mobile block below turns them on. */
+.mobile-only {
+    display: none;
+}
+
+.mobile-sheet-overlay {
+    display: none;
+}
+
+@keyframes sheet-up {
+    from { transform: translateY(100%); opacity: 0.6; }
+    to   { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes sheet-fade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes modal-full-enter {
+    from { transform: translateY(24px); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+}
+
+
+/* ---------------------------------------------------------------------
+   A) TOUCH / NARROW: no hover-only interactions
+   Applies on any touch device and on any narrow window.
+--------------------------------------------------------------------- */
+@media (hover: none), (max-width: 768px) {
+
+    /* Play + "?" buttons are always visible on game cards */
+    .game-actions {
+        opacity: 1;
+        transform: none;
+        max-height: none;
+        overflow: visible;
+        margin-top: 16px;
+        pointer-events: auto;
+    }
+
+    /* Cards must not stay "lifted" after a tap */
+    .game-card:hover,
+    .recent-card:hover {
+        transform: none;
+        z-index: auto;
+        border-color: var(--card-border);
+        box-shadow: var(--card-shadow);
+    }
+
+    .game-card:hover .math-symbol,
+    .recent-card:hover .math-symbol {
+        color: var(--art-symbol);
+        transform: none;
+    }
+
+    /* Heart is always visible and a real touch target */
+    .favourite-btn,
+    .recent-art .favourite-btn {
+        opacity: 1;
+        width: 44px;
+        height: 44px;
+    }
+
+    .favourite-btn svg,
+    .recent-art .favourite-btn svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .favourite-btn:hover {
+        transform: none;
+    }
+
+    .favourite-btn:active {
+        transform: scale(0.92);
+    }
+
+    /* Play + rules buttons: big enough to tap */
+    .play-button {
+        min-height: 48px;
+    }
+
+    .rules-button {
+        flex: 0 0 48px;
+        min-height: 48px;
+    }
+
+    /* Sticky-hover cleanup on other tappables */
+    .play-button:hover {
+        box-shadow: none;
+    }
+
+    .show-more-button:hover {
+        flex-basis: 75px;
+        background: var(--bg-show-more);
+        border-color: var(--border-color);
+    }
+
+    .show-more-button:hover .arrow {
+        transform: none;
+    }
+
+    .room-card:hover {
+        transform: none;
+        border-color: var(--border-color);
+        box-shadow: none;
+    }
+
+    .room-card:hover::before {
+        opacity: 0.35;
+    }
+
+    /* Tooltips make no sense without hover (they stick after a tap) */
+    .friend-action-btn[data-tooltip]::after {
+        display: none;
+    }
+}
+
+
+/* ---------------------------------------------------------------------
+   B) PHONE LAYOUT (max-width: 768px)
+--------------------------------------------------------------------- */
+@media (max-width: 768px) {
+
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        min-height: 100dvh;
+    }
+
+    button,
+    a,
+    .recent-card {
+        touch-action: manipulation;
+    }
+
+    /* iOS zooms the page when a focused field is under 16px */
+    input,
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+
+    /* ===== 1. SIDEBAR -> BOTTOM NAVIGATION ===== */
+
+    .sidebar {
+        position: fixed;
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        min-width: 0;
+        height: calc(64px + env(safe-area-inset-bottom));
+        padding: 0 6px env(safe-area-inset-bottom);
+        flex-direction: row;
+        align-items: stretch;
+        border-right: none;
+        border-top: 1px solid var(--border-color);
+        background: var(--bg-sidebar);
+        z-index: 5;
+    }
+
+    .sidebar .logo,
+    .sidebar .menu-label,
+    .sidebar-bottom {
+        display: none;
+    }
+
+    .navigation {
+        flex: 1;
+        width: 100%;
+        flex-direction: row;
+        align-items: stretch;
+        gap: 2px;
+    }
+
+    .nav-item {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+        margin: 6px 0;
+        padding: 4px 2px;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 3px;
+        text-align: center;
+        border-radius: 10px;
+    }
+
+    .nav-item.mobile-only {
+        display: flex;
+    }
+
+    .nav-item span:not(.nav-icon) {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 0.3px;
+        line-height: 1;
+    }
+
+    .nav-icon {
+        width: 24px;
+        min-width: 24px;
+        height: 24px;
+    }
+
+    .nav-icon svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    /* no sticky hover colours on a touch bar */
+    .nav-item:not(.active):hover {
+        background: transparent;
+        color: var(--text-secondary);
+    }
+
+    .nav-item:not(.active):active {
+        background: var(--bg-hover);
+    }
+
+    /* unread dot on the Profile tab */
+    .nav-dot {
+        position: absolute;
+        top: 6px;
+        left: calc(50% + 6px);
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--danger);
+        border: 2px solid var(--bg-sidebar);
+        pointer-events: none;
+    }
+
+
+    /* ===== PAGE CONTAINER ===== */
+
+    .main-content {
+        padding: 0 16px calc(64px + env(safe-area-inset-bottom) + 24px);
+    }
+
+
+    /* ===== 4. TOPBAR: title + bell only ===== */
+
+    .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 6;
+        margin: 0 -16px 18px;
+        padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+        background: var(--bg-main);
+        border-bottom: 1px solid var(--border-faint);
+    }
+
+    .topbar .eyebrow,
+    #share-btn,
+    #theme-toggle,
+    .profile-container {
+        display: none;
+    }
+
+    .topbar h1 {
+        font-size: 24px;
+        margin-top: 0;
+    }
+
+    .topbar-actions {
+        gap: 8px;
+    }
+
+    #notification-bell {
+        width: 44px;
+        height: 44px;
+    }
+
+    .notification-badge {
+        top: 0;
+        right: 0;
+    }
+
+    /* Notification list: full-width panel under the topbar */
+    .notification-dropdown {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + 64px);
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-height: calc(100dvh - 64px - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .notification-list {
+        flex: 1;
+        max-height: none;
+        overflow-y: auto;
+    }
+
+    .notification-item {
+        padding: 14px 16px;
+        font-size: 13px;
+    }
+
+    #mark-all-read {
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 12px;
+    }
+
+
+    /* ===== 3. HORIZONTAL TRACKS -> VERTICAL GRID ===== */
+
+    .section-heading {
+        margin-bottom: 12px;
+    }
+
+    .favourites-section {
+        margin-top: 32px;
+    }
+
+    .recent-container {
+        display: block;
+    }
+
+    .recent-track {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        overflow: visible;
+        padding: 4px 0;
+        scroll-behavior: auto;
+    }
+
+    .recent-card {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .recent-art {
+        height: 200px;
+    }
+
+    .recent-details {
+        padding: 14px 16px;
+    }
+
+    .recent-details h3 {
+        font-size: 17px;
+    }
+
+    .recent-details p {
+        font-size: 12px;
+    }
+
+    /* nothing left to scroll */
+    .show-more-button {
+        display: none !important;
+    }
+
+    .empty-recent {
+        margin-top: 8px;
+        padding: 24px 16px;
+    }
+
+
+    /* ===== GAMES PAGE ===== */
+
+    .game-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+        padding: 4px 0;
+    }
+
+    .game-art {
+        height: 200px;
+    }
+
+    .game-info {
+        padding: 18px;
+    }
+
+    .game-description {
+        min-height: 0;
+        font-size: 13px;
+    }
+
+
+    /* ===== FRIENDS PAGE ===== */
+
+    .friends-search-container {
+        padding: 16px;
+        margin-bottom: 22px;
+    }
+
+    .friends-search-input {
+        min-height: 48px;
+        padding: 12px 14px;
+    }
+
+    .friends-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .friend-action-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .friend-action-btn svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .friend-actions {
+        gap: 10px;
+    }
+
+    .admin-card {
+        flex-wrap: wrap;
+    }
+
+    .admin-action-btn {
+        min-height: 44px;
+        padding: 10px 14px;
+        font-size: 11px;
+    }
+
+    .admin-icon-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+
+    /* ===== ROOMS PAGE ===== */
+
+    .rooms-btn {
+        min-height: 44px;
+    }
+
+    .rooms-btn-ghost {
+        min-width: 44px;
+    }
+
+    .rooms-btn-compact {
+        min-height: 44px;
+        padding: 8px 14px;
+    }
+
+    .rooms-header-actions {
+        width: 100%;
+    }
+
+    .rooms-header-actions .rooms-btn-primary {
+        flex: 1;
+    }
+
+    .rooms-code-input {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    .rooms-toggle {
+        min-height: 44px;
+    }
+
+    .rooms-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .room-card .rooms-btn {
+        min-width: 80px;
+    }
+
+    .lobby-code-panel {
+        padding: 18px;
+    }
+
+    .lobby-code-actions {
+        width: 100%;
+    }
+
+    .lobby-code-actions .rooms-btn-danger,
+    .lobby-code-actions .rooms-btn-delete {
+        flex: 1;
+    }
+
+    .lobby-kick-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .lobby-kick-btn svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .lobby-select {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    .lobby-launch {
+        min-height: 52px;
+    }
+
+    .lobby-panel {
+        padding: 16px;
+    }
+
+
+    /* ===== TOASTS sit above the bottom nav ===== */
+
+    #toast-container {
+        left: 12px;
+        right: 12px;
+        bottom: calc(64px + env(safe-area-inset-bottom) + 12px);
+        align-items: stretch;
+    }
+
+    .hub-toast {
+        transform: translateY(24px);
+    }
+
+    .hub-toast.show {
+        transform: translateY(0);
+    }
+
+
+    /* ===== 5. MODALS: FULL SCREEN ===== */
+
+    .modal-overlay {
+        padding: 0;
+        align-items: stretch;
+        backdrop-filter: none;
+    }
+
+    .modal,
+    .modal-tabbed {
+        width: 100% !important;
+        max-width: none !important;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding:
+            calc(env(safe-area-inset-top) + 60px)
+            18px
+            calc(env(safe-area-inset-bottom) + 28px);
+        animation: modal-full-enter 0.25s ease;
+    }
+
+    .modal h2 {
+        margin-top: 4px;
+        font-size: 22px;
+    }
+
+    /* Close button stays pinned while the modal content scrolls */
+    .close-modal {
+        position: fixed;
+        top: calc(env(safe-area-inset-top) + 8px);
+        right: 10px;
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg-input);
+        border: 1px solid var(--border-color);
+        border-radius: 50%;
+        font-size: 26px;
+        line-height: 1;
+        z-index: 3;
+    }
+
+    /* The small delete-room confirmation stays a centred card */
+    #delete-room-modal {
+        padding: 20px;
+        align-items: center;
+    }
+
+    #delete-room-modal .modal {
+        width: 100% !important;
+        max-width: 400px !important;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        border-radius: 14px;
+        border: 1px solid var(--modal-border);
+        box-shadow: var(--modal-shadow);
+        padding: 28px 22px;
+    }
+
+    /* Rules "book": tabs become a horizontal swipe row */
+    .modal-tabbed {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        border-left: none;
+    }
+
+    .rules-tabs {
+        order: 1;
+        flex: 0 0 auto;
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        gap: 8px;
+        margin: 14px 0 6px;
+        padding-bottom: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .rules-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .rules-tab {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 16px;
+        font-size: 11px;
+        border-radius: 22px;
+        border-left: 1px solid var(--border-color);
+        margin-left: 0;
+        transform: none !important;
+    }
+
+    .rules-tab.active {
+        border-right: 1px solid var(--accent);
+        box-shadow: none;
+    }
+
+    .rules-tab-panels {
+        order: 2;
+        flex: 1 0 auto;
+        min-height: 0;
+        margin-top: 10px;
+        padding-right: 0;
+        border-right: none;
+    }
+
+    .rules-tab-panel p,
+    .rules-tab-panel li {
+        font-size: 14px;
+    }
+
+    /* Forms */
+    .auth-form input,
+    .auth-form select,
+    .auth-form textarea,
+    #bug-form select,
+    #bug-form textarea,
+    #report-player-form select,
+    #report-player-form textarea,
+    #resolve-bug-message {
+        font-size: 16px;
+    }
+
+    .auth-form input,
+    #bug-form select,
+    #report-player-form select {
+        min-height: 48px;
+    }
+
+    .auth-form .play-button,
+    .auth-verify-state .play-button {
+        min-height: 52px;
+    }
+
+    .google-login-btn {
+        min-height: 48px;
+    }
+
+    .auth-toggle a {
+        display: inline-block;
+        padding: 12px 6px;
+    }
+
+    /* Let the modal be the one scroller instead of nesting scrollers */
+    .changelog-list,
+    .admin-list,
+    .profile-match-list {
+        max-height: none;
+        overflow: visible;
+        padding-right: 0;
+    }
+
+    .changelog-tags {
+        flex-wrap: wrap;
+    }
+
+    .changelog-release-summary {
+        min-height: 44px;
+    }
+
+    .profile-header {
+        margin-bottom: 20px;
+    }
+
+    .match-card {
+        gap: 12px;
+    }
+
+    /* Admin tabs swipe sideways instead of wrapping off-screen */
+    .admin-tabs {
+        flex-wrap: nowrap;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .admin-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .admin-tab {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 16px;
+        white-space: nowrap;
+    }
+
+    .bug-context-text {
+        max-height: 160px;
+    }
+
+
+    /* ===== PROFILE BOTTOM SHEET (#mobile-sheet) ===== */
+
+    body.sheet-open {
+        overflow: hidden;
+    }
+
+    .mobile-sheet-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        background: var(--overlay-bg);
+        animation: sheet-fade 0.2s ease;
+    }
+
+    .mobile-sheet {
+        width: 100%;
+        max-height: 88dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: var(--bg-modal);
+        border-top: 1px solid var(--modal-border);
+        border-radius: 20px 20px 0 0;
+        box-shadow: var(--modal-shadow);
+        padding: 10px 16px calc(env(safe-area-inset-bottom) + 16px);
+        animation: sheet-up 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    .mobile-sheet-handle {
+        width: 40px;
+        height: 4px;
+        margin: 0 auto 14px;
+        border-radius: 4px;
+        background: var(--border-strong);
+    }
+
+    .mobile-sheet-user {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 6px 4px 16px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .mobile-sheet-avatar {
+        width: 48px;
+        height: 48px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: var(--accent-subtle);
+        color: var(--accent-text);
+        border: 1px solid var(--accent);
+        font-size: 18px;
+        font-weight: 800;
+    }
+
+    .mobile-sheet-user-info {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .mobile-sheet-name {
+        color: var(--text-main);
+        font-size: 16px;
+        font-weight: bold;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-sheet-email {
+        color: var(--text-muted);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mobile-sheet-login {
+        width: 100%;
+        min-height: 52px;
+        margin: 4px 0 8px;
+        font-size: 13px;
+    }
+
+    .mobile-sheet-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-bottom: 6px;
+    }
+
+    .mobile-sheet-label {
+        margin: 12px 6px 6px;
+        color: var(--text-faint);
+        font-size: 10px;
+        letter-spacing: 2px;
+    }
+
+    .mobile-sheet-row {
+        position: relative;
+        width: 100%;
+        min-height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 12px;
+        background: transparent;
+        border: none;
+        border-radius: 10px;
+        color: var(--text-main);
+        font-size: 14px;
+        font-weight: 600;
+        text-align: left;
+    }
+
+    .mobile-sheet-row:active {
+        background: var(--bg-hover);
+    }
+
+    .mobile-sheet-row svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        stroke-width: 1.8;
+        color: var(--text-muted);
+    }
+
+    .mobile-sheet-row-label {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .mobile-sheet-row-meta {
+        color: var(--text-faint);
+        font-family: monospace;
+        font-size: 11px;
+    }
+
+    .mobile-sheet-row.has-update .mobile-sheet-row-meta {
+        color: var(--success);
+    }
+
+    .mobile-sheet-row.is-danger,
+    .mobile-sheet-row.is-danger svg {
+        color: var(--logout-text);
+    }
+
+    .mobile-sheet-row.is-admin,
+    .mobile-sheet-row.is-admin svg {
+        color: var(--danger);
+    }
+
+    .mobile-sheet-dot {
+        width: 9px;
+        height: 9px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--danger);
+        box-shadow: 0 0 8px var(--danger);
+    }
+}
+
+
+/* ---------------------------------------------------------------------
+   C) SMALL TABLETS / LARGE PHONES: two columns where it fits
+--------------------------------------------------------------------- */
+@media (min-width: 560px) and (max-width: 768px) {
+    .recent-track {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .game-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .friends-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rooms-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+
+/* ---------------------------------------------------------------------
+   D) VERY SMALL PHONES
+--------------------------------------------------------------------- */
+@media (max-width: 360px) {
+    .main-content {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .topbar {
+        margin-left: -12px;
+        margin-right: -12px;
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .nav-item span:not(.nav-icon) {
+        font-size: 9px;
+    }
+}
+
+
+/* ---------------------------------------------------------------------
+   E) ACCESSIBILITY
+--------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    .mobile-sheet,
+    .mobile-sheet-overlay,
+    .modal,
+    .modal-tabbed {
+        animation: none;
+    }
+}
