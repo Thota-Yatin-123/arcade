@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="theme-color" content="#000000">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2309090b'/><text x='47' y='52' font-size='72' font-family='Arial' font-weight='900' fill='%233b82f6' text-anchor='middle' dominant-baseline='central'>A</text><circle cx='76' cy='72' r='7' fill='%233b82f6'/></svg>">
 
@@ -41,6 +41,8 @@
 
     <!-- =====================================
          ARCADE HUB
+         On desktop, <aside class="sidebar"> is the left sidebar.
+         On mobile (<= 768px) the same element becomes the bottom nav bar.
     ===================================== -->
 
     <div class="app">
@@ -71,6 +73,13 @@
                 <button class="nav-item" data-page="Rooms">
                     <span class="nav-icon"><i data-lucide="door-open"></i></span>
                     <span>Rooms</span>
+                </button>
+
+                <!-- MOBILE ONLY: Profile tab (opens the bottom sheet). No data-page on purpose. -->
+                <button class="nav-item mobile-only" id="mobile-profile-btn" aria-label="Profile and settings" aria-haspopup="dialog">
+                    <span class="nav-icon"><i data-lucide="user"></i></span>
+                    <span>Profile</span>
+                    <div class="nav-dot hidden" id="mobile-profile-dot"></div>
                 </button>
             </nav>
 
@@ -433,6 +442,99 @@
     </div>
 
     <!-- =====================================
+         MOBILE PROFILE SHEET (bottom sheet)
+         Only ever visible on screens <= 768px (CSS hides it elsewhere).
+         Every row delegates to the existing desktop handlers in auth.js / main.js.
+    ===================================== -->
+    <div class="mobile-sheet-overlay hidden" id="mobile-sheet" role="dialog" aria-modal="true" aria-label="Profile and settings">
+        <div class="mobile-sheet">
+
+            <div class="mobile-sheet-handle"></div>
+
+            <!-- Logged-in header -->
+            <div class="mobile-sheet-user hidden" id="mobile-sheet-user">
+                <div class="mobile-sheet-avatar" id="mobile-sheet-avatar">U</div>
+                <div class="mobile-sheet-user-info">
+                    <span class="mobile-sheet-name" id="mobile-sheet-name">User</span>
+                    <span class="mobile-sheet-email" id="mobile-sheet-email">user@example.com</span>
+                </div>
+            </div>
+
+            <!-- Logged-out call to action -->
+            <button type="button" class="play-button mobile-sheet-login" id="mobile-sheet-login">
+                LOG IN
+            </button>
+
+            <!-- Account rows (logged in only) -->
+            <div class="mobile-sheet-group hidden" id="mobile-sheet-account">
+                <p class="mobile-sheet-label">ACCOUNT</p>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-profile">
+                    <i data-lucide="user"></i>
+                    <span class="mobile-sheet-row-label">View Profile</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-reports">
+                    <i data-lucide="file-text"></i>
+                    <span class="mobile-sheet-row-label">My Bug Reports</span>
+                    <span class="mobile-sheet-dot hidden" id="mobile-row-reports-dot"></span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-username">
+                    <i data-lucide="pencil"></i>
+                    <span class="mobile-sheet-row-label">Edit Username</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row is-admin hidden" id="mobile-row-admin">
+                    <i data-lucide="shield-alert"></i>
+                    <span class="mobile-sheet-row-label">Admin Panel</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-settings">
+                    <i data-lucide="settings"></i>
+                    <span class="mobile-sheet-row-label">Settings</span>
+                </button>
+            </div>
+
+            <!-- App rows (always available) -->
+            <div class="mobile-sheet-group">
+                <p class="mobile-sheet-label">APP</p>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-theme">
+                    <i data-lucide="moon" id="mobile-theme-icon"></i>
+                    <span class="mobile-sheet-row-label">Theme</span>
+                    <span class="mobile-sheet-row-meta" id="mobile-theme-meta">DARK</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-share">
+                    <i data-lucide="share-2"></i>
+                    <span class="mobile-sheet-row-label">Share Arcade</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-bug">
+                    <i data-lucide="bug"></i>
+                    <span class="mobile-sheet-row-label">Report a Bug</span>
+                </button>
+
+                <button type="button" class="mobile-sheet-row" id="mobile-row-changelog">
+                    <i data-lucide="scroll-text"></i>
+                    <span class="mobile-sheet-row-label">Changelog</span>
+                    <span class="mobile-sheet-row-meta" id="mobile-version-meta">v3.0a</span>
+                </button>
+            </div>
+
+            <!-- Log out (logged in only) -->
+            <div class="mobile-sheet-group hidden" id="mobile-sheet-logout-group">
+                <button type="button" class="mobile-sheet-row is-danger" id="mobile-row-logout">
+                    <i data-lucide="log-out"></i>
+                    <span class="mobile-sheet-row-label">Log Out</span>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- =====================================
          GAME RULES MODAL (TABBED)
     ===================================== -->
 
@@ -746,7 +848,7 @@
             <p class="eyebrow">SYSTEM LOG</p>
             <h2>ARCADE <span>CHANGELOG</span></h2>
             
-                        <div class="changelog-list">
+            <div class="changelog-list">
 
                 <!-- v3.0a — COLLAPSIBLE RELEASE (open by default, has v3.1a patch inside) -->
                 <details class="changelog-entry changelog-release" open>
@@ -828,9 +930,6 @@
                         <li><strong>UI & Experience:</strong> Arcade officially goes live. Welcome to your personal game library.</li>
                     </ul>
                 </div>
-
-            </div>
-                </details>
 
             </div>
         </div>
@@ -950,6 +1049,13 @@
             <div class="admin-tab-content active" id="admin-tab-bugs">
                 <div id="admin-bug-list" class="admin-list">
                     <p class="admin-empty">Loading reports...</p>
+                </div>
+            </div>
+
+            <!-- TAB CONTENT: MANAGE PLAYERS -->
+            <div class="admin-tab-content" id="admin-tab-players">
+                <div id="admin-player-list" class="admin-list">
+                    <p class="admin-empty">Loading players...</p>
                 </div>
             </div>
 

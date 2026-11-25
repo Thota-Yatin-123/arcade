@@ -1,20 +1,20 @@
 // =====================================
-    // ARCADE — HUB APPLICATION
-    // =====================================
+// ARCADE — HUB APPLICATION
+// =====================================
 
 
-    // GAME INFORMATION
+// GAME INFORMATION
 
-        const games = {
-        numera: {
-            name: "NUMERA",
-            description: "Strategy · Card game",
-            longDescription: "Turn mathematics into your greatest weapon.",
-            symbol: "∑",
-            category: "STRATEGY · CARD GAME",
-            href: "Numera/numera.html"
-        },
-        unsent: {
+const games = {
+    numera: {
+        name: "NUMERA",
+        description: "Strategy · Card game",
+        longDescription: "Turn mathematics into your greatest weapon.",
+        symbol: "∑",
+        category: "STRATEGY · CARD GAME",
+        href: "Numera/numera.html"
+    },
+    unsent: {
         name: "UNSENT",
         description: "Mystery · Detective",
         longDescription: "Search a cloned hard drive to solve a suspicious death.",
@@ -22,15 +22,15 @@
         category: "MYSTERY · FORENSIC",
         href: "Unsent/unsent.html"
     }
-    };
+};
 
 
-    // =====================================
-    // DYNAMIC GAME ART
-    // =====================================
-    function getGameArtHTML(gameId) {
-        if (gameId === "unsent") {
-  return `
+// =====================================
+// DYNAMIC GAME ART
+// =====================================
+function getGameArtHTML(gameId) {
+    if (gameId === "unsent") {
+        return `
 <style>
   @keyframes unsent-scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
   @keyframes unsent-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
@@ -88,10 +88,10 @@
   <div style="position:absolute;left:0;right:0;height:30%;background:linear-gradient(180deg,transparent,rgba(127,245,216,.09),transparent);animation:unsent-scan 4.5s linear infinite;pointer-events:none;"></div>
   <div style="position:absolute;inset:0;box-shadow:inset 0 0 70px rgba(0,0,0,.85);pointer-events:none;"></div>
 </div>`;
-}
-        
-        if (gameId === "numera") {
-            return `
+    }
+
+    if (gameId === "numera") {
+        return `
 <style>
   @keyframes numera-float-a { 0%, 100% { transform: translateY(0) rotate(-14deg); } 50% { transform: translateY(-6%) rotate(-10deg); } }
   @keyframes numera-float-b { 0%, 100% { transform: translateY(0) rotate(11deg); } 50% { transform: translateY(5%) rotate(15deg); } }
@@ -168,341 +168,355 @@
   <!-- vignette -->
   <div style="position:absolute;inset:0;box-shadow:inset 0 0 60px rgba(0,0,0,.75);pointer-events:none;z-index:20;"></div>
 </div>`;
-        }
     }
+}
 
-    // =====================================
-    // PAGE ELEMENTS
-    // =====================================
+// =====================================
+// PAGE ELEMENTS
+// =====================================
 
-    const homePage = document.getElementById("home-page");
-    const libraryPage = document.getElementById("library-page");
-    const otherPage = document.getElementById("other-page");
+const homePage = document.getElementById("home-page");
+const libraryPage = document.getElementById("library-page");
+const otherPage = document.getElementById("other-page");
 
-    const pageTitle = document.getElementById("page-title");
-    const otherTitle = document.getElementById("other-title");
+const pageTitle = document.getElementById("page-title");
+const otherTitle = document.getElementById("other-title");
 
-    const recentTrack = document.getElementById("recent-track");
-    const emptyRecent = document.getElementById("empty-recent");
+const recentTrack = document.getElementById("recent-track");
+const emptyRecent = document.getElementById("empty-recent");
 
-    const rulesModal = document.getElementById("rules-modal");
+const rulesModal = document.getElementById("rules-modal");
 
-    const navItems = document.querySelectorAll(".nav-item");
+const navItems = document.querySelectorAll(".nav-item");
+
+// True on phone-sized windows. Used only for mobile-specific behaviour.
+const mobileQuery = window.matchMedia("(max-width: 768px)");
 
 
-    // =====================================
-    // RECENTLY PLAYED STORAGE
-    // =====================================
+// =====================================
+// RECENTLY PLAYED STORAGE
+// =====================================
 
-    function loadRecentlyPlayed() {
-        if (!window.currentUser) return []; // <-- Guard clause
-        try {
-            const savedGames = localStorage.getItem("recentlyPlayed");
-            const parsed = savedGames ? JSON.parse(savedGames) : [];
-            return parsed.filter(id => games[id]);
-        } catch (error) {
-            console.error("Could not load game history:", error);
-            return [];
-        }
+function loadRecentlyPlayed() {
+    if (!window.currentUser) return []; // <-- Guard clause
+    try {
+        const savedGames = localStorage.getItem("recentlyPlayed");
+        const parsed = savedGames ? JSON.parse(savedGames) : [];
+        return parsed.filter(id => games[id]);
+    } catch (error) {
+        console.error("Could not load game history:", error);
+        return [];
     }
+}
 
-    let recentlyPlayed = loadRecentlyPlayed();
+let recentlyPlayed = loadRecentlyPlayed();
 
-    function saveRecentlyPlayed() {
-        if (!window.currentUser) return; // <-- Guard clause
-        try {
-            localStorage.setItem(
-                "recentlyPlayed",
-                JSON.stringify(recentlyPlayed)
-            );
-        } catch (error) {
-            console.error("Could not save game history:", error);
-        }
+function saveRecentlyPlayed() {
+    if (!window.currentUser) return; // <-- Guard clause
+    try {
+        localStorage.setItem(
+            "recentlyPlayed",
+            JSON.stringify(recentlyPlayed)
+        );
+    } catch (error) {
+        console.error("Could not save game history:", error);
     }
+}
 
-    function addToRecentlyPlayed(gameId) {
+function addToRecentlyPlayed(gameId) {
+    if (!games[gameId]) return;
+
+    recentlyPlayed = recentlyPlayed.filter(id => id !== gameId);
+    recentlyPlayed.unshift(gameId);
+
+    saveRecentlyPlayed();
+    renderRecentlyPlayed();
+}
+
+
+// =====================================
+// FAVOURITES STORAGE
+// =====================================
+
+const FAVOURITES_KEY = "favouriteGames";
+
+function loadFavourites() {
+    if (!window.currentUser) return []; // <-- Guard clause
+    try {
+        const saved = localStorage.getItem(FAVOURITES_KEY);
+        const parsed = saved ? JSON.parse(saved) : [];
+        if (!Array.isArray(parsed)) return [];
+
+        // Drop unknown games and duplicates.
+        return parsed.filter((id, i) => games[id] && parsed.indexOf(id) === i);
+    } catch (error) {
+        console.error("Could not load favourite games:", error);
+        return [];
+    }
+}
+
+let favouriteGames = loadFavourites();
+
+function saveFavourites() {
+    if (!window.currentUser) return; // <-- Guard clause
+    try {
+        localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favouriteGames));
+    } catch (error) {
+        console.error("Could not save favourite games:", error);
+    }
+}
+
+function isFavourite(gameId) {
+    return favouriteGames.includes(gameId);
+}
+
+// Draws any new <i data-lucide="..."> placeholders as SVGs.
+function drawIcons() {
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+    }
+}
+
+function favouriteLabel(gameId) {
+    const name = games[gameId].name;
+    return isFavourite(gameId)
+        ? `Remove ${name} from favourites`
+        : `Add ${name} to favourites`;
+}
+
+// The heart button that sits in the top-right of a card's art.
+// Its size and position now come from style.css (44px on touch screens).
+function favouriteButtonHTML(gameId) {
+    const fav = isFavourite(gameId);
+
+    return `
+        <button
+            type="button"
+            class="favourite-btn${fav ? " is-fav" : ""}"
+            data-game-id="${gameId}"
+            aria-pressed="${fav}"
+            aria-label="${favouriteLabel(gameId)}"
+            title="${favouriteLabel(gameId)}"
+            style="z-index: 100;"
+        ><i data-lucide="heart"></i></button>
+    `;
+}
+
+// Updates every heart already on the page, without rebuilding the cards
+// (rebuilding would replay the entrance animation and reset scrolling).
+function refreshFavouriteButtons() {
+    document.querySelectorAll(".favourite-btn").forEach(button => {
+        const gameId = button.dataset.gameId;
         if (!games[gameId]) return;
 
-        recentlyPlayed = recentlyPlayed.filter(id => id !== gameId);
-        recentlyPlayed.unshift(gameId);
-
-        saveRecentlyPlayed();
-        renderRecentlyPlayed();
-    }
-
-
-    // =====================================
-    // FAVOURITES STORAGE
-    // =====================================
-
-    const FAVOURITES_KEY = "favouriteGames";
-
-    function loadFavourites() {
-        if (!window.currentUser) return []; // <-- Guard clause
-        try {
-            const saved = localStorage.getItem(FAVOURITES_KEY);
-            const parsed = saved ? JSON.parse(saved) : [];
-            if (!Array.isArray(parsed)) return [];
-
-            // Drop unknown games and duplicates.
-            return parsed.filter((id, i) => games[id] && parsed.indexOf(id) === i);
-        } catch (error) {
-            console.error("Could not load favourite games:", error);
-            return [];
-        }
-    }
-
-    let favouriteGames = loadFavourites();
-
-    function saveFavourites() {
-        if (!window.currentUser) return; // <-- Guard clause
-        try {
-            localStorage.setItem(FAVOURITES_KEY, JSON.stringify(favouriteGames));
-        } catch (error) {
-            console.error("Could not save favourite games:", error);
-        }
-    }
-
-    function isFavourite(gameId) {
-        return favouriteGames.includes(gameId);
-    }
-
-    // Draws any new <i data-lucide="..."> placeholders as SVGs.
-    function drawIcons() {
-        if (window.lucide && typeof window.lucide.createIcons === "function") {
-            window.lucide.createIcons();
-        }
-    }
-
-    function favouriteLabel(gameId) {
-        const name = games[gameId].name;
-        return isFavourite(gameId)
-            ? `Remove ${name} from favourites`
-            : `Add ${name} to favourites`;
-    }
-
-    // The heart button that sits in the top-right of a card's art.
-    function favouriteButtonHTML(gameId) {
         const fav = isFavourite(gameId);
 
-        return `
-            <button
-                type="button"
-                class="favourite-btn${fav ? " is-fav" : ""}"
-                data-game-id="${gameId}"
-                aria-pressed="${fav}"
-                aria-label="${favouriteLabel(gameId)}"
-                title="${favouriteLabel(gameId)}"
-                style="z-index: 100; position: absolute; top: 12px; right: 12px;"
-            ><i data-lucide="heart"></i></button>
-        `;
+        button.classList.toggle("is-fav", fav);
+        button.setAttribute("aria-pressed", String(fav));
+        button.setAttribute("aria-label", favouriteLabel(gameId));
+        button.title = favouriteLabel(gameId);
+    });
+}
+
+function toggleFavourite(gameId) {
+    if (!games[gameId]) return;
+
+    if (isFavourite(gameId)) {
+        favouriteGames = favouriteGames.filter(id => id !== gameId);
+    } else {
+        favouriteGames.push(gameId);
     }
 
-    // Updates every heart already on the page, without rebuilding the cards
-    // (rebuilding would replay the entrance animation and reset scrolling).
-    function refreshFavouriteButtons() {
-        document.querySelectorAll(".favourite-btn").forEach(button => {
-            const gameId = button.dataset.gameId;
-            if (!games[gameId]) return;
+    saveFavourites();
+    refreshFavouriteButtons();
+    renderFavourites();
+}
 
-            const fav = isFavourite(gameId);
+// One listener for every heart, present and future. It runs in the
+// CAPTURE phase on purpose: the recent cards launch the game from their
+// own click listener, and a normal (bubbling) document listener would
+// only hear the click after that had already fired.
+document.addEventListener("click", event => {
+    const button = event.target.closest(".favourite-btn");
+    if (!button) return;
 
-            button.classList.toggle("is-fav", fav);
-            button.setAttribute("aria-pressed", String(fav));
-            button.setAttribute("aria-label", favouriteLabel(gameId));
-            button.title = favouriteLabel(gameId);
-        });
-    }
+    event.stopPropagation();
+    toggleFavourite(button.dataset.gameId);
+}, true);
 
-    function toggleFavourite(gameId) {
-        if (!games[gameId]) return;
 
-        if (isFavourite(gameId)) {
-            favouriteGames = favouriteGames.filter(id => id !== gameId);
-        } else {
-            favouriteGames.push(gameId);
+// =====================================
+// NAVIGATION
+// =====================================
+
+function showPage(page) {
+    homePage.classList.add("hidden");
+    libraryPage.classList.add("hidden");
+    otherPage.classList.add("hidden");
+
+    const friendsPage = document.getElementById("friends-page");
+    if (friendsPage) friendsPage.classList.add("hidden");
+
+    const roomsPage = document.getElementById("rooms-page");
+    if (roomsPage) roomsPage.classList.add("hidden");
+
+    if (page === "Home") {
+        homePage.classList.remove("hidden");
+        pageTitle.textContent = "Home";
+    } else if (page === "Games") {
+        libraryPage.classList.remove("hidden");
+        pageTitle.textContent = "Game Library";
+    } else if (page === "Friends") {
+        if (friendsPage) friendsPage.classList.remove("hidden");
+        pageTitle.textContent = "Friends";
+        if (typeof window.refreshFriendsPage === "function") {
+            window.refreshFriendsPage();
         }
-
-        saveFavourites();
-        refreshFavouriteButtons();
-        renderFavourites();
-    }
-
-    // One listener for every heart, present and future. It runs in the
-    // CAPTURE phase on purpose: the recent cards launch the game from their
-    // own click listener, and a normal (bubbling) document listener would
-    // only hear the click after that had already fired.
-    document.addEventListener("click", event => {
-        const button = event.target.closest(".favourite-btn");
-        if (!button) return;
-
-        event.stopPropagation();
-        toggleFavourite(button.dataset.gameId);
-    }, true);
-
-
-    // =====================================
-    // NAVIGATION
-    // =====================================
-
-        function showPage(page) {
-        homePage.classList.add("hidden");
-        libraryPage.classList.add("hidden");
-        otherPage.classList.add("hidden");
-        
-        const friendsPage = document.getElementById("friends-page");
-        if (friendsPage) friendsPage.classList.add("hidden");
-        
-        const roomsPage = document.getElementById("rooms-page");
-        if (roomsPage) roomsPage.classList.add("hidden");
-
-        if (page === "Home") {
-            homePage.classList.remove("hidden");
-            pageTitle.textContent = "Home";
-        } else if (page === "Games") {
-            libraryPage.classList.remove("hidden");
-            pageTitle.textContent = "Game Library";
-        } else if (page === "Friends") {
-            if (friendsPage) friendsPage.classList.remove("hidden");
-            pageTitle.textContent = "Friends";
-            if (typeof window.refreshFriendsPage === "function") {
-                window.refreshFriendsPage();
-            }
-        } else if (page === "Rooms") {
-            if (roomsPage) roomsPage.classList.remove("hidden");
-            pageTitle.textContent = "Game Rooms";
-            if (typeof window.loadActiveRooms === "function") {
-                window.loadActiveRooms();
-            }
-        } else {
-            otherPage.classList.remove("hidden");
-            pageTitle.textContent = page;
-            otherTitle.textContent = page;
+    } else if (page === "Rooms") {
+        if (roomsPage) roomsPage.classList.remove("hidden");
+        pageTitle.textContent = "Game Rooms";
+        if (typeof window.loadActiveRooms === "function") {
+            window.loadActiveRooms();
         }
-
-        navItems.forEach(item => {
-            const isActive = item.dataset.page === page;
-            item.classList.toggle("active", isActive);
-            if (isActive) {
-                item.setAttribute("aria-current", "page");
-            } else {
-                item.removeAttribute("aria-current");
-            }
-        });
+    } else {
+        otherPage.classList.remove("hidden");
+        pageTitle.textContent = page;
+        otherTitle.textContent = page;
     }
 
     navItems.forEach(item => {
-        item.addEventListener("click", () => {
-            // Only switch pages if the button actually has a data-page attribute
-            if (item.dataset.page) {
-                showPage(item.dataset.page);
-            }
-        });
-    });
+        // Only buttons that carry a data-page take part in the active state.
+        // (The mobile Profile tab and the Report a Bug button have none.)
+        if (!item.dataset.page) return;
 
-
-    // =====================================
-    // GAME LAUNCHING
-    // =====================================
-
-        async function launchGame(gameId) {
-        if (!games[gameId]) return;
-
-        addToRecentlyPlayed(gameId);
-
-        // Save the token to sessionStorage so the game page can use it
-        if (window.authToken) {
-            sessionStorage.setItem("arcadeAuthToken", window.authToken);
-        }
-
-        // Update "Currently Playing" status in DB
-        if (window.currentUser && window.supabaseClient) {
-            console.log("Attempting to update status to:", games[gameId].name);
-            const { error } = await window.supabaseClient.from("profiles").update({ 
-                current_game: games[gameId].name 
-            }).eq("id", window.currentUser.id);
-            
-            if (error) {
-                console.error("Failed to update game status:", error);
-            } else {
-                console.log("Successfully updated game status!");
-            }
+        const isActive = item.dataset.page === page;
+        item.classList.toggle("active", isActive);
+        if (isActive) {
+            item.setAttribute("aria-current", "page");
         } else {
-            console.warn("Missing window.currentUser or window.supabaseClient");
+            item.removeAttribute("aria-current");
         }
+    });
+}
 
-        window.location.href = games[gameId].href;
-    }
+navItems.forEach(item => {
+    item.addEventListener("click", () => {
+        // Only switch pages if the button actually has a data-page attribute
+        if (item.dataset.page) {
+            showPage(item.dataset.page);
 
-
-    // =====================================
-    // GAMES LIBRARY
-    // =====================================
-
-    const gameGrid = document.getElementById("game-grid");
-    const favouritesTrack = document.getElementById("favourites-track");
-    const emptyFavourites = document.getElementById("empty-favourites");
-
-    // Builds one library card. Used by the Games page and by the Home
-    // page's Favourite Games, so both look and behave the same.
-    function createGameCard(gameId, index, animate) {
-            const game = games[gameId];
-
-            const card = document.createElement("article");
-            card.className = "game-card";
-
-            // Add the stagger animation
-            if (animate) {
-                card.style.opacity = "0"; // Start invisible
-                card.style.animation = `cardFadeIn 0.5s ease forwards`;
-                card.style.animationDelay = `${index * 0.15}s`; // 0.15s delay per card
+            // On phones the page is one long scroll, so a new tab should
+            // start at the top. Desktop behaviour is left exactly as it was.
+            if (mobileQuery.matches) {
+                window.scrollTo(0, 0);
             }
+        }
+    });
+});
 
-            card.innerHTML = `
-                <div class="game-art" data-game="${gameId}" style="position: relative;">
-                    ${getGameArtHTML(gameId)}
-                    ${favouriteButtonHTML(gameId)}
-                </div>
 
-                <div class="game-info">
-                    <p class="game-category">${game.category}</p>
-                    <h3>${game.name}</h3>
-                    <p class="game-description">
-                        ${game.longDescription}
-                    </p>
+// =====================================
+// GAME LAUNCHING
+// =====================================
 
-                    <div class="game-actions">
-                        <button class="play-button">
-                            PLAY <span>→</span>
-                        </button>
-                        <button
-                            class="rules-button"
-                            aria-label="How to play"
-                            title="How to play"
-                        >?</button>
-                    </div>
-                </div>
-            `;
+async function launchGame(gameId) {
+    if (!games[gameId]) return;
 
-            card.querySelector(".play-button").addEventListener(
-                "click",
-                () => launchGame(gameId)
-            );
+    addToRecentlyPlayed(gameId);
 
-            card.querySelector(".rules-button").addEventListener(
-                "click",
-                () => openRules(gameId)
-            );
-
-            return card;
+    // Save the token to sessionStorage so the game page can use it
+    if (window.authToken) {
+        sessionStorage.setItem("arcadeAuthToken", window.authToken);
     }
 
-    // Called by auth.js when the user logs in or out
-window.refreshHubData = function() {
+    // Update "Currently Playing" status in DB
+    if (window.currentUser && window.supabaseClient) {
+        console.log("Attempting to update status to:", games[gameId].name);
+        const { error } = await window.supabaseClient.from("profiles").update({
+            current_game: games[gameId].name
+        }).eq("id", window.currentUser.id);
+
+        if (error) {
+            console.error("Failed to update game status:", error);
+        } else {
+            console.log("Successfully updated game status!");
+        }
+    } else {
+        console.warn("Missing window.currentUser or window.supabaseClient");
+    }
+
+    window.location.href = games[gameId].href;
+}
+
+
+// =====================================
+// GAMES LIBRARY
+// =====================================
+
+const gameGrid = document.getElementById("game-grid");
+const favouritesTrack = document.getElementById("favourites-track");
+const emptyFavourites = document.getElementById("empty-favourites");
+
+// Builds one library card. Used by the Games page and by the Home
+// page's Favourite Games, so both look and behave the same.
+function createGameCard(gameId, index, animate) {
+    const game = games[gameId];
+
+    const card = document.createElement("article");
+    card.className = "game-card";
+
+    // Add the stagger animation
+    if (animate) {
+        card.style.opacity = "0"; // Start invisible
+        card.style.animation = `cardFadeIn 0.5s ease forwards`;
+        card.style.animationDelay = `${index * 0.15}s`; // 0.15s delay per card
+    }
+
+    card.innerHTML = `
+        <div class="game-art" data-game="${gameId}" style="position: relative;">
+            ${getGameArtHTML(gameId)}
+            ${favouriteButtonHTML(gameId)}
+        </div>
+
+        <div class="game-info">
+            <p class="game-category">${game.category}</p>
+            <h3>${game.name}</h3>
+            <p class="game-description">
+                ${game.longDescription}
+            </p>
+
+            <div class="game-actions">
+                <button class="play-button">
+                    PLAY <span>→</span>
+                </button>
+                <button
+                    class="rules-button"
+                    aria-label="How to play"
+                    title="How to play"
+                >?</button>
+            </div>
+        </div>
+    `;
+
+    card.querySelector(".play-button").addEventListener(
+        "click",
+        () => launchGame(gameId)
+    );
+
+    card.querySelector(".rules-button").addEventListener(
+        "click",
+        () => openRules(gameId)
+    );
+
+    return card;
+}
+
+// Called by auth.js when the user logs in or out
+window.refreshHubData = function () {
     // Force reload of data based on the new auth state
     recentlyPlayed = loadRecentlyPlayed();
     favouriteGames = loadFavourites();
-    
+
     // Re-render UI
     if (typeof renderRecentlyPlayed === "function") renderRecentlyPlayed();
     if (typeof renderFavourites === "function") renderFavourites();
@@ -510,278 +524,282 @@ window.refreshHubData = function() {
     if (typeof window.onRoomsAuthChange === "function") window.onRoomsAuthChange();
 };
 
-    function renderGameLibrary() {
-        gameGrid.innerHTML = "";
+function renderGameLibrary() {
+    gameGrid.innerHTML = "";
 
-        Object.keys(games).forEach((gameId, index) => {
-            gameGrid.appendChild(createGameCard(gameId, index, true));
-        });
+    Object.keys(games).forEach((gameId, index) => {
+        gameGrid.appendChild(createGameCard(gameId, index, true));
+    });
 
-        drawIcons();
-    }
+    drawIcons();
+}
 
 
-    // =====================================
-    // HOME PAGE SECTIONS
-    // =====================================
-    //
-    // Every section on the Home page (Recently Played, Favourite Games, and
-    // any added later) shows its games as the same compact card: click it to
-    // launch the game, no expanding Play / Rules buttons. Those belong to the
-    // Games page only (createGameCard above).
-    //
-    // To add a new Home section:
-    //   1. In index.html, copy the "Favourite Games" block: a .recent-container
-    //      holding a .recent-track and a .show-more-button, plus an empty-state
-    //      paragraph.
-    //   2. Give it an array of game ids and call:
-    //          renderHomeSection(track, emptyElement, ids)
-    //      The scroll arrow and the hearts are handled for you.
+// =====================================
+// HOME PAGE SECTIONS
+// =====================================
+//
+// Every section on the Home page (Recently Played, Favourite Games, and
+// any added later) shows its games as the same compact card: click it to
+// launch the game, no expanding Play / Rules buttons. Those belong to the
+// Games page only (createGameCard above).
+//
+// On desktop these sections are horizontal scrolling tracks. On phones
+// style.css turns the same markup into a vertical grid, so no JS is needed.
+//
+// To add a new Home section:
+//   1. In index.html, copy the "Favourite Games" block: a .recent-container
+//      holding a .recent-track and a .show-more-button, plus an empty-state
+//      paragraph.
+//   2. Give it an array of game ids and call:
+//          renderHomeSection(track, emptyElement, ids)
+//      The scroll arrow and the hearts are handled for you.
 
-    // The compact card shared by every Home section.
-    function createCompactCard(gameId) {
-        const game = games[gameId];
+// The compact card shared by every Home section.
+function createCompactCard(gameId) {
+    const game = games[gameId];
 
-        const card = document.createElement("article");
-        card.className = "recent-card";
-        card.tabIndex = 0;
-        card.setAttribute("role", "button");
-        card.setAttribute("aria-label", `Play ${game.name}`);
+    const card = document.createElement("article");
+    card.className = "recent-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `Play ${game.name}`);
 
-        card.innerHTML = `
-            <div class="recent-art" data-game="${gameId}" style="position: relative;">
-                ${getGameArtHTML(gameId)}
-                ${favouriteButtonHTML(gameId)}
-            </div>
+    card.innerHTML = `
+        <div class="recent-art" data-game="${gameId}" style="position: relative;">
+            ${getGameArtHTML(gameId)}
+            ${favouriteButtonHTML(gameId)}
+        </div>
 
-            <div class="recent-details">
-                <h3>${game.name}</h3>
-                <p>${game.description}</p>
-            </div>
-        `;
+        <div class="recent-details">
+            <h3>${game.name}</h3>
+            <p>${game.description}</p>
+        </div>
+    `;
 
-        card.addEventListener("click", () => {
+    card.addEventListener("click", () => {
+        launchGame(gameId);
+    });
+
+    card.addEventListener("keydown", event => {
+        // Enter / Space on the heart is for the heart, not the card.
+        if (event.target.closest(".favourite-btn")) return;
+
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
             launchGame(gameId);
-        });
-
-        card.addEventListener("keydown", event => {
-            // Enter / Space on the heart is for the heart, not the card.
-            if (event.target.closest(".favourite-btn")) return;
-
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                launchGame(gameId);
-            }
-        });
-
-        return card;
-    }
-
-    // Fills one section's track with compact cards and shows its empty state
-    // when there is nothing to show. `keepScroll` leaves the row where the
-    // player had scrolled it (used when a heart is toggled).
-    function renderHomeSection(track, emptyElement, gameIds, keepScroll = false) {
-        const scrollLeft = track.scrollLeft;
-        const ids = gameIds.filter(id => games[id]);
-
-        track.innerHTML = "";
-        emptyElement.classList.toggle("hidden", ids.length > 0);
-
-        ids.forEach(gameId => {
-            track.appendChild(createCompactCard(gameId));
-        });
-
-        drawIcons();
-
-        track.scrollLeft = keepScroll ? scrollLeft : 0;
-        updateShowMoreButton();
-    }
-
-    function renderRecentlyPlayed() {
-        renderHomeSection(recentTrack, emptyRecent, recentlyPlayed);
-    }
-
-    function renderFavourites() {
-        renderHomeSection(favouritesTrack, emptyFavourites, favouriteGames, true);
-    }
-
-
-    // =====================================
-    // SHOW MORE / HORIZONTAL SCROLLING
-    // =====================================
-    //
-    // Works for every .recent-container on the page, so a new Home section
-    // needs no extra code.
-
-    function updateShowMoreButton() {
-        requestAnimationFrame(() => {
-            document.querySelectorAll(".recent-container").forEach(container => {
-                const track = container.querySelector(".recent-track");
-                const button = container.querySelector(".show-more-button");
-                if (!track || !button) return;
-
-                const hasOverflow = track.scrollWidth > track.clientWidth + 2;
-
-                button.classList.toggle("hidden", !hasOverflow);
-            });
-        });
-    }
-
-    document.querySelectorAll(".recent-container .show-more-button").forEach(button => {
-        button.addEventListener("click", () => {
-            const track = button.closest(".recent-container").querySelector(".recent-track");
-
-            const scrollAmount = track.clientWidth * 0.8;
-
-            const atEnd =
-                track.scrollLeft + track.clientWidth
-                >= track.scrollWidth - 5;
-
-            if (atEnd) {
-                track.scrollTo({ left: 0, behavior: "smooth" });
-            } else {
-                track.scrollBy({ left: scrollAmount, behavior: "smooth" });
-            }
-        });
+        }
     });
 
-    window.addEventListener("resize", updateShowMoreButton);
+    return card;
+}
+
+// Fills one section's track with compact cards and shows its empty state
+// when there is nothing to show. `keepScroll` leaves the row where the
+// player had scrolled it (used when a heart is toggled).
+function renderHomeSection(track, emptyElement, gameIds, keepScroll = false) {
+    const scrollLeft = track.scrollLeft;
+    const ids = gameIds.filter(id => games[id]);
+
+    track.innerHTML = "";
+    emptyElement.classList.toggle("hidden", ids.length > 0);
+
+    ids.forEach(gameId => {
+        track.appendChild(createCompactCard(gameId));
+    });
+
+    drawIcons();
+
+    track.scrollLeft = keepScroll ? scrollLeft : 0;
+    updateShowMoreButton();
+}
+
+function renderRecentlyPlayed() {
+    renderHomeSection(recentTrack, emptyRecent, recentlyPlayed);
+}
+
+function renderFavourites() {
+    renderHomeSection(favouritesTrack, emptyFavourites, favouriteGames, true);
+}
 
 
-    // =====================================
-    // RULES MODAL
-    // =====================================
+// =====================================
+// SHOW MORE / HORIZONTAL SCROLLING
+// =====================================
+//
+// Works for every .recent-container on the page, so a new Home section
+// needs no extra code. On phones the track is a vertical grid with no
+// overflow, so the button stays hidden (and style.css hides it anyway).
 
-    function resetRulesTabs() {
-        const modal = document.getElementById("rules-modal");
-        if (!modal) return;
-        const tabs = modal.querySelectorAll(".rules-tab");
-        const panels = modal.querySelectorAll(".rules-tab-panel");
+function updateShowMoreButton() {
+    requestAnimationFrame(() => {
+        document.querySelectorAll(".recent-container").forEach(container => {
+            const track = container.querySelector(".recent-track");
+            const button = container.querySelector(".show-more-button");
+            if (!track || !button) return;
 
-        tabs.forEach((tab, i) => {
-            const isActive = i === 0;
-            tab.classList.toggle("active", isActive);
-            tab.setAttribute("aria-selected", isActive ? "true" : "false");
+            const hasOverflow = track.scrollWidth > track.clientWidth + 2;
+
+            button.classList.toggle("hidden", !hasOverflow);
         });
+    });
+}
 
-        panels.forEach((panel, i) => {
-            panel.classList.toggle("active", i === 0);
-        });
-    }
+document.querySelectorAll(".recent-container .show-more-button").forEach(button => {
+    button.addEventListener("click", () => {
+        const track = button.closest(".recent-container").querySelector(".recent-track");
 
-    function initRulesTabs() {
-        const modal = document.getElementById("rules-modal");
-        if (!modal) return;
-        const tabs = modal.querySelectorAll(".rules-tab");
-        const panels = modal.querySelectorAll(".rules-tab-panel");
+        const scrollAmount = track.clientWidth * 0.8;
 
-        tabs.forEach(tab => {
-            tab.addEventListener("click", () => {
-                const target = tab.dataset.tab;
+        const atEnd =
+            track.scrollLeft + track.clientWidth
+            >= track.scrollWidth - 5;
 
-                tabs.forEach(t => {
-                    const isActive = t === tab;
-                    t.classList.toggle("active", isActive);
-                    t.setAttribute("aria-selected", isActive ? "true" : "false");
-                });
-
-                panels.forEach(p => {
-                    p.classList.toggle("active", p.dataset.panel === target);
-                });
-            });
-        });
-    }
-
-    const unsentRulesModal = document.getElementById("unsent-rules-modal");
-
-    function openRules(gameId) {
-        if (gameId === "unsent") {
-            unsentRulesModal.classList.remove("hidden");
+        if (atEnd) {
+            track.scrollTo({ left: 0, behavior: "smooth" });
         } else {
-            rulesModal.classList.remove("hidden");
-            resetRulesTabs();
-        }
-    }
-
-    function closeRules() {
-        rulesModal.classList.add("hidden");
-        if (unsentRulesModal) unsentRulesModal.classList.add("hidden");
-    }
-
-    document.getElementById("close-modal").addEventListener("click", closeRules);
-    if (document.getElementById("close-unsent-rules")) {
-        document.getElementById("close-unsent-rules").addEventListener("click", closeRules);
-    }
-
-    rulesModal.addEventListener("click", event => {
-        if (event.target === rulesModal) closeRules();
-    });
-    if (unsentRulesModal) {
-        unsentRulesModal.addEventListener("click", event => {
-            if (event.target === unsentRulesModal) closeRules();
-        });
-    }
-
-    document.addEventListener("keydown", event => {
-        if (event.key === "Escape") {
-            if (!rulesModal.classList.contains("hidden")) closeRules();
-            if (unsentRulesModal && !unsentRulesModal.classList.contains("hidden")) closeRules();
+            track.scrollBy({ left: scrollAmount, behavior: "smooth" });
         }
     });
+});
 
-    // UNSENT specific tab logic
-    const unsentModal = document.getElementById("unsent-rules-modal");
-    if (unsentModal) {
-        const unsentTabs = unsentModal.querySelectorAll("[data-unsent-tab]");
-        const unsentPanels = unsentModal.querySelectorAll("[data-unsent-panel]");
+window.addEventListener("resize", updateShowMoreButton);
 
-        unsentTabs.forEach(tab => {
-            tab.addEventListener("click", () => {
-                const target = tab.dataset.unsentTab;
 
-                unsentTabs.forEach(t => {
-                    const isActive = t === tab;
-                    t.classList.toggle("active", isActive);
-                    t.setAttribute("aria-selected", isActive ? "true" : "false");
-                });
+// =====================================
+// RULES MODAL
+// =====================================
 
-                unsentPanels.forEach(p => {
-                    p.classList.toggle("active", p.dataset.unsentPanel === target);
-                });
+function resetRulesTabs() {
+    const modal = document.getElementById("rules-modal");
+    if (!modal) return;
+    const tabs = modal.querySelectorAll(".rules-tab");
+    const panels = modal.querySelectorAll(".rules-tab-panel");
+
+    tabs.forEach((tab, i) => {
+        const isActive = i === 0;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+
+    panels.forEach((panel, i) => {
+        panel.classList.toggle("active", i === 0);
+    });
+}
+
+function initRulesTabs() {
+    const modal = document.getElementById("rules-modal");
+    if (!modal) return;
+    const tabs = modal.querySelectorAll(".rules-tab");
+    const panels = modal.querySelectorAll(".rules-tab-panel");
+
+    tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const target = tab.dataset.tab;
+
+            tabs.forEach(t => {
+                const isActive = t === tab;
+                t.classList.toggle("active", isActive);
+                t.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            panels.forEach(p => {
+                p.classList.toggle("active", p.dataset.panel === target);
             });
         });
-    }
-
-
-    // =====================================
-    // RIGHT-CLICK SUPPRESSION
-    // =====================================
-
-    // Disable the browser context menu across the entire hub.
-    // UX choice, not a protection mechanism — DevTools, page source,
-    // and browser menus all remain available.
-    document.addEventListener("contextmenu", event => {
-        event.preventDefault();
     });
+}
+
+const unsentRulesModal = document.getElementById("unsent-rules-modal");
+
+function openRules(gameId) {
+    if (gameId === "unsent") {
+        unsentRulesModal.classList.remove("hidden");
+    } else {
+        rulesModal.classList.remove("hidden");
+        resetRulesTabs();
+    }
+}
+
+function closeRules() {
+    rulesModal.classList.add("hidden");
+    if (unsentRulesModal) unsentRulesModal.classList.add("hidden");
+}
+
+document.getElementById("close-modal").addEventListener("click", closeRules);
+if (document.getElementById("close-unsent-rules")) {
+    document.getElementById("close-unsent-rules").addEventListener("click", closeRules);
+}
+
+rulesModal.addEventListener("click", event => {
+    if (event.target === rulesModal) closeRules();
+});
+if (unsentRulesModal) {
+    unsentRulesModal.addEventListener("click", event => {
+        if (event.target === unsentRulesModal) closeRules();
+    });
+}
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+        if (!rulesModal.classList.contains("hidden")) closeRules();
+        if (unsentRulesModal && !unsentRulesModal.classList.contains("hidden")) closeRules();
+    }
+});
+
+// UNSENT specific tab logic
+const unsentModal = document.getElementById("unsent-rules-modal");
+if (unsentModal) {
+    const unsentTabs = unsentModal.querySelectorAll("[data-unsent-tab]");
+    const unsentPanels = unsentModal.querySelectorAll("[data-unsent-panel]");
+
+    unsentTabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const target = tab.dataset.unsentTab;
+
+            unsentTabs.forEach(t => {
+                const isActive = t === tab;
+                t.classList.toggle("active", isActive);
+                t.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+
+            unsentPanels.forEach(p => {
+                p.classList.toggle("active", p.dataset.unsentPanel === target);
+            });
+        });
+    });
+}
 
 
-    // =====================================
-    // INITIALIZE APPLICATION
-    // =====================================
+// =====================================
+// RIGHT-CLICK SUPPRESSION
+// =====================================
 
-    renderGameLibrary();
-    renderRecentlyPlayed();
-    renderFavourites();
-    showPage("Home");
-    initRulesTabs();
+// Disable the browser context menu across the entire hub.
+// UX choice, not a protection mechanism — DevTools, page source,
+// and browser menus all remain available.
+document.addEventListener("contextmenu", event => {
+    event.preventDefault();
+});
 
-    // =====================================
-    // SPLASH SCREEN TRANSITION
-    // =====================================
 
-    window.addEventListener("load", () => {
+// =====================================
+// INITIALIZE APPLICATION
+// =====================================
+
+renderGameLibrary();
+renderRecentlyPlayed();
+renderFavourites();
+showPage("Home");
+initRulesTabs();
+
+// =====================================
+// SPLASH SCREEN TRANSITION
+// =====================================
+
+window.addEventListener("load", () => {
     const splashScreen = document.getElementById("splash-screen");
-    
+
     // If the user is returning from a game, skip the splash screen entirely
     if (sessionStorage.getItem("skipSplash") === "true") {
         sessionStorage.removeItem("skipSplash");
@@ -794,63 +812,93 @@ window.refreshHubData = function() {
         const splashLogo = document.querySelector(".splash-logo");
         const targetLogo = document.querySelector(".sidebar .logo");
 
-        if (!splashScreen || !splashLogo || !targetLogo) return;
+        if (!splashScreen) return;
 
-            // 1. Stop the pulse
+        // Missing pieces: never leave the splash covering the page.
+        if (!splashLogo || !targetLogo) {
+            splashScreen.remove();
+            return;
+        }
+
+        // MOBILE FALLBACK: on phones the sidebar becomes a bottom nav and its
+        // logo is display:none, so there is nowhere for the splash logo to fly
+        // to (its rect would be 0,0 and the logo would shoot into the corner).
+        // Fade the splash out in place instead.
+        const targetHidden =
+            window.getComputedStyle(targetLogo).display === "none" ||
+            targetLogo.getBoundingClientRect().width === 0;
+
+        if (targetHidden) {
             splashLogo.style.animation = "none";
+            splashLogo.style.transition = "opacity 0.35s ease, transform 0.35s ease";
+            splashScreen.style.transition = "opacity 0.35s ease";
 
-            // 2. Measure
-            const startRect = splashLogo.getBoundingClientRect();
-            const targetRect = targetLogo.getBoundingClientRect();
+            void splashLogo.offsetWidth;
 
-            // 3. Calculate Centers
-            const startCenterX = startRect.left + startRect.width / 2;
-            const startCenterY = startRect.top + startRect.height / 2;
-            const targetCenterX = targetRect.left + targetRect.width / 2;
-            const targetCenterY = targetRect.top + targetRect.height / 2;
+            splashLogo.style.transform = "scale(0.92)";
+            splashLogo.style.opacity = "0";
+            splashScreen.style.opacity = "0";
 
-            // 4. Calculate Move & Scale
-            // We subtract 10px from X to visually compensate for the letter-spacing gap on the right
-            const translateX = (targetCenterX - startCenterX) - 7; 
-            const translateY = targetCenterY - startCenterY;
-            
-            // We scale it to EXACTLY the target size, then multiply by 0.6 to make it 
-            // shrink even smaller at the end, hiding any pixel-perfect snapping.
-            const scale = (targetRect.width / startRect.width) * 0.925;
+            setTimeout(() => {
+                splashScreen.remove();
+            }, 380);
+            return;
+        }
 
-            // 5. Hide the target
-            targetLogo.style.opacity = "0";
+        // 1. Stop the pulse
+        splashLogo.style.animation = "none";
 
-            // 6. Animate
-            splashLogo.style.transition = "transform 0.9s cubic-bezier(0.4, 0, 0.2, 1)";
-            splashScreen.style.transition = "background-color 0.9s ease";
+        // 2. Measure
+        const startRect = splashLogo.getBoundingClientRect();
+        const targetRect = targetLogo.getBoundingClientRect();
 
-            void splashLogo.offsetWidth; 
+        // 3. Calculate Centers
+        const startCenterX = startRect.left + startRect.width / 2;
+        const startCenterY = startRect.top + startRect.height / 2;
+        const targetCenterX = targetRect.left + targetRect.width / 2;
+        const targetCenterY = targetRect.top + targetRect.height / 2;
 
-            // 7. Fire
-            splashLogo.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
-            splashScreen.style.backgroundColor = "transparent";
+        // 4. Calculate Move & Scale
+        // We subtract 7px from X to visually compensate for the letter-spacing gap on the right
+        const translateX = (targetCenterX - startCenterX) - 7;
+        const translateY = targetCenterY - startCenterY;
 
-            // 8. Cleanup with the crossfade
-            splashLogo.addEventListener("transitionend", function onEnd(e) {
-                if (e.propertyName !== "transform") return;
-                splashLogo.removeEventListener("transitionend", onEnd);
+        // Scale it to the target size (slightly under, to hide pixel-perfect snapping).
+        const scale = (targetRect.width / startRect.width) * 0.925;
 
-                // Fast 0.15s crossfade at the end
-                splashLogo.style.transition = "opacity 0.15s ease";
-                targetLogo.style.transition = "opacity 0.15s ease";
+        // 5. Hide the target
+        targetLogo.style.opacity = "0";
 
-                splashLogo.style.opacity = "0";
-                targetLogo.style.opacity = "1";
+        // 6. Animate
+        splashLogo.style.transition = "transform 0.9s cubic-bezier(0.4, 0, 0.2, 1)";
+        splashScreen.style.transition = "background-color 0.9s ease";
 
-                setTimeout(() => {
-                    splashScreen.remove();
-                }, 150);
-            });
-        }, 1200);
-    });
+        void splashLogo.offsetWidth;
 
-    // =====================================
+        // 7. Fire
+        splashLogo.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+        splashScreen.style.backgroundColor = "transparent";
+
+        // 8. Cleanup with the crossfade
+        splashLogo.addEventListener("transitionend", function onEnd(e) {
+            if (e.propertyName !== "transform") return;
+            splashLogo.removeEventListener("transitionend", onEnd);
+
+            // Fast 0.15s crossfade at the end
+            splashLogo.style.transition = "opacity 0.15s ease";
+            targetLogo.style.transition = "opacity 0.15s ease";
+
+            splashLogo.style.opacity = "0";
+            targetLogo.style.opacity = "1";
+
+            setTimeout(() => {
+                splashScreen.remove();
+            }, 150);
+        });
+    }, 1200);
+});
+
+// =====================================
 // CHANGELOG MODAL
 // =====================================
 
@@ -894,6 +942,9 @@ function markChangelogSeen() {
     }
 
     if (versionBadge) versionBadge.classList.remove("has-update");
+
+    // Let the mobile sheet (auth.js) drop its "new" highlight too.
+    document.dispatchEvent(new CustomEvent("changelog-seen"));
 }
 
 if (versionBadge) {
@@ -1042,7 +1093,7 @@ async function loadNotifications() {
             .limit(20);
 
         if (error) throw error;
-        
+
         currentNotifications = data || [];
         renderNotifications();
 
@@ -1085,7 +1136,7 @@ function renderNotifications() {
 // Mark all as read
 markAllReadBtn.addEventListener("click", async () => {
     if (!window.currentUser || !window.supabaseClient) return;
-    
+
     const unreadIds = currentNotifications.filter(n => !n.is_read).map(n => n.id);
     if (unreadIds.length === 0) return;
 
@@ -1094,7 +1145,7 @@ markAllReadBtn.addEventListener("click", async () => {
             .from("notifications")
             .update({ is_read: true })
             .in("id", unreadIds);
-            
+
         loadNotifications(); // Refresh
     } catch (err) {
         console.error("Failed to mark as read:", err);
@@ -1604,7 +1655,7 @@ window.loadNotifications = loadNotifications;
 
     document.getElementById("confirm-delete-btn")?.addEventListener("click", async () => {
         document.getElementById("delete-room-modal").classList.add("hidden");
-        
+
         if (busy || !currentRoom || !isHost(currentRoom)) return;
         busy = true;
         els.deleteBtn.disabled = true;

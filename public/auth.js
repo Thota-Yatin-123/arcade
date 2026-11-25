@@ -504,6 +504,234 @@ authForm.addEventListener("submit", async (e) => {
     }
 });
 
+// =====================================
+// MOBILE PROFILE SHEET (bottom sheet)
+// The Profile tab in the mobile bottom nav opens #mobile-sheet.
+// Every row delegates to the SAME handlers the desktop UI uses, so no
+// account logic is duplicated here. On desktop the sheet is display:none
+// in CSS and this code never opens it.
+// =====================================
+
+const mobileSheetQuery = window.matchMedia("(max-width: 768px)");
+
+const mobileSheet = document.getElementById("mobile-sheet");
+const mobileProfileBtn = document.getElementById("mobile-profile-btn");
+const mobileProfileDot = document.getElementById("mobile-profile-dot");
+const mobileReportsDot = document.getElementById("mobile-row-reports-dot");
+
+const mobileSheetUser = document.getElementById("mobile-sheet-user");
+const mobileSheetAvatar = document.getElementById("mobile-sheet-avatar");
+const mobileSheetName = document.getElementById("mobile-sheet-name");
+const mobileSheetEmail = document.getElementById("mobile-sheet-email");
+const mobileSheetLogin = document.getElementById("mobile-sheet-login");
+const mobileSheetAccount = document.getElementById("mobile-sheet-account");
+const mobileSheetLogoutGroup = document.getElementById("mobile-sheet-logout-group");
+const mobileAdminRow = document.getElementById("mobile-row-admin");
+const mobileThemeRow = document.getElementById("mobile-row-theme");
+const mobileThemeMeta = document.getElementById("mobile-theme-meta");
+const mobileChangelogRow = document.getElementById("mobile-row-changelog");
+const mobileVersionMeta = document.getElementById("mobile-version-meta");
+
+const mobileState = { loggedIn: false, name: "", email: "", isAdmin: false };
+
+function setReportDots(show) {
+    [
+        document.getElementById("profile-notification-dot"),
+        document.getElementById("dropdown-my-reports-dot"),
+        mobileProfileDot,
+        mobileReportsDot
+    ].forEach(el => {
+        if (el) el.classList.toggle("hidden", !show);
+    });
+}
+
+function syncMobileSheet(patch) {
+    if (!mobileSheet) return;
+    if (patch) Object.assign(mobileState, patch);
+
+    const { loggedIn, name, email, isAdmin } = mobileState;
+
+    if (mobileSheetUser) mobileSheetUser.classList.toggle("hidden", !loggedIn);
+    if (mobileSheetLogin) mobileSheetLogin.classList.toggle("hidden", loggedIn);
+    if (mobileSheetAccount) mobileSheetAccount.classList.toggle("hidden", !loggedIn);
+    if (mobileSheetLogoutGroup) mobileSheetLogoutGroup.classList.toggle("hidden", !loggedIn);
+    if (mobileAdminRow) mobileAdminRow.classList.toggle("hidden", !(loggedIn && isAdmin));
+
+    if (mobileSheetName) mobileSheetName.textContent = name || "User";
+    if (mobileSheetEmail) mobileSheetEmail.textContent = email || "";
+    if (mobileSheetAvatar) mobileSheetAvatar.textContent = (name || "U").charAt(0).toUpperCase();
+
+    if (!loggedIn) setReportDots(false);
+}
+
+// Keeps the Theme row's label + icon in step with the real theme.
+function syncMobileTheme() {
+    if (!mobileThemeRow || !mobileThemeMeta) return;
+
+    const isLight = document.documentElement.classList.contains("light-theme");
+    mobileThemeMeta.textContent = isLight ? "LIGHT" : "DARK";
+
+    const oldIcon = mobileThemeRow.querySelector("[data-lucide], svg");
+    if (oldIcon) {
+        const fresh = document.createElement("i");
+        fresh.setAttribute("data-lucide", isLight ? "sun" : "moon");
+        oldIcon.replaceWith(fresh);
+        if (window.lucide) window.lucide.createIcons();
+    }
+}
+
+function syncMobileVersion() {
+    const versionEl = document.getElementById("version-number");
+    const badge = document.getElementById("version-badge");
+
+    if (mobileVersionMeta && versionEl) {
+        mobileVersionMeta.textContent = versionEl.textContent.trim();
+    }
+    if (mobileChangelogRow && badge) {
+        mobileChangelogRow.classList.toggle("has-update", badge.classList.contains("has-update"));
+    }
+}
+
+function openMobileSheet() {
+    if (!mobileSheet || !mobileSheetQuery.matches) return;
+
+    syncMobileVersion();
+    syncMobileTheme();
+    mobileSheet.classList.remove("hidden");
+    document.body.classList.add("sheet-open");
+
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function closeMobileSheet() {
+    if (!mobileSheet) return;
+    mobileSheet.classList.add("hidden");
+    document.body.classList.remove("sheet-open");
+}
+
+// Run a row's action after closing the sheet (the sheet sits above modals).
+function sheetAction(rowId, action) {
+    const row = document.getElementById(rowId);
+    if (!row) return;
+    row.addEventListener("click", () => {
+        closeMobileSheet();
+        action();
+    });
+}
+
+// Inline username editing inside the sheet (same rules as the desktop pencil).
+function startMobileUsernameEdit() {
+    if (!window.currentUser || !mobileSheetName || mobileSheetName.tagName === "INPUT") return;
+
+    const currentName = window.currentUsername || mobileSheetName.textContent;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = currentName;
+    input.maxLength = 20;
+    input.className = "username-edit-input";
+    input.style.fontSize = "16px"; // stops iOS zooming on focus
+    input.setAttribute("aria-label", "Edit username");
+
+    mobileSheetName.replaceWith(input);
+    input.focus();
+    input.select();
+
+    let finished = false;
+    const finish = async (save) => {
+        if (finished) return;
+        finished = true;
+
+        const newName = input.value.trim();
+        input.replaceWith(mobileSheetName);
+
+        if (save) await applyUsernameChange(newName, currentName);
+    };
+
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            finish(true);
+        } else if (e.key === "Escape") {
+            e.stopPropagation();
+            finish(false);
+        }
+    });
+    input.addEventListener("blur", () => finish(true));
+}
+
+if (mobileSheet) {
+    // Profile tab in the bottom nav
+    if (mobileProfileBtn) {
+        mobileProfileBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openMobileSheet();
+        });
+    }
+
+    // Tap the dimmed backdrop to close
+    mobileSheet.addEventListener("click", (e) => {
+        if (e.target === mobileSheet) closeMobileSheet();
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !mobileSheet.classList.contains("hidden")) {
+            closeMobileSheet();
+        }
+    });
+
+    // Rotating to a wide screen: never leave the sheet stranded open
+    const onSheetBreakpoint = (e) => { if (!e.matches) closeMobileSheet(); };
+    if (mobileSheetQuery.addEventListener) {
+        mobileSheetQuery.addEventListener("change", onSheetBreakpoint);
+    } else if (mobileSheetQuery.addListener) {
+        mobileSheetQuery.addListener(onSheetBreakpoint);
+    }
+
+    // Logged out
+    sheetAction("mobile-sheet-login", () => {
+        resetToLogin();
+        authModal.classList.remove("hidden");
+    });
+
+    // Account rows
+    sheetAction("mobile-row-profile", () => openProfileModal());
+    sheetAction("mobile-row-reports", () => dropdownMyReports.click());
+    sheetAction("mobile-row-admin", () => openAdminPanel());
+    sheetAction("mobile-row-settings", () => dropdownSettings.click());
+    sheetAction("mobile-row-logout", () => supabaseClient.auth.signOut());
+
+    // Username edits happen inside the sheet, so it stays open
+    const usernameRow = document.getElementById("mobile-row-username");
+    if (usernameRow) usernameRow.addEventListener("click", startMobileUsernameEdit);
+
+    // App rows
+    const themeRow = document.getElementById("mobile-row-theme");
+    if (themeRow) {
+        // Theme changes live, so the sheet stays open and the label updates.
+        themeRow.addEventListener("click", () => {
+            const toggle = document.getElementById("theme-toggle");
+            if (toggle) toggle.click();
+        });
+    }
+
+    sheetAction("mobile-row-share", () => {
+        const share = document.getElementById("share-btn");
+        if (share) share.click();
+    });
+    sheetAction("mobile-row-bug", () => {
+        const bug = document.getElementById("feedback-button");
+        if (bug) bug.click();
+    });
+    sheetAction("mobile-row-changelog", () => {
+        const badge = document.getElementById("version-badge");
+        if (badge) badge.click();
+    });
+
+    // main.js announces when the changelog has been opened
+    document.addEventListener("changelog-seen", syncMobileVersion);
+}
+
 // ----------------------------------------------------
 // UI TOGGLES: THEME & FEEDBACK
 // ----------------------------------------------------
@@ -522,6 +750,9 @@ function applyTheme(isLight) {
         if (themeToggle) themeToggle.innerHTML = '<i data-lucide="moon"></i>';
     }
     if (window.lucide) window.lucide.createIcons();
+
+    // Keep the mobile sheet's Theme row in sync
+    syncMobileTheme();
 }
 
 // 1. Initial load (from LocalStorage, to prevent flash)
@@ -666,6 +897,14 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
         if (dropdownAvatar) dropdownAvatar.textContent = displayName.charAt(0);
         if (dropdownUsername) dropdownUsername.textContent = displayName;
         if (dropdownEmail) dropdownEmail.textContent = session.user.email;
+
+        // 4b. Update the mobile bottom sheet
+        syncMobileSheet({
+            loggedIn: true,
+            name: displayName,
+            email: session.user.email,
+            isAdmin: !!isAdmin
+        });
         
         // 5. Admin Powers: Show a secret Admin button in the dropdown!
         let adminBtn = document.getElementById("dropdown-admin");
@@ -697,6 +936,9 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
         authButton.textContent = "LOG IN";
         authButton.style.background = "";
         authButton.style.color = "";
+
+        // Reset the mobile bottom sheet to its logged-out state
+        syncMobileSheet({ loggedIn: false, name: "", email: "", isAdmin: false });
         
         // Remove admin button if it exists
         const adminBtn = document.getElementById("dropdown-admin");
@@ -763,7 +1005,6 @@ document.querySelectorAll(".admin-tab").forEach(tab => {
 });
 
 // Load Bugs (Admin)
-// Load Bugs (Admin)
 async function loadBugReports() {
     const list = document.getElementById("admin-bug-list");
     if (!list) return;
@@ -813,9 +1054,9 @@ async function loadBugReports() {
         return `
         <div class="admin-card" style="align-items: flex-start;">
             <div class="admin-card-info" style="flex: 1;">
-                <h4>${bug.username || 'Anonymous'} <span style="color:#777e95">· ${new Date(bug.created_at).toLocaleDateString()}</span></h4>
+                <h4>${esc(bug.username || 'Anonymous')} <span style="color:#777e95">· ${new Date(bug.created_at).toLocaleDateString()}</span></h4>
                 <div style="display: flex; gap: 8px; margin-top: 5px;">
-                    <span class="tag hub-tag">${bug.type.toUpperCase()}</span>
+                    <span class="tag hub-tag">${esc(String(bug.type).toUpperCase())}</span>
                     <span class="tag ${statusClass}">${statusLabel}</span>
                 </div>
                 <p style="margin-top:10px; line-height:1.5;">${esc(bug.description)}</p>
@@ -941,7 +1182,7 @@ async function loadPlayers() {
     list.innerHTML = data.map(player => `
         <div class="admin-card">
             <div class="admin-card-info">
-                <h4>${player.username} ${player.is_admin ? '👑' : ''}</h4>
+                <h4>${escapeHTML(player.username)} ${player.is_admin ? '👑' : ''}</h4>
                 <p>${player.is_banned ? '<span style="color:#ff4757">BANNED</span>' : 'Active'}</p>
             </div>
             ${player.is_admin ? '' : `
@@ -996,12 +1237,8 @@ if (adminPlayerList) {
 // ----------------------------------------------------
 
 async function checkUnreadReports() {
-    const dot = document.getElementById("profile-notification-dot");
-    const dropdownDot = document.getElementById("dropdown-my-reports-dot");
-    
-    if ((!dot && !dropdownDot) || !window.currentUser) {
-        if (dot) dot.classList.add("hidden");
-        if (dropdownDot) dropdownDot.classList.add("hidden");
+    if (!window.currentUser) {
+        setReportDots(false);
         return;
     }
     
@@ -1013,13 +1250,7 @@ async function checkUnreadReports() {
         .eq("is_resolved", true)
         .eq("is_read_by_user", false);
         
-    if (!error && data && data.length > 0) {
-        if (dot) dot.classList.remove("hidden");
-        if (dropdownDot) dropdownDot.classList.remove("hidden");
-    } else {
-        if (dot) dot.classList.add("hidden");
-        if (dropdownDot) dropdownDot.classList.add("hidden");
-    }
+    setReportDots(!error && !!data && data.length > 0);
 }
 
 async function markReportsAsRead() {
@@ -1050,12 +1281,8 @@ if (dropdownMyReports) {
         profileDropdown.classList.add("hidden");
         myReportsModal.classList.remove("hidden");
         
-        // Hide BOTH dots immediately
-        const dot = document.getElementById("profile-notification-dot");
-        const dropdownDot = document.getElementById("dropdown-my-reports-dot");
-        
-        if (dot) dot.classList.add("hidden");
-        if (dropdownDot) dropdownDot.classList.add("hidden");
+        // Hide ALL unread dots immediately (desktop + mobile)
+        setReportDots(false);
         
         markReportsAsRead();
         loadMyReports();
@@ -1109,7 +1336,7 @@ async function loadMyReports() {
             <div class="admin-card-info" style="width: 100%;">
                 <h4>${new Date(bug.created_at).toLocaleDateString()}</h4>
                 <div style="display: flex; gap: 8px; margin-top: 5px;">
-                    <span class="tag hub-tag">${bug.type.toUpperCase()}</span>
+                    <span class="tag hub-tag">${esc(String(bug.type).toUpperCase())}</span>
                     <span class="tag ${statusClass}">${statusLabel}</span>
                 </div>
                 <p style="margin-top:10px; line-height:1.5;">${esc(bug.description)}</p>
@@ -1475,6 +1702,47 @@ window.removeFriend = async function(friendshipId) {
 const editUsernameBtn = document.getElementById("edit-username-btn");
 const dropdownUsername = document.getElementById("dropdown-username");
 
+// Shared by the desktop pencil and the mobile sheet.
+// Returns true when the name was actually changed.
+async function applyUsernameChange(newName, currentName) {
+    // If it's empty, unchanged, or too short, do nothing
+    if (!newName || newName === currentName || newName.length < 3) {
+        if (newName.length > 0 && newName.length < 3) {
+            window.showHubToast("Username must be at least 3 characters.", false);
+        }
+        return false;
+    }
+
+    // Save to Database
+    const { error } = await supabaseClient
+        .from("profiles")
+        .update({ username: newName })
+        .eq("id", window.currentUser.id);
+
+    if (error) {
+        // 23505 is the Postgres error code for Unique Violation
+        if (error.code === "23505") {
+            window.showHubToast("That username is already taken!", false);
+        } else {
+            window.showHubToast("Failed to update username.", false);
+        }
+        return false;
+    }
+
+    // Success! Update UI everywhere the name is shown
+    window.currentUsername = newName;
+    dropdownUsername.textContent = newName;
+    syncMobileSheet({ name: newName });
+    window.showHubToast("Username updated!", true);
+
+    // Update the topbar button if it's not an Admin
+    if (authButton.textContent.trim() !== "LOG IN" && authButton.textContent.trim() !== "ADMIN") {
+        authButton.textContent = newName;
+    }
+
+    return true;
+}
+
 if (editUsernameBtn) {
     editUsernameBtn.addEventListener("click", () => {
         const currentName = dropdownUsername.textContent;
@@ -1495,43 +1763,9 @@ if (editUsernameBtn) {
             if (saving) return;
             saving = true;
             const newName = input.value.trim();
-            
-            // If it's empty, unchanged, or too short, just revert back
-            if (!newName || newName === currentName || newName.length < 3) {
-                if (newName.length > 0 && newName.length < 3) {
-                    window.showHubToast("Username must be at least 3 characters.", false);
-                }
-                input.replaceWith(dropdownUsername);
-                return;
-            }
 
-            // Save to Database
-            const { error } = await supabaseClient
-                .from("profiles")
-                .update({ username: newName })
-                .eq("id", window.currentUser.id);
-
-            if (error) {
-                // 23505 is the Postgres error code for Unique Violation
-                if (error.code === "23505") {
-                    window.showHubToast("That username is already taken!", false);
-                } else {
-                    window.showHubToast("Failed to update username.", false);
-                }
-                input.replaceWith(dropdownUsername);
-                return;
-            }
-
-            // Success! Update UI
-            window.currentUsername = newName;
-            dropdownUsername.textContent = newName;
+            await applyUsernameChange(newName, currentName);
             input.replaceWith(dropdownUsername);
-            window.showHubToast("Username updated!", true);
-            
-            // Update the topbar button if it's not an Admin
-            if (authButton.textContent.trim() !== "LOG IN" && authButton.textContent.trim() !== "ADMIN") {
-                authButton.textContent = newName;
-            }
         };
 
         // Save on Enter, Cancel on Escape
@@ -1585,7 +1819,7 @@ async function loadPlayerReports() {
                 <h4>Reported: <span style="color: var(--danger)">${escapeHTML(reportedUser.username)}</span></h4>
                 <p style="margin-top: 4px;">By: ${escapeHTML(reporterName)}</p>
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
-                    <span class="tag hub-tag" style="text-transform:uppercase">${report.reason}</span>
+                    <span class="tag hub-tag" style="text-transform:uppercase">${escapeHTML(report.reason)}</span>
                     ${isBanned ? '<span class="tag status-invalid">BANNED</span>' : ''}
                 </div>
                 <p style="margin-top:10px; line-height:1.5;">${escapeHTML(report.description)}</p>
