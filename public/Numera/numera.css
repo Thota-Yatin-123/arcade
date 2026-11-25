@@ -5790,3 +5790,591 @@ body.numera-queued #numera-mode-screen {
         animation-duration: 1.2s !important;
     }
 }
+
+/* =====================================================================
+   NUMERA — MOBILE LAYER (paste at the very bottom of numera.css)
+   Phones and small tablets: tap-to-preview hand, stacked screens,
+   compact battle board, full-screen modals with safe-area padding.
+   Requires <meta name="viewport" content="... viewport-fit=cover">
+===================================================================== */
+
+@media (max-width: 768px) {
+
+    /* ---------- Global: no sideways scroll, no tap flash ---------- */
+
+    html,
+    body {
+        max-width: 100%;
+        overflow-x: hidden;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .numera-view {
+        max-width: 100vw;
+        overflow-x: hidden;
+        padding-left: env(safe-area-inset-left, 0px);
+        padding-right: env(safe-area-inset-right, 0px);
+    }
+
+    /* Back / quit buttons clear the notch */
+    .numera-back-button {
+        top: calc(env(safe-area-inset-top, 0px) + 14px);
+        left: calc(env(safe-area-inset-left, 0px) + 14px);
+        min-height: 40px;
+    }
+
+    /* Mode-select + friends/play screens */
+    .mode-content {
+        padding-top: calc(env(safe-area-inset-top, 0px) + 78px);
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
+    }
+
+    .mode-background-symbol { display: none; }
+
+
+    /* =================================================================
+       PLAY MODE SCREEN — cards stack vertically
+    ================================================================= */
+
+    .play-modes-content {
+        width: calc(100% - 32px);
+        padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
+    }
+
+    .play-modes-content .friends-description { margin-bottom: 22px; }
+
+    .play-mode-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        max-width: 480px;
+    }
+
+    .play-mode-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        padding: 18px 18px 14px;
+        text-align: left;
+    }
+
+    .play-mode-card .pm-icon-wrap {
+        width: 64px;
+        height: 64px;
+        margin: 16px auto 14px;
+        align-self: center;
+    }
+
+    .play-mode-card .pm-icon-wrap > svg { width: 30px; height: 30px; }
+
+    .pm-ranked .pm-icon-wrap { width: 68px; height: 68px; }
+    .pm-ranked .pm-icon-wrap > svg { width: 32px; height: 32px; }
+    .pm-crown { top: -16px; }
+
+    .play-mode-card .pm-body {
+        margin: 0 0 14px;
+        text-align: center;
+    }
+
+    .pm-desc { font-size: 14px; }
+    .pm-footer { padding-top: 12px; }
+
+
+    /* =================================================================
+       AI SELECT SCREEN — everything in one column
+    ================================================================= */
+
+    .ai-select-content {
+        width: calc(100% - 32px);
+        padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
+    }
+
+    .difficulty-selector {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+        margin-bottom: 20px;
+    }
+
+    .difficulty-option {
+        flex: none;
+        max-width: none;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        padding: 13px 16px;
+        min-height: 48px;
+    }
+
+    .ai-card-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .ai-card {
+        min-height: 0;
+        padding: 18px;
+    }
+
+    .ai-select-content .ai-random-button {
+        width: 100%;
+        min-width: 0;
+        min-height: 48px;
+    }
+
+
+    /* =================================================================
+       BATTLE SCREEN — header, title, player panels
+    ================================================================= */
+
+    #numera-ai-screen {
+        padding:
+            0
+            max(12px, env(safe-area-inset-right, 0px))
+            calc(env(safe-area-inset-bottom, 0px) + 20px)
+            max(12px, env(safe-area-inset-left, 0px));
+    }
+
+    /* Compact header, clears the notch */
+    .match-header {
+        min-height: calc(env(safe-area-inset-top, 0px) + 52px);
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .match-header .numera-back-button {
+        top: calc(env(safe-area-inset-top, 0px) + 9px);
+        left: 0;
+        min-height: 34px;
+        padding: 8px 10px;
+        font-size: 9px;
+    }
+
+    .match-header-actions {
+        top: calc(env(safe-area-inset-top, 0px) + 10px);
+        right: 0;
+    }
+
+    .match-rules-button {
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
+    }
+
+    .match-logo { font-size: 17px; letter-spacing: 4px; }
+    .match-mode-label { display: none; }
+
+    /* "THE BATTLE BEGINS / AI CHALLENGE" block is hidden on mobile */
+    .match-title { display: none; }
+
+    .match-content {
+        margin-top: 10px;
+        width: 100%;
+    }
+
+    /* Player panels: one compact row (avatar+name | health) */
+    .match-player {
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: 10px;
+    }
+
+    .player-details {
+        flex: 1 1 auto;
+        min-width: 0;
+        gap: 10px;
+    }
+
+    .player-avatar { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; }
+    .player-avatar svg { width: 20px; height: 20px; }
+    .player-details h2 { font-size: 12px; }
+
+    .health-details {
+        flex: 0 0 46%;
+        width: 46%;
+        min-width: 0;
+    }
+
+    .health-label { margin-bottom: 6px; }
+    .health-bar { height: 8px; }
+    .defence-shields { margin-top: 5px; gap: 4px; }
+    .defence-shield { width: 13px; height: 13px; }
+
+    .numera-status { font-size: 8px; padding: 3px 6px; }
+
+    .emote-bubble {
+        top: -40px;
+        max-width: 70vw;
+        font-size: 11px;
+        padding: 6px 10px;
+    }
+
+
+    /* =================================================================
+       BATTLE ARENA — scaled cards, compact layout
+    ================================================================= */
+
+    .battle-arena {
+        --arena-card-w: clamp(46px, 13.5vw, 70px);
+        --arena-card-h: calc(var(--arena-card-w) * 1.43);
+
+        min-height: 0;
+        margin: 10px 0;
+        padding: 34px 6px 12px;
+        border-radius: 12px;
+        justify-content: flex-start;
+    }
+
+    .arena-decoration { font-size: 56px; }
+
+    /* Round label: single line, pinned to the top of the arena */
+    .round-display {
+        position: absolute;
+        top: 7px;
+        left: 50%;
+        transform: translateX(-50%);
+        gap: 8px;
+        z-index: 6;
+        white-space: nowrap;
+    }
+
+    .round-display > div {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+    }
+
+    .round-display strong { margin-top: 0; font-size: 16px; }
+    .round-line { width: 22px; }
+
+    .arena-card-row {
+        gap: 6px;
+        margin-top: 0;
+    }
+
+    .numera-deck-stack {
+        width: var(--arena-card-w);
+        height: var(--arena-card-h);
+    }
+
+    .numera-deck-layer:nth-child(1) { transform: translate(5px, 5px); }
+    .numera-deck-layer:nth-child(2) { transform: translate(3px, 3px); }
+    .deck-sigma { font-size: calc(var(--arena-card-w) * 0.5); }
+
+    .played-card-area {
+        height: calc(var(--arena-card-h) + 16px) !important;
+        gap: 4px;
+    }
+
+    .played-pile {
+        width: calc(var(--arena-card-w) * 1.2);
+        height: calc(var(--arena-card-h) + 8px);
+        flex: 0 0 auto;
+    }
+
+    .played-card {
+        width: var(--arena-card-w);
+        height: var(--arena-card-h);
+        flex: none;
+        border-radius: 7px;
+    }
+
+    .played-card:nth-child(1) { left: 0; top: 0; }
+    .played-card:nth-child(2) { left: calc(var(--arena-card-w) * 0.2); top: 7px; }
+
+    .played-card .card-face { padding: 5px 2px; border-radius: 7px; }
+
+    /* Emote fan: tighter radius and smaller cards */
+    .emote-card {
+        width: 52px;
+        height: 70px;
+        margin: -35px 0 0 -26px;
+    }
+
+    .emote-card-pun { font-size: 15px; }
+
+    .emote-radial-menu.open .emote-card {
+        transform: scale(1) rotate(var(--angle)) translate(84px) rotate(calc(-1 * var(--angle)));
+    }
+
+    .emote-radial-menu.open .emote-card:hover {
+        transform: scale(1.2) rotate(var(--angle)) translate(84px) rotate(calc(-1 * var(--angle))) !important;
+    }
+
+
+    /* =================================================================
+       HAND — sized to always fit 6 overlapping cards; discard BELOW
+    ================================================================= */
+
+    .match-placeholder.card-deal-placeholder {
+        min-height: 0;
+        margin-top: 0;
+        padding: 10px 6px 14px;
+    }
+
+    .hand-discard-row {
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        max-width: none;
+        padding: 0;
+    }
+
+    .hand-block {
+        width: 100%;
+        flex: none;
+    }
+
+    .hand-label { margin-bottom: 6px; font-size: 9px; }
+
+    /* Width budget: 100vw minus screen/placeholder padding, split across
+       1 full card + 5 peeks (peek = 55% of card width = 3.75 widths). */
+    .player-hand {
+        --hand-card-width: clamp(54px, calc((100vw - 76px) / 3.75), 92px);
+        --hand-card-peek: calc(var(--hand-card-width) * 0.55);
+
+        width: fit-content;
+        max-width: 100%;
+        min-height: calc(var(--hand-card-width) / 0.7 + 44px);
+        padding: 34px 10px 10px;
+    }
+
+    .hand-card {
+        touch-action: manipulation;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    /* Tap-to-preview lift states (first tap = .is-active) */
+    .hand-card.is-active {
+        transform: translateY(-26px) scale(1.15) !important;
+    }
+
+    .hand-card.operator-selected {
+        transform: translateY(-22px) scale(1.1) !important;
+    }
+
+    .hand-card.is-active.valid-hover {
+        transform: translateY(-50px) scale(1.1) !important;
+    }
+
+    .hand-card.is-active.invalid-hover {
+        transform: translateY(12px) scale(1.05) !important;
+    }
+
+    .card-face { padding: 6px 3px; border-radius: 8px; }
+    .card-main-symbol { font-size: clamp(20px, 6.4vw, 34px); }
+    .card-type-label  { font-size: clamp(6px, 1.9vw, 8px); letter-spacing: 0.1em; }
+    .card-name-label  { font-size: clamp(5.5px, 1.7vw, 7.5px); }
+    .card-back-mark   { font-size: clamp(20px, 6vw, 28px); }
+
+    /* Discard pile sits under the hand, label + pile on one row */
+    .discard-block {
+        flex-direction: row;
+        justify-content: center;
+        gap: 12px;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .discard-block .hand-label { margin: 0; }
+
+    .discard-pile {
+        width: 48px;
+        height: 68px;
+        flex: 0 0 auto;
+    }
+
+    .discard-card-mark { font-size: 20px; }
+
+
+    /* =================================================================
+       NO STICKY HOVER ON TOUCH DEVICES
+       (taps leave :hover applied; neutralise those lifts/glows so only
+        .is-active / .operator-selected control the card position)
+    ================================================================= */
+
+    @media (hover: none) {
+
+        .hand-card.dealt:not(.empty-card):not(.is-active):hover {
+            transform: translateY(0) scale(1);
+            z-index: 1 !important;
+        }
+
+        .hand-card:not(.empty-card):not(.is-active):not(.operator-selected):hover .card-face-front {
+            box-shadow:
+                0 6px 14px rgba(0, 0, 0, 0.5),
+                0 1px 0 rgba(255, 255, 255, 0.06) inset;
+        }
+
+        html.light-theme .hand-card:not(.empty-card):not(.is-active):not(.operator-selected):hover .card-face-front {
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.16);
+        }
+
+        .discard-pile:hover:not(.empty) {
+            transform: none;
+            filter: none;
+        }
+
+        .mode-card:hover,
+        .play-mode-card:hover,
+        .ai-card:hover,
+        .mp-option:hover,
+        .difficulty-option:hover:not(.selected) {
+            transform: none;
+        }
+
+        .mode-card:hover .mode-arrow,
+        .play-mode-card:hover .pm-arrow { transform: none; }
+
+        .emote-radial-menu.open .emote-card:hover {
+            transform: scale(1) rotate(var(--angle)) translate(84px) rotate(calc(-1 * var(--angle))) !important;
+        }
+
+        .close-modal:hover { transform: none; }
+    }
+
+
+    /* =================================================================
+       MODALS — full screen with safe-area padding
+    ================================================================= */
+
+    .modal-overlay,
+    .quit-confirmation-overlay,
+    .end-screen-overlay,
+    .mp-disconnect-overlay,
+    .queue-overlay,
+    .ranked-modal-backdrop {
+        padding: 0;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+
+    .modal,
+    .modal-tabbed,
+    .quit-confirmation-box,
+    .end-screen-box,
+    .mp-disconnect-box,
+    .queue-panel,
+    .ranked-modal-card {
+        width: 100%;
+        max-width: none;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+        border-left-width: 0;
+        border-right-width: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding:
+            calc(env(safe-area-inset-top, 0px) + 24px)
+            calc(env(safe-area-inset-right, 0px) + 20px)
+            calc(env(safe-area-inset-bottom, 0px) + 24px)
+            calc(env(safe-area-inset-left, 0px) + 20px);
+    }
+
+    /* Centre short content vertically without clipping tall content */
+    .quit-confirmation-box,
+    .end-screen-box,
+    .mp-disconnect-box,
+    .queue-panel,
+    .ranked-modal-card {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .quit-confirmation-box > :first-child,
+    .end-screen-box > :first-child,
+    .mp-disconnect-box > :first-child,
+    .ranked-modal-card > :first-child { margin-top: auto; }
+
+    .quit-confirmation-box > :last-child,
+    .end-screen-box > :last-child,
+    .mp-disconnect-box > :last-child,
+    .ranked-modal-card > :last-child { margin-bottom: auto; }
+
+    .queue-searching,
+    .queue-matched {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .queue-overlay.is-ranked .queue-panel,
+    .end-screen-box.victory,
+    .end-screen-box.defeat,
+    .end-screen-box.draw { border-radius: 0; }
+
+    /* Rules book → single column, pill tabs on top (matches <=650px look) */
+    .modal-tabbed {
+        display: flex;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        border-left: 4px solid var(--modal-spine);
+    }
+
+    .modal-tabbed .rules-tabs {
+        order: 1;
+        width: 100%;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 14px 0;
+    }
+
+    .modal-tabbed .rules-tab {
+        min-height: 40px;
+        border-radius: 20px;
+        border-left: 1px solid var(--border-button);
+        padding: 8px 13px;
+        margin-left: 0;
+        transform: none !important;
+    }
+
+    .modal-tabbed .rules-tab.active {
+        border-right: 1px solid var(--accent-border-soft);
+        box-shadow: none;
+    }
+
+    .modal-tabbed .rules-tab-panels {
+        order: 2;
+        flex: 1 1 auto;
+        min-height: 0;
+        margin-top: 8px;
+        padding-right: 0;
+        border-right: none;
+    }
+
+    /* Close button stays reachable while the book scrolls */
+    .modal-overlay .close-modal {
+        position: fixed;
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        right: calc(env(safe-area-inset-right, 0px) + 12px);
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+    }
+
+    .end-screen-box,
+    .quit-confirmation-box { text-align: center; }
+
+    .quit-confirmation-actions { flex-direction: column; }
+    .quit-confirmation-actions button,
+    .end-actions-section button { min-height: 48px; }
+
+    /* Toasts clear the home indicator */
+    #toast-container {
+        right: calc(env(safe-area-inset-right, 0px) + 16px);
+        left: calc(env(safe-area-inset-left, 0px) + 16px);
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+    }
+}

@@ -1329,9 +1329,33 @@ function buildCardDealInterface() {
     }
 
     matchPlaceholder.onpointermove = handleHandPointerMove;
-    matchPlaceholder.onpointerleave = () => setActiveHandCard(-1);
 
-    handElement.addEventListener("click", handlePlayerCardClick);
+    // Touch pointers fire pointerleave right after lift-off, which would
+    // instantly un-lift the card the player just tapped. Mouse only.
+    matchPlaceholder.onpointerleave = event => {
+        if (event.pointerType === "touch") return;
+        setActiveHandCard(-1);
+    };
+
+    // On matchPlaceholder (not handElement) so taps on a lifted card that
+    // extends above the hand are still received. `onclick` is assigned, not
+    // added, so rebuilding the interface never stacks duplicate listeners.
+    matchPlaceholder.onclick = handlePlayerCardClick;
+
+    // Track the input type for every press, and drop the lifted card when a
+    // touch lands outside the hand area. Bound once for the whole page.
+    if (!handOutsideTapBound) {
+        handOutsideTapBound = true;
+
+        document.addEventListener("pointerdown", event => {
+            lastHandPointerType = event.pointerType;
+
+            if (event.pointerType !== "touch") return;
+            if (matchPlaceholder.contains(event.target)) return;
+
+            setActiveHandCard(-1);
+        }, true);
+    }
 
     // Keyboard: Tab to a card, Enter or Space to play it.
     handElement.addEventListener("keydown", event => {
@@ -1344,12 +1368,25 @@ function buildCardDealInterface() {
         activateHandCard(Number(slot.dataset.index));
     });
 
+    // A touch tap also focuses the card. Without this guard, focusin would
+    // lift it before the click arrives, and the tap would play it at once
+    // instead of previewing it.
     handElement.addEventListener("focusin", event => {
+        if (
+            lastHandPointerType === "touch" &&
+            !event.target.matches(":focus-visible")
+        ) {
+            return;
+        }
+
         const slot = event.target.closest(".hand-card");
         if (slot) setActiveHandCard(Number(slot.dataset.index));
     });
 
-    handElement.addEventListener("focusout", () => setActiveHandCard(-1));
+    handElement.addEventListener("focusout", () => {
+        if (lastHandPointerType === "touch") return;
+        setActiveHandCard(-1);
+    });
 
     const discardPile = byId("discard-pile");
 
@@ -1744,7 +1781,8 @@ async function animateCardsPlayed(event, ctx) {
     ));
 
     const destinationCards = cards.map(card => {
-        const destination = createPlayedCardElement(card, deckRect);
+        // No size override: the pile's own CSS decides how big a played card is.
+        const destination = createPlayedCardElement(card);
         container.appendChild(destination);
         return destination;
     });
@@ -1803,8 +1841,8 @@ async function animateCardsPlayed(event, ctx) {
 
             const moveX = destinationRect.left - sourceRect.left;
             const moveY = destinationRect.top - sourceRect.top;
-            const scaleX = deckRect.width / sourceRect.width;
-            const scaleY = deckRect.height / sourceRect.height;
+            const scaleX = destinationRect.width / sourceRect.width;
+            const scaleY = destinationRect.height / sourceRect.height;
 
             flyingCard.style.transform = `
                 translate(${moveX}px, ${moveY}px)
@@ -2705,6 +2743,9 @@ function setActiveHandCard(index) {
     }
 }
 
+let lastHandPointerType = "mouse"; // "mouse" | "pen" | "touch"
+let handOutsideTapBound = false;   // document-level tap-away listener, bound once
+
 function getCardAtPointer(event) {
     if (!canAct()) return -1;
 
@@ -2712,6 +2753,12 @@ function getCardAtPointer(event) {
     if (!handElement) return -1;
 
     const slots = handElement.querySelectorAll(".hand-card");
+
+    // Some browsers don't put pointerType on click events, so fall back to
+    // the last pointer we saw.
+    const isTouch = event.pointerType
+        ? event.pointerType === "touch"
+        : lastHandPointerType === "touch";
 
     const isInsideStrict = slot => {
         const rect = slot.getBoundingClientRect();
@@ -2732,6 +2779,21 @@ function getCardAtPointer(event) {
             event.clientY <= rect.bottom + 8
         );
     };
+
+    // Touch: a lifted card wins over its overlapping neighbours, and gets
+    // the loose zone so the top half of the lifted card is tappable.
+    if (isTouch && activeHandCardIndex >= 0) {
+        const activeSlot = slots[activeHandCardIndex];
+
+        if (
+            activeSlot &&
+            activeSlot.classList.contains("is-active") &&
+            activeSlot.classList.contains("dealt") &&
+            isInsideLoose(activeSlot)
+        ) {
+            return activeHandCardIndex;
+        }
+    }
 
     for (let i = slots.length - 1; i >= 0; i--) {
         if (
@@ -2764,13 +2826,21 @@ function getCardAtPointer(event) {
             continue;
         }
 
-        if (isInsideLoose(slot)) return i;
+        // Mouse keeps the generous 40px hover zone above each card. Touch
+        // uses the card's real rect, so a tap above the hand doesn't
+        // preview a card by accident.
+        if (isTouch ? isInsideStrict(slot) : isInsideLoose(slot)) return i;
     }
 
     return -1;
 }
 
 function handleHandPointerMove(event) {
+    lastHandPointerType = event.pointerType;
+
+    // Touch has no hover. Lifting is done by the tap in handlePlayerCardClick.
+    if (event.pointerType === "touch") return;
+
     setActiveHandCard(getCardAtPointer(event));
 }
 
@@ -2780,7 +2850,55 @@ function handleHandPointerMove(event) {
 // =====================================
 
 function handlePlayerCardClick(event) {
-    activateHandCard(getCardAtPointer(event));
+    const isTouch = event.pointerType
+        ? event.pointerType === "touch"
+        : lastHandPointerType === "touch";
+
+    // The discard pile lives inside matchPlaceholder and has its own handler.
+    if (event.target.closest && event.target.closest(".discard-block")) {
+        if (isTouch) setActiveHandCard(-1);
+        return;
+    }
+
+    const index = getCardAtPointer(event);
+
+    // Mouse: unchanged. Hover already lifts the card, so a click commits.
+    if (!isTouch) {
+        activateHandCard(index);
+        return;
+    }
+
+    // Touch: tapping empty space (or anything that isn't a card) clears the preview.
+    if (index < 0 || !canAct()) {
+        setActiveHandCard(-1);
+        return;
+    }
+
+    const slot = handSlots()[index];
+    if (!slot) {
+        setActiveHandCard(-1);
+        return;
+    }
+
+    // The selected operator is already "raised"; tapping it again cancels it.
+    if (selectedOperatorIndex !== -1 && index === selectedOperatorIndex) {
+        setActiveHandCard(-1);
+        activateHandCard(index);
+        return;
+    }
+
+    // First tap: lift / preview only. Reset first so a stale
+    // activeHandCardIndex can't make setActiveHandCard bail out early.
+    if (!slot.classList.contains("is-active")) {
+        setActiveHandCard(-1);
+        setActiveHandCard(index);
+        return;
+    }
+
+    // Second tap on the lifted card: commit (play the Function, select the
+    // Operator, or play the Operator onto this Numeral).
+    setActiveHandCard(-1);
+    activateHandCard(index);
 }
 
 // Shared by mouse clicks and the keyboard.
