@@ -6081,10 +6081,24 @@ body.numera-queued #numera-mode-screen {
         height: var(--arena-card-h);
         flex: none;
         border-radius: 7px;
+        /* Reset the desktop 'only-child' transform that was shifting the card up/left */
+        transform: none;
     }
 
-    .played-card:nth-child(1) { left: 0; top: 0; }
-    .played-card:nth-child(2) { left: calc(var(--arena-card-w) * 0.2); top: 7px; }
+    /* Center the cards perfectly within the mobile pile using margins instead of transforms */
+    .played-card:nth-child(1) { 
+        left: 50%; 
+        top: 50%; 
+        margin-left: calc(var(--arena-card-w) * -0.5); 
+        margin-top: calc(var(--arena-card-h) * -0.5); 
+    }
+    
+    .played-card:nth-child(2) { 
+        left: calc(50% + var(--arena-card-w) * 0.1); 
+        top: calc(50% + 4px); 
+        margin-left: calc(var(--arena-card-w) * -0.5); 
+        margin-top: calc(var(--arena-card-h) * -0.5); 
+    }
 
     .played-card .card-face { padding: 5px 2px; border-radius: 7px; }
 
