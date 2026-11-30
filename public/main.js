@@ -16,11 +16,19 @@ const games = {
     },
     unsent: {
         name: "UNSENT",
-        description: "Mystery · Detective",
+        description: "Mystery · Forensic",
         longDescription: "Search a cloned hard drive to solve a suspicious death.",
         symbol: "⌕",
         category: "MYSTERY · FORENSIC",
         href: "Unsent/unsent.html"
+    },
+    flashpoint: {
+        name: "FLASHPOINT",
+        description: "Reflex · Timed",
+        longDescription: "Tap first. Dodge the bombs. Survive the rule shifts.",
+        symbol: "⚡",
+        category: "REFLEX · TIMED",
+        href: "Flashpoint/flashpoint.html"
     }
 };
 
@@ -167,6 +175,27 @@ function getGameArtHTML(gameId) {
 
   <!-- vignette -->
   <div style="position:absolute;inset:0;box-shadow:inset 0 0 60px rgba(0,0,0,.75);pointer-events:none;z-index:20;"></div>
+</div>`;
+    }
+
+    if (gameId === "flashpoint") {
+        return `
+<style>
+  @keyframes fp-pulse { 0%, 100% { opacity: .4; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+</style>
+<div style="position:relative;width:100%;height:100%;min-height:200px;overflow:hidden;background:radial-gradient(ellipse at 50% 50%, #1a1a2e 0%, #050508 100%);font-family:'Inter',sans-serif;color:#fff;container-type:size;">
+
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);background-size:10% 10%;"></div>
+
+  <div style="position:absolute;left:15%;top:18%;width:22%;aspect-ratio:1;background:#3b82f6;border-radius:8px;box-shadow:0 0 30px rgba(59,130,246,.6);animation:fp-pulse 2s ease-in-out infinite;"></div>
+  <div style="position:absolute;right:15%;top:18%;width:22%;aspect-ratio:1;background:#fbbf24;border-radius:8px;box-shadow:0 0 30px rgba(251,191,36,.6);animation:fp-pulse 2s ease-in-out .5s infinite;"></div>
+  <div style="position:absolute;left:15%;bottom:18%;width:22%;aspect-ratio:1;background:#ef4444;border-radius:8px;box-shadow:0 0 30px rgba(239,68,68,.6);animation:fp-pulse 2s ease-in-out 1s infinite;"></div>
+  <div style="position:absolute;right:15%;bottom:18%;width:22%;aspect-ratio:1;background:#3b82f6;border-radius:8px;box-shadow:0 0 30px rgba(59,130,246,.6);animation:fp-pulse 2s ease-in-out 1.5s infinite;"></div>
+
+  <div style="position:absolute;left:0;right:0;top:44%;text-align:center;z-index:5;">
+    <div style="font-family:'Orbitron','Inter',sans-serif;font-weight:900;font-size:clamp(20px,11cqw,44px);letter-spacing:.1em;background:linear-gradient(180deg,#fff,#3b82f6);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(59,130,246,.8));">FLASHPOINT</div>
+    <div style="margin-top:4%;font-size:clamp(6px,2.2cqw,9px);letter-spacing:.3em;color:rgba(200,220,255,.7);">TAP · DODGE · SURVIVE</div>
+  </div>
 </div>`;
     }
 }
@@ -427,6 +456,11 @@ async function launchGame(gameId) {
     // Save the token to sessionStorage so the game page can use it
     if (window.authToken) {
         sessionStorage.setItem("arcadeAuthToken", window.authToken);
+    }
+    
+    // Pass the username to the game
+    if (window.currentUsername) {
+        sessionStorage.setItem("arcadeUsername", window.currentUsername);
     }
 
     // Update "Currently Playing" status in DB

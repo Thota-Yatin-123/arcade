@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Flashpoint</title>
+  <meta name="color-scheme" content="dark light">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Hub CSS variables (--bg-main, --text-main, --bg-card ...). Loaded first so
+       flashpoint.css can build on them. Remove this line if your Hub stylesheet
+       lives elsewhere; flashpoint.css carries safe fallbacks either way. -->
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="flashpoint.css">
+
+  <!-- Apply the Hub's theme before first paint (no flash of the wrong mode). -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme') || localStorage.getItem('arcade-theme');
+        var light = saved ? saved === 'light'
+          : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        if (light) document.documentElement.classList.add('light-theme');
+      } catch (e) { /* storage blocked: stay on the dark default */ }
+    })();
+  </script>
+</head>
+<body>
+  <div id="fp-app" class="fp-app" data-screen="menu">
+
+    <!-- Top bar: back to Hub + connection state. -->
+    <header class="fp-topbar">
+      <a class="fp-back" href="../index.html" id="btn-hub" aria-label="Back to the Arcade Hub">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Hub</span>
+      </a>
+      <div class="fp-conn" id="conn" data-state="connecting">
+        <span class="fp-conn-dot"></span><span id="conn-text">Connecting</span>
+      </div>
+    </header>
+
+    <!-- ============ MENU ============ -->
+    <main class="fp-screen" id="screen-menu" aria-labelledby="menu-title">
+      <div class="fp-hero">
+        <h1 class="fp-logo" id="menu-title">FLASHPOINT</h1>
+        <p class="fp-tagline">Tap what lights up. Beat everyone else to it.</p>
+      </div>
+
+      <div class="fp-modes">
+        <button class="fp-mode fp-mode--quick" id="btn-quick" type="button">
+          <span class="fp-mode-tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="fp-mode-body">
+            <span class="fp-mode-name">Quick Play</span>
+            <span class="fp-mode-desc">Classic rules. Find a match fast.</span>
+          </span>
+        </button>
+
+        <button class="fp-mode fp-mode--chaos" id="btn-chaos" type="button">
+          <span class="fp-mode-tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="fp-mode-body">
+            <span class="fp-mode-name">Total Chaos</span>
+            <span class="fp-mode-desc">Rules and modifiers keep changing.</span>
+          </span>
+        </button>
+      </div>
+
+      <p class="fp-error" id="menu-error" role="alert" hidden></p>
+    </main>
+
+    <!-- ============ SEARCHING / HUB CONNECTING ============ -->
+    <main class="fp-screen" id="screen-search" hidden aria-live="polite">
+      <div class="fp-radar" aria-hidden="true"><span></span><span></span><span></span></div>
+      <h2 class="fp-title" id="search-title">Finding opponents</h2>
+      <p class="fp-sub" id="search-sub">You'll start as soon as someone joins.</p>
+      <button class="fp-btn fp-btn--ghost" id="btn-cancel" type="button">Cancel</button>
+    </main>
+
+    <!-- ============ LOBBY / COUNTDOWN ============ -->
+    <main class="fp-screen" id="screen-lobby" hidden aria-live="polite">
+      <p class="fp-chip" id="lobby-mode">Quick Play</p>
+      <div class="fp-count" id="lobby-count" aria-label="Game starts in">5</div>
+      <h2 class="fp-title" id="lobby-title">Get ready</h2>
+      <ul class="fp-roster" id="lobby-roster"></ul>
+      <p class="fp-sub" id="lobby-sub"></p>
+      <button class="fp-btn fp-btn--ghost" id="btn-leave-lobby" type="button">Leave</button>
+    </main>
+
+    <!-- ============ GAME ============ -->
+    <main class="fp-screen fp-screen--game" id="screen-game" hidden>
+      <div class="fp-hud">
+        <div class="fp-timer" aria-live="off">
+          <span id="timer">60</span><small>sec</small>
+        </div>
+        <div class="fp-banner" id="banner" role="status" aria-live="polite">
+          <span class="fp-rule" id="rule"></span>
+          <span class="fp-mod" id="modifier" hidden></span>
+        </div>
+      </div>
+
+      <div class="fp-board-wrap">
+        <div class="fp-board" id="board" role="grid" aria-label="Game board"></div>
+        <div class="fp-flash" id="shift-flash" aria-hidden="true"></div>
+      </div>
+
+      <ol class="fp-scores" id="scores" aria-label="Scores"></ol>
+    </main>
+
+    <!-- ============ RESULTS ============ -->
+    <main class="fp-screen" id="screen-over" hidden aria-live="polite">
+      <h2 class="fp-title fp-title--big" id="over-title">Game over</h2>
+      <ol class="fp-standings" id="over-standings"></ol>
+      <p class="fp-sub" id="over-sub"></p>
+      <div class="fp-actions">
+        <button class="fp-btn fp-btn--primary" id="btn-again" type="button">Play again</button>
+        <button class="fp-btn fp-btn--ghost" id="btn-menu" type="button">Leave</button>
+      </div>
+    </main>
+
+    <!-- Toast for transient messages (opponents left, errors). -->
+    <div class="fp-toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="flashpoint.js"></script>
+</body>
+</html>

@@ -487,8 +487,8 @@ console.log("Serving static files from:", PUBLIC_DIR);
 // =====================================
 
 const gameModules = [
-    require("./Numera/server/numera-sockets")
-    // Future games go here: require("./Game2/server/game2-sockets")
+    require("./Numera/server/numera-sockets"),
+    require("./Flashpoint/server/flashpoint-sockets")
 ];
 
 // A broken module should stop the server at startup with a clear message,
