@@ -51,10 +51,9 @@
 //                         Without it (or SUPABASE_URL) Game Session joins are
 //                         refused, while the room-code and AI modes keep
 //                         working. See "GAME SESSIONS" below.
-//   ALLOWED_ORIGINS       Optional, comma separated, e.g.
-//                         https://arcade.example.com,https://www.arcade.example.com
-//                         When set, browser WebSocket connections from other
-//                         origins are refused.
+//   ALLOWED_ORIGINS       Optional comma-separated browser origin allow-list.
+//                         Defaults to the live Render site in production.
+//                         Set this explicitly when using a custom domain.
 //   TRUST_PROXY_HOPS      How many reverse proxies sit in front of this server
 //                         (default 1). Used to find the real client IP for
 //                         per-IP limits. Use 0 if there is no proxy.
@@ -91,10 +90,16 @@ const SUPABASE_JWKS_URL =
     (SUPABASE_URL ? `${SUPABASE_URL}/auth/v1/.well-known/jwks.json` : "");
 const JWT_ISSUER = SUPABASE_URL ? `${SUPABASE_URL}/auth/v1` : null;
 
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || "")
     .split(",")
     .map(o => o.trim().replace(/\/+$/, "").toLowerCase())
     .filter(Boolean);
+
+// Production is restricted to the deployed site by default. Custom domains
+// should be added through ALLOWED_ORIGINS rather than opening this to all sites.
+const ALLOWED_ORIGINS = configuredOrigins.length > 0
+    ? configuredOrigins
+    : (IS_PROD ? ["https://arcade-wqg2.onrender.com"] : []);
 
 const parsedHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10);
 const TRUST_PROXY_HOPS = Number.isFinite(parsedHops) && parsedHops >= 0 ? parsedHops : 1;
@@ -129,8 +134,8 @@ if (!SUPABASE_JWT_SECRET && !SUPABASE_JWKS_URL) {
     );
 }
 
-if (ALLOWED_ORIGINS.length === 0) {
-    console.warn("[arcade] ALLOWED_ORIGINS is not set: WebSocket connections are accepted from any website.");
+if (ALLOWED_ORIGINS.length === 0 && !IS_PROD) {
+    console.warn("[arcade] ALLOWED_ORIGINS is not set: development WebSocket connections accept any website origin.");
 }
 
 const app = express();
@@ -148,14 +153,13 @@ const io = new Server(server, {
     maxHttpBufferSize: 16 * 1024,
     // Drop half-open connections quickly.
     connectTimeout: 10000,
-    // Optional origin allow-list. Non-browser clients send no Origin header;
-    // they are not a CSRF-style risk (auth is a token, not a cookie) and are
-    // limited by the per-IP and per-socket limits instead.
+    // Browser clients must match the allow-list in production. Non-browser
+    // clients without an Origin header remain supported; authentication and
+    // per-IP/per-socket limits still apply to them.
     allowRequest: (req, callback) => {
-        if (ALLOWED_ORIGINS.length === 0) return callback(null, true);
-
         const origin = req.headers.origin;
         if (!origin) return callback(null, true);
+        if (ALLOWED_ORIGINS.length === 0 && !IS_PROD) return callback(null, true);
 
         const ok = ALLOWED_ORIGINS.includes(String(origin).replace(/\/+$/, "").toLowerCase());
         callback(ok ? null : "Origin not allowed", ok);
