@@ -76,7 +76,7 @@ For Numera and Flashpoint, the server owns the authoritative match state. Client
 
 - Signed-in Socket.IO users are authenticated using Supabase access tokens. Guest connections are also supported for game modes that permit them; Ranked Numera matchmaking requires a signed-in, non-anonymous account.
 - The server supports Supabase JWT signing keys through its JWKS endpoint and can optionally verify legacy HS256 tokens when configured with `SUPABASE_JWT_SECRET`.
-- Optional allowed-origin checks, per-IP connection limits, payload limits, and security response headers are configured in the server.
+- Production WebSocket connections are restricted to the live site origin by default; custom domains can be configured with `ALLOWED_ORIGINS`. Per-IP connection limits, payload limits, and security response headers are also enforced.
 - Supabase Row Level Security and database-side controls are part of the data-security model. They must be configured in the Supabase project; they are not created by `npm install`.
 
 ## Run locally
@@ -99,7 +99,7 @@ npm install
 
 The browser client is configured in `public/auth.js`. For your own deployment, set its Supabase project URL and publishable/anon key to values from your Supabase project.
 
-Create a `.env` file in the repository root for the Node.js server:
+Copy `.env.example` to `.env` in the repository root and fill in the server-side values:
 
 ```env
 PORT=3000
@@ -110,7 +110,9 @@ TRUST_PROXY_HOPS=0
 MAX_CONNECTIONS_PER_IP=20
 ```
 
-Keep `SUPABASE_SERVICE_ROLE_KEY` private. It is a server-side credential: do not put it in frontend files, commit it, or expose it to browsers.
+Keep `SUPABASE_SERVICE_ROLE_KEY` private. It is a server-side credential: do not put it in frontend files, commit it, or expose it to browsers. The `.env.example` file contains placeholders only; keep your real `.env` untracked.
+
+In production, the server allows the live Render site (`https://arcade-wqg2.onrender.com`) by default. If you deploy behind a custom domain, set `ALLOWED_ORIGINS` to a comma-separated list of exact trusted origins, including the scheme (for example, `https://arcade.example.com`). Do not use `*`. Local development can use `http://localhost:3000`.
 
 When `SUPABASE_URL` is set, the server derives the Supabase JWKS endpoint and issuer from it. If your project uses a custom JWKS endpoint, set `SUPABASE_JWKS_URL`. `SUPABASE_JWT_SECRET` is only needed if you intentionally need to accept legacy HS256 tokens.
 
